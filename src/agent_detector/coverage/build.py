@@ -152,24 +152,33 @@ def _add_mcp_scopes(graph: CoverageGraph, failed: set[str], mcp_stats: dict,
             parents=(("mcp_config_enumeration", "scan"),)))
 
     probe_stage_failed = "mcp-probe" in failed or "mcp_probe" in failed
+    skipped = sum(1 for state in probe_statuses.values() if state == "skipped")
     if not probe_active:
         probe_status = CoverageStatus.DISABLED  # passive scan: no network asks
     elif probe_stage_failed:
         probe_status = CoverageStatus.FAILED
+    elif probe_statuses and skipped == len(probe_statuses):
+        probe_status = CoverageStatus.NOT_RUN  # everything was deliberately skipped
+    elif skipped:
+        probe_status = CoverageStatus.PARTIAL
     else:
         probe_status = _COMPLETE
     graph.add(CoverageScope(
         scope_type="mcp_endpoint_probing", scope_key="scan",
         source="mcp", own_status=probe_status,
-        scanned_count=len(probe_statuses),
+        scanned_count=len(probe_statuses) - skipped,
         predicates=(("mcp_protocol_presence", probe_status),),
         parents=(("mcp_config_enumeration", "scan"),)))
     # Definitive answers only: verified/not_mcp are COMPLETE (the endpoint
     # spoke and said yes/no); unauthorized/timeout/error are FAILED — the
     # endpoint was never proven absent, so absence claims must not use them.
+    # skipped means "not attempted" and must never look like a failed probe.
     _DEFINITIVE = {"verified", "not_mcp"}
     for endpoint, state in sorted(probe_statuses.items()):
-        status = _COMPLETE if state in _DEFINITIVE else CoverageStatus.FAILED
+        if state == "skipped":
+            status = CoverageStatus.NOT_RUN
+        else:
+            status = _COMPLETE if state in _DEFINITIVE else CoverageStatus.FAILED
         graph.add(CoverageScope(
             scope_type="mcp_endpoint_probe", scope_key=endpoint,
             source="mcp", own_status=status,

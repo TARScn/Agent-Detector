@@ -35,6 +35,10 @@ MAX_PROJECT_PROBES = max(0, min(int(os.getenv("AGENT_DETECTOR_MAX_PROJECTS", "40
 MCP_PROBE_TIMEOUT = max(0.5, min(float(os.getenv("AGENT_DETECTOR_MCP_PROBE_TIMEOUT", "2.0")), 10.0))
 MCP_PROBE_MAX_ENDPOINTS = max(0, min(int(os.getenv("AGENT_DETECTOR_MCP_PROBE_MAX_ENDPOINTS", "20")), 100))
 MCP_PROBE_MAX_TOOLS = max(1, min(int(os.getenv("AGENT_DETECTOR_MCP_PROBE_MAX_TOOLS", "100")), 500))
+# Remote MCP probing is opt-in: loopback is the default boundary, and a
+# declared remote endpoint is reported as skipped unless an operator
+# explicitly widens the probe scope.
+MCP_PROBE_ALLOW_REMOTE = _env_flag("AGENT_DETECTOR_MCP_PROBE_ALLOW_REMOTE", "0")
 
 # Docker channel (Docker Core): container discovery over the read-only Docker
 # API (list/inspect/top/get_archive) — docker exec is never used. Knobs clamp
