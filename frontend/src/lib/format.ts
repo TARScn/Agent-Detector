@@ -93,6 +93,24 @@ export const INSTANCE_STATUS: Record<string, { label: string; tone: string }> = 
   unverified: { label: "未复核", tone: "neutral" },
 };
 
+export const MCP_RUN_STATUS: Record<string, { label: string; tone: string }> = {
+  correlated: { label: "已关联", tone: "success" },
+  running_unlinked: { label: "运行未关联", tone: "warning" },
+  ambiguous: { label: "多实例", tone: "warning" },
+  not_running: { label: "未运行", tone: "neutral" },
+  unknown: { label: "未知", tone: "neutral" },
+};
+
+export const MCP_PROBE_STATUS: Record<string, { label: string; tone: string }> = {
+  verified: { label: "已验证", tone: "success" },
+  unauthorized: { label: "鉴权失败", tone: "danger" },
+  not_mcp: { label: "非 MCP", tone: "neutral" },
+  timeout: { label: "超时", tone: "warning" },
+  error: { label: "探测失败", tone: "danger" },
+  skipped: { label: "未探测", tone: "neutral" },
+  unknown: { label: "未知", tone: "neutral" },
+};
+
 export const ALERT_STATUS: Record<string, { label: string; tone: string }> = {
   open: { label: "未处理", tone: "warning" },
   acknowledged: { label: "已确认", tone: "info" },
@@ -145,6 +163,8 @@ export const PREDICATE_LABEL: Record<string, string> = {
   agent_capability: "Agent 能力",
   component_configured: "组件配置",
   framework_installed: "框架安装",
+  process_correlated: "MCP 进程关联",
+  protocol_verified: "MCP 协议验证",
 };
 
 export const COVERAGE_SCOPE_LABEL: Record<string, string> = {
@@ -153,6 +173,10 @@ export const COVERAGE_SCOPE_LABEL: Record<string, string> = {
   project_candidate_universe: "项目候选范围",
   container_deep_scan: "容器深扫",
   docker_engine_enumeration: "Docker 引擎枚举",
+  mcp_config_enumeration: "MCP 配置枚举",
+  mcp_config_file: "MCP 配置文件",
+  mcp_endpoint_probing: "MCP 端点探测",
+  mcp_endpoint_probe: "MCP 端点",
 };
 
 export function text(value: unknown, fallback = "—"): string {

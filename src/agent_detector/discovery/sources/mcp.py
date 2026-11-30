@@ -17,6 +17,7 @@ spec dict, safe to persist and stable across scans.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,6 +67,19 @@ class McpServer:
 
 
 @dataclass(frozen=True)
+class StdioLaunchSpec:
+    """In-memory stdio launch command plus non-sensitive disambiguation tokens.
+
+    C10 boundary: this object is built from the config for immediate process
+    matching and is never persisted, logged or returned by an API.
+    """
+
+    command: str
+    args: tuple[str, ...] = ()
+    tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class _ConfigSource:
     """One config file family: path layout + the key chain to the mapping."""
 
@@ -88,8 +102,28 @@ _USER_SOURCES: tuple[_ConfigSource, ...] = (
                   ("mcp_servers",), "user", "toml"),
     _ConfigSource("windsurf", (".codeium", "windsurf", "mcp_config.json"),
                   ("mcpServers",), "user", "json"),
+    # OpenCode V2 nests servers under ``mcp.servers``; the legacy direct
+    # ``mcp`` mapping is kept as a second source (non-server helpers such as
+    # ``mcp.timeout`` are filtered out by the spec-shape check).
+    _ConfigSource("opencode", (".config", "opencode", "opencode.json"),
+                  ("mcp", "servers"), "user", "json"),
+    _ConfigSource("opencode", (".config", "opencode", "opencode.jsonc"),
+                  ("mcp", "servers"), "user", "jsonc"),
+    _ConfigSource("opencode", (".config", "opencode", "opencode.json"),
+                  ("mcp",), "user", "json"),
+    _ConfigSource("opencode", (".config", "opencode", "opencode.jsonc"),
+                  ("mcp",), "user", "jsonc"),
     # TODO(mcp): verify the ZCode settings path against a real install.
     _ConfigSource("zcode", (".zcode", "settings.json"), ("mcpServers",), "user", "json"),
+    # ZCode builds observed in the field nest servers under ``mcp`` (V2 also
+    # uses ``mcp.servers``); missing/empty files simply contribute no refs.
+    _ConfigSource("zcode", (".zcode", "settings.json"),
+                  ("mcp", "servers"), "user", "json"),
+    _ConfigSource("zcode", (".zcode", "settings.json"), ("mcp",), "user", "json"),
+    _ConfigSource("zcode", (".zcode", "v2", "setting.json"),
+                  ("mcp", "servers"), "user", "json"),
+    _ConfigSource("zcode", (".zcode", "v2", "setting.json"),
+                  ("mcp",), "user", "json"),
     _ConfigSource("vscode", ("AppData", "Roaming", "Code", "User", "settings.json"),
                   ("mcp", "servers"), "user", "jsonc"),
     _ConfigSource("vscode", (".config", "Code", "User", "settings.json"),
@@ -112,6 +146,10 @@ _PROJECT_SOURCES: tuple[_ConfigSource, ...] = (
     _ConfigSource("claude_code", (".mcp.json",), ("mcpServers",), "project", "json"),
     _ConfigSource("cursor", (".cursor", "mcp.json"), ("mcpServers",), "project", "json"),
     _ConfigSource("vscode", (".vscode", "mcp.json"), ("servers",), "project", "jsonc"),
+    _ConfigSource("opencode", ("opencode.json",), ("mcp", "servers"), "project", "json"),
+    _ConfigSource("opencode", ("opencode.jsonc",), ("mcp", "servers"), "project", "jsonc"),
+    _ConfigSource("opencode", ("opencode.json",), ("mcp",), "project", "json"),
+    _ConfigSource("opencode", ("opencode.jsonc",), ("mcp",), "project", "jsonc"),
 )
 
 # Clients the legacy inventory knows as Agent types; the rest keep their own
@@ -169,40 +207,160 @@ def reload_stdio_command(ref: McpConfigReference, home: Path | None = None) -> s
     it is never persisted, logged or returned by any API. Returns "" for
     non-stdio refs or when the file/entry has changed since the scan.
     """
+    spec = reload_stdio_launch_spec(ref, home=home)
+    return _command_basename(spec.command) if spec is not None else ""
+
+
+def reload_stdio_launch_spec(ref: McpConfigReference,
+                             home: Path | None = None,
+                             ) -> StdioLaunchSpec | None:
+    """In-memory launch spec (command + args-derived tokens) for correlation.
+
+    The raw args are never returned to callers that persist data: the tokens
+    are package/module/entry-script hints only, with flags, key=value pairs and
+    secret-looking values removed.
+    """
     if ref.transport != "stdio":
-        return ""
+        return None
     base = Path(home) if home else Path.home()
+    spec = _reload_spec(ref, base)
+    if not isinstance(spec, dict):
+        return None
+    command, args = _command_and_args(spec)
+    if not command:
+        return None
+    return StdioLaunchSpec(command=command, args=args,
+                           tokens=_launch_tokens(args))
+
+
+def _reload_spec(ref: McpConfigReference, base: Path) -> object | None:
     if ref.scope == "project" and "::projects:" in ref.config_path:
         file_part, _, project_root = ref.config_path.rpartition("::projects:")
         doc = _read_document(Path(file_part), "json")
         entry = (doc.get("projects") or {}).get(project_root) \
             if isinstance(doc, dict) else None
         mapping = entry.get("mcpServers") if isinstance(entry, dict) else {}
-        if not isinstance(mapping, dict):
-            mapping = {}
-    else:
-        source = _source_for(ref)
-        if source is None:
-            return ""
-        mapping = _server_mapping(base.joinpath(*source.segments), source) \
-            if ref.scope == "user" else _server_mapping(Path(ref.config_path),
-                                                        source)
-    spec = mapping.get(ref.name)
-    command = spec.get("command") if isinstance(spec, dict) else None
-    if not isinstance(command, str) or not command:
-        return ""
-    return command.replace("\\", "/").rsplit("/", 1)[-1]
+        return mapping.get(ref.name) if isinstance(mapping, dict) else None
+    for source in _sources_for(ref):
+        path = (base.joinpath(*source.segments) if ref.scope == "user"
+                else Path(ref.config_path))
+        spec = _server_mapping(path, source).get(ref.name)
+        if isinstance(spec, dict):
+            return spec
+    return None
 
 
-def _source_for(ref: McpConfigReference) -> _ConfigSource | None:
-    """Registry source whose path layout matches the ref's config path."""
+def _sources_for(ref: McpConfigReference) -> list[_ConfigSource]:
+    """Registry sources whose client/scope/path layout matches the ref."""
+    layout_path = ref.config_path.replace("\\", "/")
+    matches: list[_ConfigSource] = []
     for source in (*_USER_SOURCES, *_PROJECT_SOURCES):
         if source.client != ref.client or source.scope != ref.scope:
             continue
-        layout = str(Path(*source.segments))
-        if ref.config_path.replace("\\", "/").endswith(layout.replace("\\", "/")):
-            return source
-    return None
+        layout = str(Path(*source.segments)).replace("\\", "/")
+        if layout_path.endswith(layout):
+            matches.append(source)
+    return matches
+
+
+def _command_basename(value: str) -> str:
+    return value.replace("\\", "/").rsplit("/", 1)[-1].strip()
+
+
+def _command_and_args(spec: dict) -> tuple[str, tuple[str, ...]]:
+    """Normalize a stdio spec: Claude/Codex use a string command + args,
+    OpenCode uses an argv array."""
+    command = spec.get("command")
+    if isinstance(command, list):
+        if not command or not isinstance(command[0], str):
+            return "", ()
+        return command[0], tuple(str(item) for item in command[1:]
+                                 if isinstance(item, (str, int, float)))
+    if isinstance(command, str) and command:
+        raw_args = spec.get("args")
+        args = (tuple(str(item) for item in raw_args
+                      if isinstance(item, (str, int, float)))
+                if isinstance(raw_args, list) else ())
+        return command, args
+    return "", ()
+
+
+_SECRET_KEY = re.compile(
+    r"(token|secret|passw|api[-_]?key|apikey|auth|credential|bearer|cookie)",
+    re.IGNORECASE)
+_SECRET_VALUE = (
+    re.compile(r"^(sk|pk|rk)-[A-Za-z0-9_-]{8,}$"),
+    re.compile(r"^(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}$"),
+    re.compile(r"^github_pat_[A-Za-z0-9_]{20,}$"),
+    re.compile(r"^xox[baprs]-[A-Za-z0-9-]{8,}$"),
+    re.compile(r"^AKIA[0-9A-Z]{16}$"),
+)
+_ENTRY_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".sh",
+                   ".bash", ".rb", ".jar", ".ps1", ".cmd", ".bat")
+
+
+def _launch_tokens(args: tuple[str, ...]) -> tuple[str, ...]:
+    """Package/module/entry-script hints from argv, without secrets or flags."""
+    tokens: list[str] = []
+    for raw in args:
+        value = str(raw).strip().strip("'\"")
+        if not value:
+            continue
+        if value.startswith("-"):
+            continue
+        if value.startswith("/") and len(value) <= 4:
+            continue  # Windows cmd.exe switches such as /c or /k
+        if "=" in value and _SECRET_KEY.search(value.split("=", 1)[0]):
+            continue
+        if _SECRET_KEY.fullmatch(value) or _looks_secret(value):
+            continue
+        if not (_looks_like_package(value) or _looks_like_entry(value)
+                or _looks_like_path(value)):
+            continue
+        token = _normalize_token(value)
+        if token and token not in tokens:
+            tokens.append(token)
+        if len(tokens) >= 8:
+            break
+    return tuple(tokens)
+
+
+def _looks_secret(value: str) -> bool:
+    if any(pattern.match(value) for pattern in _SECRET_VALUE):
+        return True
+    # Long opaque blobs are more likely credentials than package names.
+    if len(value) >= 48 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", value):
+        return True
+    return False
+
+
+def _looks_like_package(value: str) -> bool:
+    lowered = value.lower()
+    if lowered.startswith(("mcp-", "mcp_", "server-", "server_")):
+        return True
+    if value.startswith("@") and "/" in value:
+        return True
+    if "@" in value[1:] and not value.lower().endswith(_ENTRY_SUFFIXES):
+        return True
+    return "mcp" in lowered
+
+
+def _looks_like_entry(value: str) -> bool:
+    return value.lower().endswith(_ENTRY_SUFFIXES)
+
+
+def _looks_like_path(value: str) -> bool:
+    return ("/" in value or "\\" in value) and not value.lower().startswith(
+        ("http://", "https://")) and len(value) <= 260
+
+
+def _normalize_token(value: str) -> str:
+    if value.startswith("@") and "/" in value:
+        scope, _, rest = value.partition("/")
+        return f"{scope}/{rest.split('@', 1)[0]}".lower()
+    if "@" in value[1:]:
+        return value.split("@", 1)[0].lower()
+    return value.lower()
 
 
 def legacy_servers(refs: Iterable[McpConfigReference]) -> list[McpServer]:
@@ -236,6 +394,8 @@ def _refs_from_mapping(source: _ConfigSource, config_path: str, mapping: dict,
     """Materialize references for one resolved server mapping."""
     for name, spec in mapping.items():
         if not isinstance(name, str) or not name:
+            continue
+        if not _looks_like_server_spec(spec):
             continue
         transport, endpoint = _transport_and_endpoint(spec)
         ref = McpConfigReference(
@@ -384,12 +544,26 @@ def _remove_trailing_commas(text: str) -> str:
     return "".join(out)
 
 
+def _looks_like_server_spec(spec: object) -> bool:
+    """Reject helper entries (e.g. OpenCode ``mcp.timeout``) before they become
+    bogus server references; a real entry has a launch command or a URL."""
+    if not isinstance(spec, dict):
+        return False
+    if spec.get("command") or spec.get("url") or spec.get("serverUrl"):
+        return True
+    return str(spec.get("type") or "").strip().lower() in {
+        "stdio", "sse", "http", "streamable-http", "streamable_http",
+        "local", "remote"}
+
+
 def _transport_and_endpoint(spec: object) -> tuple[str, str]:
     """Transport from the spec's own fields; the endpoint is sanitized here so
     no query string (credential carrier) ever leaves this module."""
     if not isinstance(spec, dict):
         return "unknown", ""
-    if spec.get("command"):
+    command = spec.get("command")
+    if (isinstance(command, str) and command) \
+            or (isinstance(command, list) and command):
         return "stdio", ""
     raw_url = spec.get("url") or spec.get("serverUrl") or ""
     if not raw_url:
@@ -398,7 +572,7 @@ def _transport_and_endpoint(spec: object) -> tuple[str, str]:
     declared = str(spec.get("type") or "").strip().lower()
     if declared == "sse":
         return "sse", endpoint
-    if declared in ("streamable-http", "streamable_http"):
+    if declared in ("streamable-http", "streamable_http", "remote"):
         return "streamable_http", endpoint
     return "http", endpoint
 
@@ -407,7 +581,16 @@ def _sanitize_url(url: str) -> str:
     parts = urlsplit(url)
     if not parts.scheme:
         return url.split("?", 1)[0].split("#", 1)[0]
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    # Strip userinfo as well as query/fragment: ``user:pass@host`` is a
+    # credential carrier, not part of the endpoint identity.
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        port = ""
+    return urlunsplit((parts.scheme, f"{host}{port}", parts.path, "", ""))
 
 
 def _enabled_of(spec: object) -> str:

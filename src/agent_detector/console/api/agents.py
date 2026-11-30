@@ -183,19 +183,42 @@ def agent_mcp(entity_id: str, services: Services = Depends(_services)):
         attr = session.get(EntityAttributeRow, entity_id)
         if attr is None:
             raise HTTPException(status_code=404, detail="未找到该 Agent 实体")
-        refs = McpConfigRefRepository(session).list_for_entity(entity_id)
+        repository = McpConfigRefRepository(session)
+        refs = repository.list_for_entity(entity_id)
         if refs:
-            items = [{"name": row.server_name, "transport": row.transport,
-                      "agent_type": row.client, "source": row.config_path,
-                      "scope": row.scope, "enabled": row.enabled,
-                      "run_status": row.run_status or "unknown",
-                      "probe_status": row.probe_status or "unknown"}
-                     for row in refs]
+            items = []
+            for row in refs:
+                tools = []
+                if row.probe_status == "verified":
+                    for tool in repository.list_tools(row.ref_id):
+                        indicators = _parse_json(tool.injection_json, {})
+                        tools.append({
+                            "name": tool.tool_name,
+                            "desc_hash": tool.desc_hash,
+                            "schema_hash": tool.schema_hash,
+                            "hidden_chars": tool.hidden_chars,
+                            "injection_indicators": indicators,
+                            "poisoned": bool(tool.hidden_chars or indicators),
+                            "last_changed_at": tool.last_changed_at,
+                        })
+                items.append({
+                    "name": row.server_name, "transport": row.transport,
+                    "agent_type": row.client, "source": row.config_path,
+                    "scope": row.scope, "enabled": row.enabled,
+                    "run_status": row.run_status or "unknown",
+                    "probe_status": row.probe_status or "unknown",
+                    "protocol_version": row.protocol_version or "",
+                    "server_info": row.server_info or "",
+                    "probe_detail": row.probe_detail or "",
+                    "tools": tools,
+                })
         else:
             names = _parse_json(attr.mcp_servers_json, [])
             items = [{"name": name, "transport": "UNKNOWN",
                       "agent_type": attr.agent_type, "source": "config",
                       "scope": "user", "enabled": "unknown",
-                      "run_status": "unknown", "probe_status": "unknown"}
+                      "run_status": "unknown", "probe_status": "unknown",
+                      "protocol_version": "", "server_info": "",
+                      "probe_detail": "", "tools": []}
                      for name in names]
     return {"items": items, "notes": []}

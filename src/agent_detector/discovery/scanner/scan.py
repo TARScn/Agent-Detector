@@ -29,6 +29,7 @@ from agent_detector.core.config import (CONTROLLED_TRACE_MAX_RECORDS,
                                         DOCKER_MAX_CONTAINERS,
                                         DOCKER_PROBE_CACHE_TTL_S,
                                         MAX_PROBES, MAX_PROJECT_PROBES,
+                                        MCP_PROBE_ALLOW_REMOTE,
                                         MCP_PROBE_MAX_ENDPOINTS,
                                         MCP_PROBE_TIMEOUT)
 from agent_detector.discovery.sources.agents import LoadedMatrix
@@ -114,7 +115,8 @@ def run_scan(engine: Engine, active: bool = False,
             try:
                 mcp_probes = probe_mcp_endpoints(
                     mcp_refs, timeout=MCP_PROBE_TIMEOUT,
-                    max_endpoints=MCP_PROBE_MAX_ENDPOINTS)
+                    max_endpoints=MCP_PROBE_MAX_ENDPOINTS,
+                    allow_remote=MCP_PROBE_ALLOW_REMOTE)
             except Exception as exc:
                 logger.warning("mcp protocol probe failed: %s", exc)
                 errors.append({"detector": "mcp-probe", "error": str(exc)})

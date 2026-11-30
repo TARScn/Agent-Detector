@@ -4,7 +4,8 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.storage.models import McpConfigRefRow, utc_now_iso
+from agent_detector.storage.models import (McpConfigRefRow,
+                                           McpToolSnapshotRow, utc_now_iso)
 
 
 class McpConfigRefRepository:
@@ -49,13 +50,27 @@ class McpConfigRefRepository:
             row.run_pids_json = json.dumps(pids)
 
     def set_probe_result(self, ref_id: str, *, probe_status: str,
-                         protocol_version: str = "") -> None:
+                         protocol_version: str = "", server_info: str = "",
+                         detail: str = "") -> None:
+        """Overwrite the probe state.
+
+        Failed/skipped probes pass empty version/server identity, so a stale
+        ``verified`` value cannot masquerade as the current protocol.
+        """
         row = self._session.get(McpConfigRefRow, ref_id)
         if row is None:
             return
         row.probe_status = probe_status
         row.protocol_version = protocol_version
+        row.server_info = server_info
+        row.probe_detail = (detail or "")[:400]
         row.last_probe_at = utc_now_iso()
+
+    def list_tools(self, ref_id: str) -> list[McpToolSnapshotRow]:
+        return list(self._session.scalars(
+            select(McpToolSnapshotRow)
+            .where(McpToolSnapshotRow.ref_id == ref_id)
+            .order_by(McpToolSnapshotRow.tool_name)))
 
     def list_for_entity(self, entity_id: str) -> list[McpConfigRefRow]:
         return list(self._session.scalars(
