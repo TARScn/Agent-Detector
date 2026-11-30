@@ -188,6 +188,8 @@ Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分�
 | 关系 `status` | `confirmed/candidate/expired` | 已确认/待关联/已失效 |
 | 告警 `status` | `open/acknowledged/resolved` | 未处理/已确认/已解决 |
 | 通道 `state` | `OK/DEGRADED/DOWN/UNAVAILABLE/UNKNOWN` | 正常/降级/停止/不可用/未知 |
+| MCP `run_status` | `correlated/running_unlinked/ambiguous/not_running/unknown` | 已关联/运行未关联/多实例/未运行/未知 |
+| MCP `probe_status` | `verified/unauthorized/not_mcp/timeout/error/skipped/unknown` | 已验证/鉴权失败/非 MCP/超时/探测失败/未探测/未知 |
 
 ---
 
@@ -791,7 +793,7 @@ export interface OverviewView {
 - `evidence` 保持现有扫描证据语义；**不得**把它当 Claim 展示。
 - `404`：不存在该 `asset_id`。
 - `relations`/`claims_summary`/`coverage` 在数据不可用时返回空数组/`available:false`，**不返回 404**。
-- `GET /api/v1/agents/{entity_id}/mcp` 保持独立并升级为配置引用视图：每个条目来自 `mcp_config_refs`（identity = host + 配置路径 + server 名），返回 `name/transport/agent_type(声明客户端)/source(配置路径)/scope(user|project)/enabled/run_status/probe_status`；无引用记录时回退旧的名称列表（transport UNKNOWN）。命令、参数、环境变量、URL query 不入库也不返回；endpoint 入库前已去 query（contract C10）。stdio 的 run_status 来自进程关联核验，http/sse 的 probe_status 来自受控 JSON-RPC 探测（只列工具，永不调用）。
+- `GET /api/v1/agents/{entity_id}/mcp` 保持独立并升级为配置引用视图：每个条目来自 `mcp_config_refs`（identity = host + 配置路径 + server 名），返回 `name/transport/agent_type(声明客户端)/source(配置路径)/scope(user|project)/enabled/run_status/probe_status/protocol_version/server_info/probe_detail/tools`；无引用记录时回退旧的名称列表（transport UNKNOWN，新字段为空/空数组）。命令、参数、环境变量、URL query/userinfo 不入库也不返回；endpoint 入库前已去 query/userinfo（contract C10）。stdio 的 run_status 来自进程关联核验，http/sse 的 probe_status 来自受控 JSON-RPC 探测（只列工具，永不调用）。`probe_status` 取值：`verified/unauthorized/not_mcp/timeout/error/skipped/unknown`；`skipped` 表示策略上未探测（如远端未开启 allow_remote、超出本轮预算），不得显示为失败。`tools` 仅在 `probe_status=verified` 时有内容，每项为 `name/desc_hash/schema_hash/hidden_chars/injection_indicators/poisoned/last_changed_at`，**不返回工具描述原文**。`desc_hash` 对原始描述做单向哈希（用于跨轮次漂移），`schema_hash` 对 inputSchema 哈希。
 - 详情内联的 `instances/sessions/events/evidence` 只是最近 20 条；完整列表/分页继续用现有子端点 `/{id}/instances|sessions|events|evidence`。
 
 **保护对象（新增）**
@@ -1108,6 +1110,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 - 列表响应保留 `stats`（含 `open_high`），供 KPI 使用。
 - 告警 Drawer 通过 `event_id` 调 `GET /events/{id}`。
+- 扫描产生的 MCP 告警 `event_id=null`，通过 `detail.kind` 区分：`mcp_tool_poisoning` / `mcp_tool_drift`；`detail` 只含工具名、哈希、隐藏字符计数与注入类别，不含原始描述。同一 `(kind, ref, tool, desc_hash)` 连续扫描只保留一条告警（稳定去重键）。
 
 ---
 

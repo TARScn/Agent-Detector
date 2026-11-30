@@ -326,11 +326,29 @@ export interface CoverageView {
   notes: string[];
 }
 
+export interface McpToolView {
+  name: string;
+  desc_hash: string;
+  schema_hash: string;
+  hidden_chars: number;
+  injection_indicators: Record<string, number>;
+  poisoned: boolean;
+  last_changed_at: string | null;
+}
+
 export interface McpServerView {
   name: string;
   transport: string;
   agent_type: string;
   source: string;
+  scope: string;
+  enabled: string;
+  run_status: string;
+  probe_status: string;
+  protocol_version: string;
+  server_info: string;
+  probe_detail: string;
+  tools: McpToolView[];
 }
 
 export interface McpResponse {

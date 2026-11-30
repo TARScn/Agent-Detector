@@ -31,6 +31,8 @@ import {
   HOOK_STATE,
   INSTANCE_STATUS,
   LIFECYCLE,
+  MCP_PROBE_STATUS,
+  MCP_RUN_STATUS,
   PRESENCE,
   PREDICATE_LABEL,
   PROTECTION,
@@ -361,19 +363,55 @@ export function AssetDetailPage() {
                     <tr>
                       <th>名称</th>
                       <th>传输</th>
-                      <th>来源</th>
+                      <th>运行</th>
+                      <th>探测</th>
+                      <th>协议</th>
+                      <th>工具</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {mcp.data.items.map((server) => (
-                      <tr key={`${server.name}-${server.source}`}>
-                        <td className="primary-cell">{server.name}</td>
-                        <td className="muted">{server.transport}</td>
-                        <td className="muted mono truncate" title={server.source}>
-                          {server.source}
-                        </td>
-                      </tr>
-                    ))}
+                    {mcp.data.items.map((server) => {
+                      const run = MCP_RUN_STATUS[server.run_status]
+                        || { label: server.run_status, tone: "neutral" };
+                      const probe = MCP_PROBE_STATUS[server.probe_status]
+                        || { label: server.probe_status, tone: "neutral" };
+                      const poisoned = server.tools.filter(
+                        (tool) => tool.poisoned).length;
+                      return (
+                        <tr key={`${server.name}-${server.source}`}>
+                          <td className="primary-cell">
+                            {server.name}
+                            <div className="muted mono truncate"
+                              title={server.source}>{server.source}</div>
+                          </td>
+                          <td className="muted">{server.transport}</td>
+                          <td>
+                            <Tag tone={run.tone}>{run.label}</Tag>
+                          </td>
+                          <td>
+                            <Tag tone={probe.tone}
+                              title={server.probe_detail || undefined}>
+                              {probe.label}
+                            </Tag>
+                          </td>
+                          <td className="muted">
+                            {server.protocol_version || "—"}
+                            {server.server_info ? (
+                              <div className="mono truncate"
+                                title={server.server_info}>
+                                {server.server_info}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="muted">
+                            {server.tools.length || "—"}
+                            {poisoned ? (
+                              <Tag tone="danger">投毒 {poisoned}</Tag>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               ) : (

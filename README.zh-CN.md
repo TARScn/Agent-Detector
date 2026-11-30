@@ -373,7 +373,7 @@ scripts/         安装 / 卸载 / 前端构建
 [Windows 环境](docs/windows.md) · [Hook](docs/hooks.md) · [策略](docs/policy.md) ·
 [检测规则](docs/rules.md) · [网络调用观察](docs/behavior.md) ·
 [系统调用监测](docs/syscall-monitoring.md) · [eBPF / Tetragon](docs/ebpf-monitoring.md) ·
-[容器发现](docs/docker-discovery.md) · [Web 控制台契约](docs/web-console-contract.md)
+[容器发现](docs/docker-discovery.md) · [MCP 扫描](docs/mcp-scanning.md) · [Web 控制台契约](docs/web-console-contract.md)
 
 ## 开发与测试
 

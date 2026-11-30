@@ -130,3 +130,71 @@ def test_legacy_view_and_ref_id(tmp_path):
     ids = {mcp_ref_id("host-a", ref.config_path, ref.name) for ref in refs}
     assert len(ids) == len(refs)  # same name, different clients: distinct ids
     assert mcp_ref_id("host-a", "p", "n") != mcp_ref_id("host-b", "p", "n")
+
+
+def test_opencode_v2_mcp_servers_and_sanitization(tmp_path):
+    config = tmp_path / ".config" / "opencode" / "opencode.jsonc"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        '{\n  // V2 nests server entries under mcp.servers\n'
+        '  "mcp": {\n'
+        '    "timeout": {"startup": 45000},\n'
+        '    "servers": {\n'
+        '      "local": {"type": "local", "command": ["npx", "-y", '
+        '"@scope/pkg"], "disabled": false},\n'
+        '      "remote": {"type": "remote", "url": '
+        '"https://user:pass@mcp.example.com/mcp?token=sk-secret#frag"},\n'
+        '      "off": {"type": "local", "command": ["uvx", "mcp-server-foo"], '
+        '"disabled": true}\n'
+        '    }\n  }\n}\n',
+        encoding="utf-8")
+    refs = scan_mcp_configs(tmp_path)
+    by_key = _refs_by_key(refs)
+    local = by_key[("opencode", "user", "local")]
+    assert local.transport == "stdio"
+    assert local.enabled == "true"
+    remote = by_key[("opencode", "user", "remote")]
+    assert remote.transport == "streamable_http"
+    assert remote.endpoint == "https://mcp.example.com/mcp"
+    assert by_key[("opencode", "user", "off")].enabled == "false"
+    assert ("opencode", "user", "timeout") not in by_key  # helper, not a server
+    dumped = json.dumps([ref.to_dict() for ref in refs])
+    for secret in ("sk-secret", "user:pass", "token="):
+        assert secret not in dumped
+
+
+def test_opencode_project_config_and_launch_spec(tmp_path):
+    from agent_detector.discovery.sources.mcp import reload_stdio_launch_spec
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "opencode.jsonc").write_text(
+        '{"mcp": {"servers": {"proj": {"type": "local", '
+        '"command": ["python", "server.py"]}}}}', encoding="utf-8")
+    refs = scan_mcp_configs(tmp_path / "home", project_roots=[project])
+    ref = _refs_by_key(refs)[("opencode", "project", "proj")]
+    assert ref.transport == "stdio"
+    spec = reload_stdio_launch_spec(ref, home=tmp_path / "home")
+    assert spec is not None
+    assert spec.command == "python"
+    assert "server.py" in spec.tokens
+
+
+def test_url_userinfo_is_not_persisted(tmp_path):
+    _write(tmp_path / ".claude.json", {"mcpServers": {
+        "remote": {"type": "http",
+                   "url": "https://user:pass@mcp.example.com/mcp?token=sk-x"}}})
+    ref = _refs_by_key(scan_mcp_configs(tmp_path))[
+        ("claude_code", "user", "remote")]
+    assert ref.endpoint == "https://mcp.example.com/mcp"
+    assert "user:pass" not in ref.endpoint
+    assert "sk-x" not in ref.endpoint
+
+
+def test_zcode_nested_mcp_structure(tmp_path):
+    _write(tmp_path / ".zcode" / "settings.json", {"mcp": {"servers": {
+        "zfs": {"command": "npx", "args": ["-y", "mcp-server-fs"]}}}})
+    ref = _refs_by_key(scan_mcp_configs(tmp_path))[
+        ("zcode", "user", "zfs")]
+    assert ref.transport == "stdio"
+
+

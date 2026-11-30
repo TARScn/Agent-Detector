@@ -384,7 +384,7 @@ scripts/         install / uninstall / web build
 [Windows setup](docs/windows.md) · [hooks](docs/hooks.md) · [policy](docs/policy.md) ·
 [detection rules](docs/rules.md) · [network observation](docs/behavior.md) ·
 [syscall monitoring](docs/syscall-monitoring.md) · [eBPF / Tetragon](docs/ebpf-monitoring.md) ·
-[Docker discovery](docs/docker-discovery.md) · [web console contract](docs/web-console-contract.md)
+[Docker discovery](docs/docker-discovery.md) · [MCP scanning](docs/mcp-scanning.md) · [web console contract](docs/web-console-contract.md)
 
 ## Development & testing
 
