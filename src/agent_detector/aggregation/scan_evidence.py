@@ -225,8 +225,7 @@ def _write_mcp_refs(session, refs: list, host_key: str,
                                  evidence_class="E3",
                                  method="process_correlation")
         # protocol probe: verified flips the DECLARES relation to confirmed.
-        probe = next((item for item in probes
-                      if item.ref.endpoint == ref.endpoint), None)
+        probe = _probe_for_ref(probes, ref)
         if probe is not None and probe.status == "verified":
             repository.set_probe_result(
                 ref_id, probe_status=probe.status,
@@ -260,6 +259,25 @@ def _write_mcp_refs(session, refs: list, host_key: str,
     stats["mcp_refs"] = len(refs)
     stats["mcp_probes_verified"] = probes_verified
     stats["mcp_probes_skipped"] = probes_skipped
+
+
+def _probe_for_ref(probes: list, ref):
+    """Shared-endpoint probe result for one reference.
+
+    Refs sharing a URL share the network result, but a disabled ref must not
+    inherit a sibling's verified status (or vice versa).
+    """
+    exact = next((item for item in probes
+                  if item.ref.endpoint == ref.endpoint
+                  and item.ref.name == ref.name), None)
+    if exact is not None:
+        return exact
+    same = [item for item in probes if item.ref.endpoint == ref.endpoint]
+    if not same:
+        return None
+    want_skipped = ref.enabled == "false"
+    return next((item for item in same
+                 if (item.status == "skipped") == want_skipped), same[0])
 
 
 def _mcp_ref_entity(ref, type_entity: dict[str, str]) -> str:

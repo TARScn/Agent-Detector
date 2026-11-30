@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from contextlib import contextmanager
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from sqlalchemy import select
@@ -413,6 +414,7 @@ def test_modern_discover_headers_meta_and_no_initialize():
     assert _ModernStub.methods_seen == ["server/discover", "tools/list"]
     assert all(headers.get("mcp-protocol-version") == "2026-07-28"
                and headers.get("mcp-method")
+               and headers.get("user-agent") == "AgentDetector/0.3"
                for headers in _ModernStub.headers_seen)
     assert "tools/call" not in _ModernStub.methods_seen
 
@@ -483,6 +485,16 @@ def test_remote_skip_and_probe_budget():
         results = probe_mcp_endpoints([ref], max_endpoints=0)
         assert results[0].status == "skipped"
         assert "limit" in results[0].detail
+        assert _ModernStub.methods_seen == []
+
+
+def test_disabled_ref_is_skipped_without_request():
+    _ModernStub.reset()
+    with _serve(_ModernStub) as server:
+        ref = replace(_http_ref(server.server_address[1]), enabled="false")
+        results = probe_mcp_endpoints([ref])
+        assert results[0].status == "skipped"
+        assert "disabled" in results[0].detail
         assert _ModernStub.methods_seen == []
 
 

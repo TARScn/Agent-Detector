@@ -36,6 +36,7 @@ _MODERN_VERSION = "2026-07-28"
 _LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2024-11-05")
 _CLIENT_INFO = {"name": "AgentDetector", "version": "0.3"}
 _CLIENT_CAPABILITIES: dict = {}
+_USER_AGENT = "AgentDetector/0.3"
 _META_VERSION = "io.modelcontextprotocol/protocolVersion"
 _META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 _META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
@@ -116,15 +117,22 @@ def probe_mcp_endpoints(refs: list[McpConfigReference], *, timeout: float = 2.0,
     result so the console can distinguish "not attempted" from "failed".
     """
     candidates: dict[str, tuple[McpConfigReference, bool]] = {}
+    skipped: list[McpProbeResult] = []
     for ref in refs:
         if ref.transport not in ("http", "sse", "streamable_http"):
             continue
         if not ref.endpoint:
             continue
+        if ref.enabled == "false":
+            # Disabled entries stay visible as declarations, but probing them
+            # would surprise the user and inflate the active surface.
+            skipped.append(McpProbeResult(
+                ref=ref, status="skipped", detail="disabled in config"))
+            continue
         probeable = _is_local(ref.endpoint) or allow_remote
         candidates.setdefault(ref.endpoint, (ref, probeable))
 
-    results: list[McpProbeResult] = []
+    results: list[McpProbeResult] = list(skipped)
     probed = 0
     for endpoint, (ref, probeable) in candidates.items():
         if not probeable:
@@ -387,7 +395,8 @@ def _probe_sse(client: httpx.Client, ref: McpConfigReference,
     try:
         message_url = None
         with client.stream("GET", endpoint,
-                           headers={"Accept": "text/event-stream"}) as stream:
+                           headers={"Accept": "text/event-stream",
+                                    "User-Agent": _USER_AGENT}) as stream:
             if stream.status_code in (401, 403):
                 return McpProbeResult(ref=ref, status="unauthorized",
                                       detail=f"HTTP {stream.status_code}")
@@ -458,6 +467,7 @@ def _post_json(client: httpx.Client, url: str, payload: dict,
         body = payload
     headers = {"Content-Type": "application/json",
                "Accept": "application/json, text/event-stream",
+               "User-Agent": _USER_AGENT,
                **session_headers}
     if modern:
         headers["MCP-Protocol-Version"] = version

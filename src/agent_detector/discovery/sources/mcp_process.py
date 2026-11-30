@@ -169,20 +169,31 @@ class _ProcessIndex:
             direct = command in self._bases[root]
             if resident:
                 for pid in resident:
-                    hits = self._token_hits(pid, tokens) \
-                        + (self._token_hits(root, tokens) if not direct else 0)
+                    hits = len(self._token_set(pid, tokens)
+                               | self._token_set(root, tokens))
                     # A wrapper (npx/cmd) must prove the ref's package/entry
                     # token belongs to its child; otherwise every npx alias
                     # would match every other alias's process.
                     if tokens and not direct and hits == 0:
                         continue
-                    scores[pid] = max(scores.get(pid, 0), 3 + hits)
+                    if direct:
+                        score = 100 + hits * 10
+                    elif tokens:
+                        score = hits * 10 + 1
+                    else:
+                        score = 3
+                    scores[pid] = max(scores.get(pid, 0), score)
                 continue
             if tokens and not direct and self._token_hits(root, tokens) == 0:
                 continue
             # No resident child: keep the launcher/wrapper as weak evidence,
             # except docker, which can only ever be running_unlinked.
-            score = 3 if direct else 1
+            if direct:
+                score = 100
+            elif tokens:
+                score = self._token_hits(root, tokens) * 10 + 1
+            else:
+                score = 1
             scores[root] = max(scores.get(root, 0), score)
 
         for pid, bases in self._bases.items():
@@ -191,20 +202,20 @@ class _ProcessIndex:
             hits = self._token_hits(pid, tokens)
             if not hits:
                 continue
-            scores[pid] = max(scores.get(pid, 0), hits)
+            scores[pid] = max(scores.get(pid, 0), hits * 10)
         return scores
 
     def _token_hits(self, pid: int, tokens: tuple[str, ...]) -> int:
+        return len(self._token_set(pid, tokens))
+
+    def _token_set(self, pid: int, tokens: tuple[str, ...]) -> set[str]:
         if not tokens:
-            return 0
+            return set()
         text = _chain_text(self.processes[pid])
         slash_text = text.replace("\\", "/")
-        hits = 0
-        for token in tokens:
-            if token in text or token in slash_text \
-                    or token.replace("\\", "/") in slash_text:
-                hits += 1
-        return hits
+        return {token for token in tokens
+                if token in text or token in slash_text
+                or token.replace("\\", "/") in slash_text}
 
 
 def _is_docker_launcher(pid: int, processes: dict) -> bool:
