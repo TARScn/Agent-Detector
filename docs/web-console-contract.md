@@ -1202,6 +1202,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 ### 5.16 系统与能力 `[EXISTS]`
 
 - `GET /api/v1/system`：版本、平台、服务地址、数据库路径、策略/ Hook 状态、通道、保留策略（`behavior.retention_days` 为**运行时生效值**）、检测规则、支持矩阵、范围说明。设置页只读展示；敏感信息（Token）不返回。
+- `GET /api/v1/system` 的 `channels.sysmon` 增加 `archive_dirs: string[]` 与 `archiving: bool`：前者是固定盘根下存在且有内容（或因 System ACL 无法确认）的 Sysmon 归档目录（`<盘符>:\Sysmon`），后者表示当前配置仍会产生 `FileDelete(23)`——最近一次 23 晚于最近一次配置变更（事件 16，含 5 秒在途宽限）；没有事件 16 时回退到 24 小时窗口。均为只读诊断字段，UI 不需要新增控件。
 - `GET /api/v1/capabilities`：能力清单。UI 用它隐藏未实现模式，**不得**用它宣称已保护。
 
 ### 5.16.1 运行时设置 `[NEW]`

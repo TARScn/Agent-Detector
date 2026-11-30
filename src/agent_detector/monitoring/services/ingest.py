@@ -38,7 +38,8 @@ from agent_detector.monitoring.detection.process_graph import ProcessGraph
 from agent_detector.monitoring.services.retention import (get_retention_days,
                                                            purge_behavior_events)
 from agent_detector.monitoring.collectors.host.poll import PollCollector
-from agent_detector.monitoring.collectors.host.sysmon import (DEFAULT_CHANNEL as SYSMON_DEFAULT_CHANNEL,
+from agent_detector.monitoring.collectors.host.sysmon import (ARCHIVING_EVENTS,
+                                              DEFAULT_CHANNEL as SYSMON_DEFAULT_CHANNEL,
                                               SysmonReader, fact_from_event,
                                               sysmon_available)
 from agent_detector.monitoring.detection.risk import grade as grade_risk
@@ -149,6 +150,9 @@ class BehaviorIngestService:
         # the registry snapshot file was last rewritten.
         self._last_event_epoch: float | None = None
         self._snapshot_epoch: float | None = None
+        # Event 23 means the running Sysmon config is copying deleted files
+        # into <volume>:\Sysmon; warn once per collector, not per event.
+        self._archive_warning_emitted = False
         # First-batch prep (registry seed + retention purge) runs on the
         # collector side, not inside start(): the full process sweep takes
         # seconds on Windows and would freeze the console request thread.
@@ -560,6 +564,8 @@ class BehaviorIngestService:
             facts: list[BehaviorFact] = []
             for event in self._sysmon.poll():
                 self.records_read += 1
+                if event.event_id in ARCHIVING_EVENTS:
+                    self._warn_archiving_config()
                 fact = fact_from_event(event)
                 if fact is not None:
                     facts.append(fact)
@@ -586,6 +592,16 @@ class BehaviorIngestService:
             for event in self._parser.feed(line):
                 facts.extend(self._facts_from(event, keys))
         return facts
+
+    def _warn_archiving_config(self) -> None:
+        """Sysmon event 23 copies every deleted file to <volume>:\\Sysmon."""
+        if self._archive_warning_emitted:
+            return
+        self._archive_warning_emitted = True
+        logger.warning(
+            "Sysmon event 23 (FileDelete) is enabled: every matching deleted file "
+            "is copied to <volume>:\\Sysmon. Re-apply configs/sysmon.xml "
+            "(FileDeleteDetected=26 only) and clean the archive directory as SYSTEM.")
 
     @staticmethod
     def _facts_from(event: AuditEvent, keys: set[str]) -> list[BehaviorFact]:

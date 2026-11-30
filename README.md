@@ -136,6 +136,11 @@ winget install Microsoft.Sysinternals.Sysmon --source winget
 sysmon64.exe -accepteula -i configs\sysmon.xml
 ```
 
+The template enables `FileDeleteDetected` (event 26) only. Never enable `FileDelete`
+(event 23): Sysmon then copies every deleted file into `<drive>:\Sysmon` (the default
+`ArchiveDirectory`, no `-a` needed) — one dev session wrote 96 GB and filled the system
+drive. Already installed? Re-apply live with `sysmon64.exe -c configs\sysmon.xml`.
+
 The console usually runs unelevated and therefore cannot read the Sysmon channel. Append a
 user read ACE with the **full SDDL** (query your SID with `whoami /user`):
 

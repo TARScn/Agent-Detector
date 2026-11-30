@@ -128,6 +128,11 @@ winget install Microsoft.Sysinternals.Sysmon --source winget
 sysmon64.exe -accepteula -i configs\sysmon.xml
 ```
 
+模板只启用 `FileDeleteDetected`（事件 26）。**不要启用 `FileDelete`（事件 23）**：
+Sysmon 会把每个被删文件复制到 `<盘符>:\Sysmon`（`ArchiveDirectory` 的默认值，不传
+`-a` 也生效），一次开发会话曾写掉 96 GB 并占满系统盘。已安装时用
+`sysmon64.exe -c configs\sysmon.xml` 热更新即可。
+
 控制台通常以普通权限运行，读不到 Sysmon 通道，需追加一条用户读权限
 （必须传**完整 SDDL**，`YOUR-SID` 用 `whoami /user` 查询）：
 

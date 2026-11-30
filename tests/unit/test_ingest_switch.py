@@ -115,3 +115,14 @@ def test_start_returns_before_the_seed_completes(tmp_path):
     finally:
         gate.set()
         service.stop()
+
+def test_sysmon_archive_warning_is_logged_once(tmp_path, caplog):
+    log = tmp_path / "audit.log"
+    log.write_text("", encoding="utf-8")
+    service = _service(tmp_path, "auditd", log)
+    with caplog.at_level("WARNING"):
+        service._warn_archiving_config()
+        service._warn_archiving_config()
+    warnings = [record for record in caplog.records
+                if "event 23" in record.getMessage()]
+    assert len(warnings) == 1

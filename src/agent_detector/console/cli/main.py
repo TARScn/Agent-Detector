@@ -385,6 +385,14 @@ def _channels(args, engine) -> int:
     sysmon = sysmon_available(SYSMON_CHANNEL)
     print(f"sysmon  : {'available' if sysmon.available else 'unavailable'} "
           f"({sysmon.reason or sysmon.channel})")
+    if sysmon.archiving:
+        print("          警告: 当前 Sysmon 配置仍含 FileDelete(23)，被删文件正被复制到 "
+              f"{', '.join(sysmon.archive_dirs) or '<盘符>:\\Sysmon'}")
+        print("          修复: sysmon64.exe -c configs\\sysmon.xml"
+              "（只用 FileDeleteDetected=26）")
+    elif sysmon.archive_dirs:
+        print(f"          提示: 发现 Sysmon 归档目录 {', '.join(sysmon.archive_dirs)}"
+              "（当前配置未启用事件 23；如已清理可忽略）")
     print(f"auditd  : {'available (Linux)' if platform.system() == 'Linux' else 'unavailable'}")
     tetra = tetragon_available()
     print(f"tetragon: {'available' if tetra.available else 'unavailable'} "
