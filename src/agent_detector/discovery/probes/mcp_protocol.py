@@ -533,6 +533,17 @@ def _list_tools(client: httpx.Client, url: str, session_headers: dict, *,
             "params": params}, session_headers, modern=modern,
             version=version, include_version_header=include_version_header)
         payload = _json_of(response)
+        if payload is None:
+            if not tools:
+                raise _ProbeExit(_exit_result(
+                    url, "not_mcp", "tools/list returned non-JSON"))
+            break
+        if isinstance(payload, dict) and "error" in payload:
+            if not tools:
+                code = (payload.get("error") or {}).get("code")
+                raise _ProbeExit(_exit_result(
+                    url, "error", f"tools/list rejected with {code}"))
+            break
         result = payload.get("result") if isinstance(payload, dict) else None
         if not isinstance(result, dict) or not isinstance(result.get("tools"),
                                                           list):

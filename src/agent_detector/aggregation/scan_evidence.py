@@ -389,8 +389,9 @@ def _raise_mcp_tool_alert(session, *, kind: str, ref, ref_id: str,
         title = f"{label} · MCP 工具描述漂移"
         reason = (f"工具 {tool['name']} 的描述发生变化（"
                   f"schema {'同时变化' if schema_changed else '未变'}）")
-    key_payload = {"kind": kind, "server": ref.name, "tool": tool["name"],
-                   "desc": tool["desc_hash"], "prev": prev_desc_hash}
+    key_payload = {"kind": kind, "ref": ref_id, "server": ref.name,
+                   "tool": tool["name"], "desc": tool["desc_hash"],
+                   "prev": prev_desc_hash}
     dedupe_key = "mcp-finding-" + digest(canonical_json(key_payload), length=40)
     AlertRepository(session).raise_alert(
         title=title, reason=reason, risk_level=risk, decision="audit",
