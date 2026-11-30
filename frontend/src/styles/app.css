@@ -1457,34 +1457,143 @@ a {
 }
 
 /* Settings */
-.scope-list {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 21px;
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.capability-grid {
+.card-settings .card-body {
+  padding: 6px 20px 16px;
+}
+
+.setting-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(160px, 220px) 240px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 54px;
 }
 
-.capability-card {
-  padding: 12px;
-  background: #fafbfc;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+.setting-row + .setting-row {
+  border-top: 1px solid #f0f1f3;
 }
 
-.capability-head {
+.setting-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  cursor: default;
+}
+
+.setting-hint {
+  flex: 0 0 auto;
+  color: var(--text-4);
+}
+
+.setting-label:hover .setting-hint {
+  color: var(--brand);
+}
+
+.setting-control {
+  min-width: 0;
+}
+
+.setting-input {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  width: 100%;
+  height: 34px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.setting-input:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px rgba(0, 82, 217, 0.08);
+}
+
+/* Staged but unsaved: the same brand accent the focus ring uses. */
+.setting-input.is-dirty {
+  border-color: var(--brand);
+}
+
+.setting-input input,
+.setting-input select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  outline: 0;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-input input {
+  appearance: textfield;
+}
+
+.setting-input input::-webkit-outer-spin-button,
+.setting-input input::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.setting-input select {
+  padding-right: 32px;
+  cursor: pointer;
+  appearance: none;
+}
+
+.setting-unit {
+  padding-right: 10px;
+  color: var(--text-4);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.setting-select .setting-chevron {
+  position: absolute;
+  right: 10px;
+  color: var(--text-4);
+  pointer-events: none;
+}
+
+.setting-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* The default/modified value forms a right-hand column: the row spans the
+     card without an empty tail after short status text. */
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.setting-default {
+  color: var(--text-4);
+  white-space: nowrap;
+}
+
+.setting-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 14px;
+  margin-top: 6px;
+  border-top: 1px solid #f0f1f3;
 }
 
 /* Empty / loading */
@@ -1543,10 +1652,18 @@ a {
   gap: 4px;
 }
 
-.settings-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
+/* Below this the three columns squeeze the status cell: stack instead. */
+@media (max-width: 860px) {
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 12px 0;
+  }
+
+  .setting-status {
+    justify-content: flex-start;
+    text-align: left;
+  }
 }
 
 /* Responsive */

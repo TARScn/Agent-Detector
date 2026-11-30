@@ -12,6 +12,14 @@ def _env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
     return value if value in choices else default
 
 
+def _env_days(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except ValueError:
+        value = default
+    return min(max(value, 0), 3650)
+
+
 DB_PATH = Path(os.getenv("AGENT_DETECTOR_DB", "./data/agent_detector.sqlite3"))
 # P0-A identity shadow: write canonical host/engine/entity/process-birth rows
 # beside the legacy inventory. Read paths stay on the old tables until P0-D.
@@ -86,8 +94,29 @@ BEHAVIOR_SUPPRESS_SECONDS = min(max(int(os.getenv("AGENT_DETECTOR_BEHAVIOR_SUPPR
 BEHAVIOR_INCLUDE_UNATTRIBUTED = _env_flag("AGENT_DETECTOR_BEHAVIOR_INCLUDE_UNATTRIBUTED")
 BEHAVIOR_RETENTION_DAYS = min(max(int(os.getenv("AGENT_DETECTOR_BEHAVIOR_RETENTION_DAYS",
                                                 "30")), 0), 3650)
+# Factory defaults per behavior source: noisy observers expire quickly, the
+# native hook keeps decisions for audit. Sources absent here fall back to
+# BEHAVIOR_RETENTION_DAYS; operator overrides live in
+# app_settings["behavior.retention_by_source"].
+BEHAVIOR_RETENTION_BY_SOURCE = {
+    "sysmon": 7,
+    "auditd": 7,
+    "tetragon": 7,
+    "poll": 30,
+    "netmon": 30,
+    "native_hook": 90,
+}
+# Observation ledger retention per class (days); 0 disables cleanup for that
+# class. Runtime overrides live in app_settings["observations.*_days"].
+OBSERVATION_RETENTION_DAYS = {
+    "raw_short": _env_days("AGENT_DETECTOR_OBSERVATION_RETENTION_RAW_SHORT", 30),
+    "summary_long": _env_days("AGENT_DETECTOR_OBSERVATION_RETENTION_SUMMARY_LONG",
+                              180),
+    "evidence_audit": _env_days(
+        "AGENT_DETECTOR_OBSERVATION_RETENTION_EVIDENCE_AUDIT", 365),
+}
 BEHAVIOR_MAX_EVENTS_PER_MINUTE = min(max(int(os.getenv(
-    "AGENT_DETECTOR_BEHAVIOR_MAX_EVENTS_PER_MINUTE", "600")), 0), 100000)
+        "AGENT_DETECTOR_BEHAVIOR_MAX_EVENTS_PER_MINUTE", "600")), 0), 100000)
 BEHAVIOR_PATH_POLICY = _env_choice("AGENT_DETECTOR_BEHAVIOR_PATH_POLICY",
                                    ("full", "basename"), "full")
 BEHAVIOR_STORE_ARGV = _env_flag("AGENT_DETECTOR_BEHAVIOR_STORE_ARGV")

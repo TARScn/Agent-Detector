@@ -113,6 +113,47 @@ export interface EventsResponse {
 export interface RetentionPolicy {
   retention_days: number;
   default_days: number;
+  sources: Record<string, number>;
+  source_defaults: Record<string, number>;
+}
+
+export interface MaintenanceResult {
+  skipped?: string;
+  rollup?: { hours?: number; days?: number };
+  behavior_events?: { removed?: number } | string;
+  ledger?: { observations?: number; claim_evidence?: number; claims?: number };
+  space?: { size_bytes?: number; vacuum?: string };
+  [key: string]: unknown;
+}
+
+export interface RetentionUpdateResult {
+  retention_days: number;
+  sources: Record<string, number>;
+  purged: number;
+  rolled_up: number;
+  maintenance: MaintenanceResult;
+}
+
+export type SettingKind = "int" | "float" | "choice";
+
+/** One runtime setting: effective value, factory default and its bounds. */
+export interface RuntimeSetting {
+  key: string;
+  kind: SettingKind;
+  value: string | number;
+  default: string | number;
+  overridden: boolean;
+  minimum: number | null;
+  maximum: number | null;
+  choices: string[] | null;
+}
+
+export interface RuntimeSettingsView {
+  items: RuntimeSetting[];
+}
+
+export interface RuntimeSettingsUpdateResult extends RuntimeSettingsView {
+  maintenance?: MaintenanceResult;
 }
 
 export const api = {
@@ -145,10 +186,21 @@ export const api = {
   event: (eventId: number) => request<EventView>(`/events/${eventId}`),
 
   retention: () => request<RetentionPolicy>("/settings/retention"),
-  updateRetention: (retentionDays: number) =>
-    request<{ retention_days: number; purged: number }>("/settings/retention", {
+  updateRetention: (payload: {
+    retention_days?: number;
+    sources?: Record<string, number>;
+  }) =>
+    request<RetentionUpdateResult>("/settings/retention", {
       method: "PUT",
-      body: JSON.stringify({ retention_days: retentionDays }),
+      body: JSON.stringify(payload),
+    }),
+  runMaintenance: () =>
+    request<MaintenanceResult>("/settings/maintenance", { method: "POST" }),
+  settings: () => request<RuntimeSettingsView>("/settings"),
+  updateSettings: (values: Record<string, string | number>) =>
+    request<RuntimeSettingsUpdateResult>("/settings", {
+      method: "PUT",
+      body: JSON.stringify({ values }),
     }),
 
   alerts: (params: { status?: string; risk_level?: string; limit?: number } = {}) =>

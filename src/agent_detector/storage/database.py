@@ -134,6 +134,15 @@ _ADDITIVE_INDEXES = (
     "ON mcp_tool_snapshots(ref_id)",
     "CREATE INDEX IF NOT EXISTS ix_mcp_ref_entity "
     "ON mcp_config_refs(entity_id)",
+    # Retention/maintenance indexes: per-source purge and ledger cleanup.
+    "CREATE INDEX IF NOT EXISTS ix_behavior_source_observed "
+    "ON behavior_events(source, observed_at)",
+    "CREATE INDEX IF NOT EXISTS ix_observation_retention "
+    "ON observations(retention_class, observed_at)",
+    "CREATE INDEX IF NOT EXISTS ix_claim_evidence_observation "
+    "ON claim_evidence(observation_id)",
+    "CREATE INDEX IF NOT EXISTS ix_entity_snapshot_projected "
+    "ON entity_snapshots(entity_id, projected_at)",
 )
 
 
@@ -178,8 +187,12 @@ def ensure_schema(engine: Engine) -> list[str]:
             try:
                 connection.exec_driver_sql(statement)
             except OperationalError as exc:
-                if "no such table" in str(exc).lower():
-                    continue  # partial legacy DB: table not created yet
+                message = str(exc).lower()
+                # Partial legacy databases may lack the table or a base
+                # column the index needs; the next create_all/migration
+                # cycle fills it in.
+                if "no such table" in message or "no such column" in message:
+                    continue
                 raise
     return added
 
@@ -196,6 +209,11 @@ def make_engine(db_path) -> Engine:
         # to WAL takes a brief exclusive lock and otherwise fails immediately
         # when two processes open it at the same moment.
         cursor.execute("PRAGMA busy_timeout=10000")
+        # Applies immediately on a new database; on an existing NONE database
+        # the mode only changes after the one-time VACUUM in maintenance.
+        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
+        # Keep the WAL sidecar bounded once checkpoints start truncating.
+        cursor.execute("PRAGMA journal_size_limit=16777216")
         for attempt in range(5):
             try:
                 cursor.execute("PRAGMA journal_mode=WAL")

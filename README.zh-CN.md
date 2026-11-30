@@ -133,6 +133,14 @@ Sysmon 会把每个被删文件复制到 `<盘符>:\Sysmon`（`ArchiveDirectory`
 `-a` 也生效），一次开发会话曾写掉 96 GB 并占满系统盘。已安装时用
 `sysmon64.exe -c configs\sysmon.xml` 热更新即可。
 
+**必须给通道设体积上限**：通道若处于保留/自动备份模式（`retention`/`autoBackup`），
+日志写满后会持续生成归档文件，可撑爆系统盘。设为循环覆盖并封顶（此处 500 MB，
+按磁盘余量调整）：
+
+```powershell
+wevtutil sl Microsoft-Windows-Sysmon/Operational /rt:false /ab:false /ms:524288000
+```
+
 控制台通常以普通权限运行，读不到 Sysmon 通道，需追加一条用户读权限
 （必须传**完整 SDDL**，`YOUR-SID` 用 `whoami /user` 查询）：
 
@@ -273,7 +281,8 @@ agent-detector policy list | policy test --command … 策略清单与决策自�
 agent-detector hooks status|plan|install|uninstall|snippet
 agent-detector identity backfill|resolve <asset_id>  旧 ID → canonical 实体
 agent-detector replay-evidence --scan-id N           重放已存观测，不重新采集
-agent-detector purge [--older-than-days N] [--all]   保留策略清理
+agent-detector maintain [--vacuum] [--json]          聚合回填 + 分来源清理 + 空间回收
+agent-detector purge [--older-than-days N] [--all]   行为事件清理（分批、先聚合后删除）
 ```
 
 ## REST API
@@ -308,6 +317,7 @@ POST /internal/v1/hooks/decide                          Hook 决策（内部控�
 - `components` / `component_relations` —— 组件依赖图
 - `agent_instances` / `agent_sessions` —— 运行实例与 Hook 会话
 - `behavior_events` —— 统一行为事件，`source` 区分通道
+- `behavior_rollups` —— 小时（30 天）与天（730 天）绝对值聚合，原始事件过期后趋势仍可回看
 - `security_policies` / `security_alerts` —— 策略覆盖与告警
 - `coverage_scopes` / `coverage_scope_*` / `removal_candidates` —— 覆盖与缺席候选
 
@@ -315,6 +325,12 @@ POST /internal/v1/hooks/decide                          Hook 决策（内部控�
 
 - 资产身份与 PID 无关；实例身份包含启动时间（Windows 会复用 PID）。
 - 事件只存元数据与脱敏摘要：不含对话内容、文件内容与凭据原文。
+- 原始事件短命、汇总结论长命：分来源保留默认 sysmon/auditd/tetragon 7 天、
+  poll/netmon 30 天、native_hook 90 天；删除按批执行，且先把整小时写入 `behavior_rollups`。
+  `observations` 按 `retention_class` 清理（raw_short 30 天 / summary_long 180 天 /
+  evidence_audit 365 天），每个实体保留最新 30 个快照。
+- 以上保留策略只覆盖本工具自己的数据库；Windows Sysmon 通道的 `.evtx` 文件
+  不在其中，需在安装 Sysmon 时用 `wevtutil` 设循环覆盖与体积上限（见上文安装说明）。
 - 版本信息一律带 `version_source`，无可靠来源输出 `UNKNOWN`。
 
 V1.2 迁移后，旧的 `assets` / `asset_snapshots` / `evidence` / `agent_assets` /

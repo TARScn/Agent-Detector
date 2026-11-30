@@ -30,6 +30,7 @@ from agent_detector.storage.models import (AgentInstanceRow, BehaviorEventRow,
                                            EntityAttributeRow, ProcessBirthRow,
                                            utc_now_iso)
 from agent_detector.storage import EndpointRepository
+from agent_detector.storage.runtime_settings import get_setting
 
 logger = logging.getLogger(__name__)
 
@@ -42,11 +43,13 @@ class MonitorManager:
     def __init__(self, engine, interval: float | None = None,
                  suppress_seconds: int | None = None,
                  port_resolver: DockerPortResolver | None = None):
-        from agent_detector.core.config import MONITOR_INTERVAL, MONITOR_SUPPRESS_SECONDS
         self.engine = engine
-        self.interval = MONITOR_INTERVAL if interval is None else interval
-        self.suppress_seconds = (MONITOR_SUPPRESS_SECONDS if suppress_seconds is None
-                                 else suppress_seconds)
+        # Unset arguments fall through to the stored settings, whose factory
+        # defaults are the env values (AGENT_DETECTOR_MONITOR_*).
+        self.interval = (interval if interval is not None
+                         else get_setting(engine, "netmon.interval"))
+        self.suppress_seconds = (suppress_seconds if suppress_seconds is not None
+                                 else get_setting(engine, "netmon.suppress_seconds"))
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -79,6 +82,20 @@ class MonitorManager:
                                             name="agent-detector-monitor")
             self._thread.start()
             return self.status()
+
+    def configure(self, *, interval: float | None = None,
+                  suppress_seconds: int | None = None) -> dict:
+        """Apply saved settings to the manager, running or not.
+
+        Both knobs are read on every iteration, so the thread picks them up
+        without a restart.
+        """
+        with self._lock:
+            if interval is not None:
+                self.interval = interval
+            if suppress_seconds is not None:
+                self.suppress_seconds = suppress_seconds
+        return self.status()
 
     def stop(self) -> dict:
         with self._lock:

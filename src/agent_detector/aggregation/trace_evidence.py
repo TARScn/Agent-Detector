@@ -141,7 +141,8 @@ def write_controlled_trace(session, *, scan_id: int,
                      "framework": event.framework, "protocol": event.protocol,
                      "server": event.server, "tool": event.tool,
                      "method": event.method},
-            observed_at=observed_at, collection_run_id=scan_id)
+            observed_at=observed_at, collection_run_id=scan_id,
+            retention_class="raw_short")
         ledger.add_claim(
             subject_ref=actor_entity, predicate=predicate,
             object_ref=object_ref or protocol, evidence_class="E5",

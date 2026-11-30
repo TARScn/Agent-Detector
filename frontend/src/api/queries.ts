@@ -318,9 +318,45 @@ export function useRetention() {
 export function useUpdateRetention() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (retentionDays: number) => api.updateRetention(retentionDays),
+    mutationFn: (payload: {
+      retention_days?: number;
+      sources?: Record<string, number>;
+    }) => api.updateRetention(payload),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["retention"] });
+      client.invalidateQueries({ queryKey: ["system"] });
+    },
+  });
+}
+
+export function useRunMaintenance() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.runMaintenance,
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["retention"] });
+      client.invalidateQueries({ queryKey: ["system"] });
+    },
+  });
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: ["settings"],
+    queryFn: api.settings,
+    staleTime: 30_000,
+  });
+}
+
+export function useUpdateSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (values: Record<string, string | number>) =>
+      api.updateSettings(values),
+    onSuccess: (result) => {
+      // Seed the cache with the answer: `overridden` flips without a refetch.
+      client.setQueryData(["settings"], { items: result.items });
+      client.invalidateQueries({ queryKey: ["telemetry"] });
       client.invalidateQueries({ queryKey: ["system"] });
     },
   });

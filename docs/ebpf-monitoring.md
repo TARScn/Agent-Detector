@@ -90,7 +90,7 @@ sudo systemctl restart tetragon
 - **只读采集**：本工具只 tail 导出文件，不加载 eBPF 程序、不写内核、不与 Tetragon gRPC 通信；Tetragon 本身以 root 运行，部署命令只打印。
 - **不存内容**：环境变量、文件内容、网络载荷不入库（`--enable-process-environment-variables` 保持默认关闭）。
 - **路径与 argv 策略**：与 auditd 通道同一套（`BEHAVIOR_PATH_POLICY` / `BEHAVIOR_STORE_ARGV` / 脱敏 / 400 字符截断）。
-- **防膨胀**：速率上限 + 保留策略 + 导出文件轮转三重限制。
+- **防膨胀**：速率上限 + 分来源保留策略（`tetragon` 默认 7 天，与其他通道共享维护逻辑）+ 导出文件轮转三重限制。
 - **攻击面**：Tetragon 具备运行时阻断（enforcer）能力，本集成**只用于监测**；不把内核级阻断接入 Hook 策略系统——"观测到了什么"与"能在执行前控制什么"是两个不同的概念。
 
 ## 能力边界（如实声明）

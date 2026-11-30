@@ -28,14 +28,23 @@ sysmon64.exe -accepteula -i
 sysmon64.exe -c            # 打印当前配置
 sysmon64.exe -c configs\sysmon.xml
 
-# 3. （控制台非管理员运行时）授予当前用户通道读权限
+# 3. 设置通道体积上限（必做）：
+#    通道若处于保留/自动备份模式（retention/autoBackup），日志写满后会
+#    持续生成归档 .evtx 文件，可撑爆系统盘。设为循环覆盖并封顶：
+#    /rt:false 到上限后覆盖最老记录，/ab:false 不写归档，/ms 为字节上限。
+wevtutil sl Microsoft-Windows-Sysmon/Operational /rt:false /ab:false /ms:524288000
+
+#    核对结果（应看到 logMode: Circular、maxLogSize: 524288000）：
+wevtutil gl Microsoft-Windows-Sysmon/Operational
+
+# 4. （控制台非管理员运行时）授予当前用户通道读权限
 #    通道默认仅管理员可读；/ca 必须传完整 SDDL（含 O:BAG:SYD: 前缀），
 #    在原有 ACL 后追加 用户SID 的读 ACE；SID 用 whoami /user 查询。
 #    用普通批处理文件执行最稳（PowerShell 多层引号会把 SDDL 拆碎）：
 wevtutil sl Microsoft-Windows-Sysmon/Operational ^
   /ca:"O:BAG:SYD:(A;;0xf0007;;;SY)(A;;0x7;;;BA)(A;;0x1;;;BO)(A;;0x1;;;SO)(A;;0x1;;;S-1-5-32-573)(A;;0x1;;;你的用户SID)"
 
-# 4. 验证通道可读
+# 5. 验证通道可读
 Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -MaxEvents 5
 ```
 

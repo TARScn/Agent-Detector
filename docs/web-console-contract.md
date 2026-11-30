@@ -1034,6 +1034,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 ```
 
 - 返回**连续**桶（无事件补 0），便于折线图。
+- 完整桶优先读 `behavior_rollups`（小时 30 天、天 730 天），水位线之后的桶读 `behavior_events`；两者合并后返回，响应结构不变。
 - `blocked` = `decision=deny` 的计数；不是 `execution_status` 的计数。
 - 最多 168 个点；超限 422。
 - UI 按本地时区显示，但不得改变桶边界语义。
@@ -1204,8 +1205,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 ### 5.16 系统与能力 `[EXISTS]`
 
-- `GET /api/v1/system`：版本、平台、服务地址、数据库路径、策略/ Hook 状态、通道、保留策略（`behavior.retention_days` 为**运行时生效值**）、检测规则、支持矩阵、范围说明。设置页只读展示；敏感信息（Token）不返回。
-- `GET /api/v1/system` 的 `channels.sysmon` 增加 `archive_dirs: string[]` 与 `archiving: bool`：前者是固定盘根下存在且有内容（或因 System ACL 无法确认）的 Sysmon 归档目录（`<盘符>:\Sysmon`），后者表示当前配置仍会产生 `FileDelete(23)`——最近一次 23 晚于最近一次配置变更（事件 16，含 5 秒在途宽限）；没有事件 16 时回退到 24 小时窗口。均为只读诊断字段，UI 不需要新增控件。
+- `GET /api/v1/system`：版本、平台、服务地址、数据库路径、策略/ Hook 状态、通道、保留策略（`behavior.retention_days` 为**运行时生效值**）、检测规则、支持矩阵、范围说明。用于诊断与维护状态展示；敏感信息（Token）不返回。
 - `GET /api/v1/capabilities`：能力清单。UI 用它隐藏未实现模式，**不得**用它宣称已保护。
 
 ### 5.16.1 运行时设置 `[NEW]`
@@ -1214,11 +1214,34 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 | 端点 | 说明 |
 | --- | --- |
-| `GET /api/v1/settings/retention` | `{retention_days, default_days}`；`retention_days` 为运行时生效值，`default_days` 为 env 出厂默认（30） |
-| `PUT /api/v1/settings/retention` | body `{retention_days}`（0–3650，0=停用保留）；保存后**立即按新窗口清理一次**，返回 `{retention_days, purged}` |
+| `GET /api/v1/settings` | `{items:[{key, kind, value, default, overridden, minimum, maximum, choices}]}`；`value` 为生效值，`default` 为出厂默认（env），`overridden` 表示存在存储覆盖 |
+| `PUT /api/v1/settings` | body `{values:{key: value}}`（至少一项）；全部校验通过才写入（一项非法则整体 422）；返回 `{items, maintenance?}`。`netmon.*` 保存后立即推给运行中的 monitor；`observations.*` 有变动时**立即执行一次维护** |
+| `GET /api/v1/settings/retention` | `{retention_days, default_days, sources, source_defaults}`；`retention_days` 为全局生效值，`sources` 为分来源生效值，`source_defaults` 为出厂默认 |
+| `PUT /api/v1/settings/retention` | body `{retention_days?, sources?}`（0–3650，0=停用）；保存后**立即执行一次维护**，返回 `{retention_days, sources, purged, rolled_up, maintenance}` |
+| `POST /api/v1/settings/maintenance` | 立即执行聚合回填、按策略清理与空间回收（不做全量 VACUUM），返回维护结果 |
 
-- 生效范围：`behavior_events` 的定期清理（ingest 每 24h 与 collector 首批强制清理都读运行时值）、CLI `purge`（不带 `--older-than-days` 时）与控制台设置页展示。
-- UI：设置页提供保留天数输入与保存；保存成功后提示清理条数。
+运行时设置键（env 名为出厂默认）：
+
+| key | 取值 | 出厂默认 | 消费点 |
+| --- | --- | --- | --- |
+| `alerts.risk_level` | `medium / high / critical` | `AGENT_DETECTOR_ALERT_RISK_LEVEL`（high） | Hook 决策告警与采集告警阈值 |
+| `netmon.interval` | 0.5–60 秒 | `AGENT_DETECTOR_MONITOR_INTERVAL`（2.0） | 出站连接采样周期 |
+| `netmon.suppress_seconds` | 0–86400 秒 | `AGENT_DETECTOR_MONITOR_SUPPRESS`（300） | 同进程同主机的连接去重窗口 |
+| `behavior.suppress_seconds` | 0–86400 秒 | `AGENT_DETECTOR_BEHAVIOR_SUPPRESS`（300） | 同进程相同行为的去重窗口 |
+| `observations.raw_short_days` | 0–3650 天 | `AGENT_DETECTOR_OBSERVATION_RETENTION_RAW_SHORT`（30） | `raw_short` 观测清理 |
+| `observations.summary_long_days` | 0–3650 天 | `AGENT_DETECTOR_OBSERVATION_RETENTION_SUMMARY_LONG`（180） | `summary_long` 观测清理 |
+| `observations.evidence_audit_days` | 0–3650 天 | `AGENT_DETECTOR_OBSERVATION_RETENTION_EVIDENCE_AUDIT`（365） | `evidence_audit` 观测清理 |
+
+- 保存值等于出厂默认时删除存储行：`overridden=false` 与“无行”是同一状态；0 一律表示停用该类清理。
+- 生效边界：控制台进程的决策/采集服务在保存后立即重读；独立采集子进程（detached collector）按读取缓存 TTL（15 秒）内生效。Hook 桥接在决策服务**不可达**时使用的失败模式仍由桥接自身环境变量决定，不纳入运行时设置。
+- 出厂分来源默认：`sysmon`/`auditd`/`tetragon` 7 天，`poll`/`netmon` 30 天，`native_hook` 90 天；未列出的来源回落到 `retention_days`。全局 0 停用所有自动删除。
+- 生效范围：所有来源的 `behavior_events` 定期清理（collector 每 24h、设置保存、CLI `purge`/`maintain`），不再只清当前通道。
+- 删除按主键分批执行；`behavior_events` 删除前先把整小时聚合进 `behavior_rollups`，趋势图在原始事件过期后仍可回看（小时桶 30 天、天桶 730 天）。
+- `observations` 按 `retention_class` 清理（天数见上表运行时键，可覆盖）；已关闭 claim 365 天后删除。删除顺序固定为 `claim_evidence → observations → claims`。
+- `entity_snapshots` 每实体保留最新 30 代；`scan_tasks`/coverage 保留 365 天。
+- `GET /api/v1/system` 的 `database` 增加 `size_bytes` / `wal_size_bytes` / `freelist_bytes` / `last_maintenance_at` / `last_purge_count` / `rollup_hour_watermark`。
+- `GET /api/v1/system` 的 `channels.sysmon` 增加 `archive_dirs: string[]` 与 `archiving: bool`：前者是固定盘根下存在且有内容（或因 System ACL 无法确认）的 Sysmon 归档目录（`<盘符>:\Sysmon`），后者表示当前配置仍会产生 `FileDelete(23)`——最近一次 23 晚于最近一次配置变更（事件 16，含 5 秒在途宽限）；没有事件 16 时回退到 24 小时窗口。均为只读诊断字段，UI 不需要新增控件。
+- UI：设置页的每个部件都必须对应一个真实存储设置（或真实动作），不摆放只读说明块；参数修改采用“暂存 → 保存”，数字仅在保存时校验范围（保存会触发清理，逐键即时保存会误删数据）。行内说明放在标签悬停提示中，不直接铺陈文字；卡片铺满页面宽度、单列自上而下，行内三列 = 标签｜控件｜状态（状态列靠右显示“默认/出厂值”与“已修改”标签）；视口 ≤860px 时三列堆叠为单列、控件撑满、状态靠左。
 
 ---
 
@@ -1277,7 +1300,9 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 | 告警 | `["alerts", filters]` | 15s |
 | 策略 | `["policies"]` | 60s |
 | 通道 | `["telemetry"]` | 15s |
-| 设置 | `["system"]` | 300s |
+| 运行时设置 | `["settings"]` | 30s；保存后用响应直接写入缓存 |
+| 保留策略 | `["retention"]` | 30s |
+| 环境与维护状态 | `["system"]` | 300s |
 
 - 同一数据只允许一个活跃 query；切 Tab 不重复请求未过期数据。
 - 事件 SSE 写入 `queryClient.setQueryData`，按 id 去重。

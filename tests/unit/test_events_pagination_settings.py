@@ -94,17 +94,35 @@ def test_retention_api_and_system_surface(client, engine):
     _insert_event(engine)
 
     initial = client.get("/api/v1/settings/retention").json()
-    assert initial == {"retention_days": BEHAVIOR_RETENTION_DAYS,
-                       "default_days": BEHAVIOR_RETENTION_DAYS}
+    assert initial["retention_days"] == BEHAVIOR_RETENTION_DAYS
+    assert initial["default_days"] == BEHAVIOR_RETENTION_DAYS
+    assert initial["sources"]["sysmon"] == 7
+    assert initial["sources"]["native_hook"] == 90
+    assert initial["source_defaults"]["auditd"] == 7
 
     saved = client.put("/api/v1/settings/retention", json={"retention_days": 1})
     assert saved.status_code == 200
-    assert saved.json() == {"retention_days": 1, "purged": 1}
+    body = saved.json()
+    assert body["retention_days"] == 1
+    assert body["purged"] == 1
+    assert body["sources"]["sysmon"] == 7
     assert client.get("/api/v1/settings/retention").json()["retention_days"] == 1
     system = client.get("/api/v1/system").json()
     assert system["behavior"]["retention_days"] == 1
+    assert system["database"]["size_bytes"] > 0
+
+    per_source = client.put("/api/v1/settings/retention",
+                            json={"sources": {"sysmon": 3}})
+    assert per_source.status_code == 200
+    assert per_source.json()["sources"]["sysmon"] == 3
+    assert per_source.json()["sources"]["native_hook"] == 90
+    maintenance = client.post("/api/v1/settings/maintenance")
+    assert maintenance.status_code == 200
+    assert "rollup" in maintenance.json()
 
     assert client.put("/api/v1/settings/retention",
                       json={"retention_days": -1}).status_code == 422
     assert client.put("/api/v1/settings/retention",
                       json={"retention_days": 4000}).status_code == 422
+    assert client.put("/api/v1/settings/retention",
+                      json={}).status_code == 422

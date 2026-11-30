@@ -102,6 +102,45 @@ class BehaviorEventRow(Base):
     )
 
 
+class BehaviorRollupRow(Base):
+    """Pre-aggregated behavior counts, absolute per complete bucket.
+
+    The rollout job recomputes a bucket and overwrites it, so re-running after
+    a crash or correcting late events is idempotent (no incremental double
+    counting). Dimension columns use '' instead of NULL because SQLite unique
+    indexes treat NULLs as distinct, which would break ON CONFLICT upserts.
+    """
+
+    __tablename__ = "behavior_rollups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bucket_unit: Mapped[str] = mapped_column(String(8))  # "hour" | "day"
+    bucket_start: Mapped[str] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(32), default="")
+    agent_label: Mapped[str] = mapped_column(String(80), default="")
+    operation: Mapped[str] = mapped_column(String(100), default="")
+    event_type: Mapped[str] = mapped_column(String(48), default="")
+    protocol: Mapped[str] = mapped_column(String(16), default="")
+    risk_level: Mapped[str] = mapped_column(String(16), default="")
+    decision: Mapped[str] = mapped_column(String(16), default="")
+    execution_status: Mapped[str] = mapped_column(String(24), default="")
+    entity_id: Mapped[str] = mapped_column(String(96), default="")
+    event_count: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_seen_at: Mapped[str] = mapped_column(String(48), default="")
+    last_seen_at: Mapped[str] = mapped_column(String(48), default="")
+
+    __table_args__ = (
+        UniqueConstraint("bucket_unit", "bucket_start", "source", "agent_label",
+                         "operation", "event_type", "protocol", "risk_level",
+                         "decision", "execution_status", "entity_id",
+                         name="uq_behavior_rollup"),
+        Index("ix_behavior_rollup_bucket", "bucket_unit", "bucket_start"),
+        Index("ix_behavior_rollup_entity", "bucket_unit", "bucket_start",
+              "entity_id"),
+    )
+
+
 class AgentInstanceRow(Base):
     """One running Agent process. Windows reuses PIDs, so identity is
     ``instance_id`` = hash(asset_id, pid, process start time)."""
@@ -572,6 +611,7 @@ class EntitySnapshotRow(Base):
     __table_args__ = (
         UniqueConstraint("entity_id", "generation_id",
                          name="uq_entity_snapshot_generation"),
+        Index("ix_entity_snapshot_projected", "entity_id", "projected_at"),
     )
 
 

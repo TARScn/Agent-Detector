@@ -129,7 +129,8 @@ def _write_claim(ledger: EvidenceLedger, *, scan_id: int, entity_id: str,
                  "running_pids": list(asset.running_pids),
                  "predicate": predicate, "object": object_ref,
                  "states": sorted(state.value for state in asset.states)},
-        observed_at=now, collection_run_id=scan_id)
+        observed_at=now, collection_run_id=scan_id,
+        retention_class="summary_long")
     return ledger.add_claim(
         subject_ref=entity_id, predicate=predicate, object_ref=object_ref,
         evidence_class=evidence_class, verification_method=method,
@@ -426,7 +427,8 @@ def _write_mcp_claim(ledger: EvidenceLedger, *, scan_id: int, entity_id: str,
         source="discovery", source_event_uid=uid, scope_key="",
         fact_type=predicate,
         payload={"object": object_ref, "method": method},
-        observed_at=now, collection_run_id=scan_id)
+        observed_at=now, collection_run_id=scan_id,
+        retention_class="summary_long")
     return ledger.add_claim(
         subject_ref=entity_id, predicate=predicate, object_ref=object_ref,
         evidence_class=evidence_class, verification_method=method,
@@ -529,7 +531,8 @@ def _write_presence_claim(ledger: EvidenceLedger, *, scan_id: int,
         fact_type="entity_presence",
         payload={"entity_id": entity_id, "presence": presence,
                  "source_ref": source_ref},
-        observed_at=now, collection_run_id=scan_id)
+        observed_at=now, collection_run_id=scan_id,
+        retention_class="summary_long")
     return ledger.add_claim(
         subject_ref=entity_id, predicate="entity_presence", object_ref="entity",
         polarity=("support" if presence == PRESENT else "refute"),
