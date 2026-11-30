@@ -3,28 +3,43 @@
 Config discovery proves a client *declares* e.g. ``filesystem`` with some
 interpreter command; this module checks whether a matching process is alive
 right now and whether an Agent client process sits in its ancestor chain —
-the shape ``client → interpreter → MCP server`` predicts. Command basenames
-(``node``/``uvx``) alone are weak evidence, so the status vocabulary stays
-honest: ``correlated`` needs the ancestor proof, ``running_unlinked`` means a
-matching process exists without one, ``ambiguous`` means several candidates,
+the shape ``client → launcher → interpreter → MCP server`` predicts. Command
+basenames alone are weak evidence, so the status vocabulary stays honest:
+``correlated`` needs the ancestor proof, ``running_unlinked`` means a matching
+process exists without one, ``ambiguous`` means several candidates,
 ``not_running`` means none. A stdio server only runs while its client runs,
 so ``not_running`` is informational, never an absence verdict.
 
-C10: commands are re-read from the config in memory for matching and never
-persisted — the persisted result is statuses and pids only.
+Launchers matter: a config command of ``npx``/``uvx``/``bunx`` usually starts
+a resident ``node``/``python`` child. Matching therefore looks through the
+launcher's argv and a bounded ancestor/descendant window, using non-sensitive
+package/entry-script tokens from the config to keep multiple aliases apart.
+A ``docker`` launcher is recognized but never claimed as correlated: the
+server runs inside the container, outside this host's process tree.
+
+C10: commands/tokens are re-read from the config in memory for matching and
+never persisted — the persisted result is statuses and pids only.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 
 from agent_detector.core.models import HostFacts
 from agent_detector.discovery.sources.mcp import (McpConfigReference,
-                                                  reload_stdio_command)
+                                                  reload_stdio_launch_spec)
 
 # Ancestor walk depth: client → shell → interpreter → server fits easily.
 _MAX_ANCESTORS = 8
 _MAX_REFS = 200
+
+# Process names that are meaningful as a stdio MCP process. Wrappers are
+# expanded to their resident children; docker is explicitly not expanded
+# across the container boundary.
+_RESIDENT = {"node", "nodejs", "python", "python3", "python3.10",
+             "python3.11", "python3.12", "python3.13", "bun", "deno",
+             "java", "ruby"}
+_LAUNCHERS = {"npx", "npm", "pnpm", "yarn", "bunx", "uvx", "uv", "docker"}
+_WRAPPERS = {"cmd", "powershell", "pwsh"}
 
 
 @dataclass(frozen=True)
@@ -44,26 +59,43 @@ def correlate_stdio_processes(refs: list[McpConfigReference], facts: HostFacts,
         return results
 
     processes = {proc.pid: proc for proc in facts.processes}
+    index = _ProcessIndex(processes)
     for ref in stdio_refs:
-        command = reload_stdio_command(ref, home=home)
-        if not command:
+        spec = reload_stdio_launch_spec(ref, home=home)
+        if spec is None:
             # Entry vanished or unreadable between the two config reads.
             results.append(StdioCorrelation(ref=ref, status="not_running"))
             continue
-        candidates = _matching_processes(command, ref.name, processes)
+        command = _base_name(spec.command)
+        candidates = index.candidates(command, spec.tokens)
         if not candidates:
             results.append(StdioCorrelation(ref=ref, status="not_running"))
             continue
-        linked = [pid for pid in candidates
+        best = max(candidates.values())
+        top = sorted(pid for pid, score in candidates.items() if score == best)
+        if len(top) > 1:
+            # A custom alias often appears verbatim in the command line; use it
+            # only to narrow an otherwise tied candidate set.
+            name = ref.name.lower()
+            narrowed = [pid for pid in top
+                        if name in _chain_text(processes[pid])]
+            if narrowed:
+                top = narrowed
+        linked = [pid for pid in top
                   if _has_agent_ancestor(pid, processes, agent_pids)]
         if linked:
-            status = "correlated" if len(linked) == 1 else "ambiguous"
+            # A docker launcher is visible on the host, but the actual server
+            # lives in the container; never turn that into a correlated claim.
+            if all(_is_docker_launcher(pid, processes) for pid in linked):
+                status = ("running_unlinked" if len(linked) == 1 else "ambiguous")
+            else:
+                status = "correlated" if len(linked) == 1 else "ambiguous"
             results.append(StdioCorrelation(ref=ref, status=status,
                                             pids=tuple(sorted(linked))))
             continue
-        status = "running_unlinked" if len(candidates) == 1 else "ambiguous"
+        status = "running_unlinked" if len(top) == 1 else "ambiguous"
         results.append(StdioCorrelation(ref=ref, status=status,
-                                        pids=tuple(sorted(candidates))))
+                                        pids=tuple(sorted(top))))
     return results
 
 
@@ -77,28 +109,113 @@ def _base_name(value: str) -> str:
     return base
 
 
-def _matching_processes(command: str, server_name: str,
-                        processes: dict) -> list[int]:
-    """Pids whose name/exe/argv0 basename matches the command; narrowed by the
-    server name appearing in the command line when several processes match."""
-    needle = _base_name(command)
-    name_token = server_name.lower()
-    matches: list[int] = []
-    for pid, proc in processes.items():
-        bases = [_base_name(proc.name)]
-        if proc.exe:
-            bases.append(_base_name(proc.exe))
-        if proc.cmdline:
-            bases.append(_base_name(str(proc.cmdline[0])))
-        if needle not in bases:
-            continue
-        matches.append(pid)
-    if len(matches) > 1:
-        narrowed = [pid for pid in matches
-                    if name_token in " ".join(processes[pid].cmdline).lower()]
-        if narrowed:
-            return narrowed
-    return matches
+def _proc_bases(proc) -> set[str]:
+    bases = {_base_name(proc.name)} if proc.name else set()
+    if proc.exe:
+        bases.add(_base_name(proc.exe))
+    if proc.cmdline:
+        bases.add(_base_name(str(proc.cmdline[0])))
+    return {base for base in bases if base}
+
+
+def _chain_text(proc) -> str:
+    return " ".join(str(part) for part in (proc.cmdline or ())).lower()
+
+
+class _ProcessIndex:
+    """Small in-memory index over one host snapshot."""
+
+    def __init__(self, processes: dict):
+        self.processes = processes
+        self.children: dict[int, list[int]] = {}
+        for pid, proc in processes.items():
+            if proc.ppid is not None:
+                self.children.setdefault(proc.ppid, []).append(pid)
+        self._bases = {pid: _proc_bases(proc) for pid, proc in processes.items()}
+
+    def descendants(self, root: int) -> list[int]:
+        found: list[int] = []
+        frontier = [root]
+        seen = {root}
+        for _ in range(_MAX_ANCESTORS):
+            next_frontier: list[int] = []
+            for pid in frontier:
+                for child in self.children.get(pid, ()):
+                    if child in seen:
+                        continue
+                    seen.add(child)
+                    found.append(child)
+                    next_frontier.append(child)
+            frontier = next_frontier
+            if not frontier:
+                break
+        return found
+
+    def candidates(self, command: str, tokens: tuple[str, ...]) -> dict[int, int]:
+        """Pid -> score, using direct command matches, launcher expansion and
+        package/entry tokens. Only the best-scoring pids are compared later."""
+        scores: dict[int, int] = {}
+        roots: set[int] = set()
+        for pid, bases in self._bases.items():
+            if command in bases:
+                roots.add(pid)
+            elif bases & _WRAPPERS:
+                text = _chain_text(self.processes[pid])
+                if command in text:
+                    roots.add(pid)
+        for root in roots:
+            resident = [pid for pid in self.descendants(root)
+                        if self._bases[pid] & _RESIDENT]
+            direct = command in self._bases[root]
+            if resident:
+                for pid in resident:
+                    hits = self._token_hits(pid, tokens) \
+                        + (self._token_hits(root, tokens) if not direct else 0)
+                    # A wrapper (npx/cmd) must prove the ref's package/entry
+                    # token belongs to its child; otherwise every npx alias
+                    # would match every other alias's process.
+                    if tokens and not direct and hits == 0:
+                        continue
+                    scores[pid] = max(scores.get(pid, 0), 3 + hits)
+                continue
+            if tokens and not direct and self._token_hits(root, tokens) == 0:
+                continue
+            # No resident child: keep the launcher/wrapper as weak evidence,
+            # except docker, which can only ever be running_unlinked.
+            score = 3 if direct else 1
+            scores[root] = max(scores.get(root, 0), score)
+
+        for pid, bases in self._bases.items():
+            if not (bases & _RESIDENT):
+                continue
+            hits = self._token_hits(pid, tokens)
+            if not hits:
+                continue
+            scores[pid] = max(scores.get(pid, 0), hits)
+        return scores
+
+    def _token_hits(self, pid: int, tokens: tuple[str, ...]) -> int:
+        if not tokens:
+            return 0
+        text = _chain_text(self.processes[pid])
+        slash_text = text.replace("\\", "/")
+        hits = 0
+        for token in tokens:
+            if token in text or token in slash_text \
+                    or token.replace("\\", "/") in slash_text:
+                hits += 1
+        return hits
+
+
+def _is_docker_launcher(pid: int, processes: dict) -> bool:
+    proc = processes.get(pid)
+    if proc is None:
+        return False
+    bases = _proc_bases(proc)
+    if "docker" in bases:
+        return True
+    # A cmd.exe wrapper around docker.exe carries the launcher in its argv.
+    return bool(bases & _WRAPPERS) and "docker" in _chain_text(proc)
 
 
 def _has_agent_ancestor(pid: int, processes: dict,
