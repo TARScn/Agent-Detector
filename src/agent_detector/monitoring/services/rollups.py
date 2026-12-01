@@ -25,8 +25,8 @@ from agent_detector.storage.models import (AppSettingRow, BehaviorEventRow,
                                            BehaviorRollupRow, EntityAliasRow,
                                            utc_now_iso)
 
-HOUR_WATERMARK_KEY = "behavior.rollup_hour_watermark"
-DAY_WATERMARK_KEY = "behavior.rollup_day_watermark"
+from agent_detector.contracts.monitoring import (DAY_WATERMARK_KEY,
+                                                 HOUR_WATERMARK_KEY)
 HOUR_ROLLUP_RETENTION_DAYS = 30
 DAY_ROLLUP_RETENTION_DAYS = 730
 

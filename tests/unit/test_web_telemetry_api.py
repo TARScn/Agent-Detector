@@ -63,7 +63,7 @@ def telemetry_client(services, monkeypatch):
     monkeypatch.setattr("agent_detector.monitoring.services.monitor.collect_outbound", lambda: [])
     # Hermetic by default: no real collector-status file on this machine may
     # leak into endpoint assertions (tests that need one patch it themselves).
-    monkeypatch.setattr("agent_detector.console.api.deps.load_collector_status",
+    monkeypatch.setattr("agent_detector.application.container.load_collector_status",
                         lambda **kwargs: None)
     services.ingest = FakeBehaviorService()
     return TestClient(create_app(serve_console=False))
@@ -123,7 +123,7 @@ def test_channel_status_and_behavior_lifecycle(telemetry_client):
 
 def test_linux_channels_are_mutually_exclusive(telemetry_client, monkeypatch):
     """On Linux the group is tetragon/auditd/poll: one RUNNING, the rest STANDBY."""
-    import agent_detector.console.api.telemetry as tel
+    import agent_detector.application.queries.telemetry_query as tel
 
     monkeypatch.setattr(tel.platform, "system", lambda: "Linux")
     monkeypatch.setattr(tel, "sysmon_available",
@@ -158,7 +158,7 @@ def test_status_prefers_collector_file_when_local_idle(telemetry_client, monkeyp
     """The console's own ingest stays idle under the systemd deployment: the
     endpoint must surface the real collector's published counters instead of
     the idle twin, marked source=collector."""
-    import agent_detector.console.api.deps as deps
+    import agent_detector.application.container as deps
 
     monkeypatch.setattr(deps, "load_collector_status", lambda **kwargs: {
         "collector": {"running": True, "mode": "tetragon", "records_read": 99},

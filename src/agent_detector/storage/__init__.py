@@ -1,18 +1,17 @@
-"""Persistence: SQLAlchemy entities and repository interfaces over SQLite."""
-
-from agent_detector.storage.runtime_repository import AgentInventoryRepository
-from agent_detector.storage.alert_repository import AlertRepository
-from agent_detector.storage.behavior_event_repository import BehaviorEventRepository
-from agent_detector.storage.claim_repository import ClaimRepository
-from agent_detector.storage.component_repository import ComponentRepository
-from agent_detector.storage.coverage_repository import CoverageRepository
-from agent_detector.storage.docker_probe_cache import DockerProbeCacheRepository
-from agent_detector.storage.endpoint_repository import EndpointRepository
-from agent_detector.storage.entity_repository import EntityRepository
-from agent_detector.storage.identity_repository import IdentityRepository
-from agent_detector.storage.mcp_repository import McpConfigRefRepository
-from agent_detector.storage.policy_repository import PolicyRepository
-from agent_detector.storage.scan_repository import ScanRepository
+"""Compatibility shim: repositories moved to ``infra.db.repositories``."""
+from agent_detector.infra.db.repositories.runtime_repository import AgentInventoryRepository
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository
+from agent_detector.infra.db.repositories.behavior_event_repository import BehaviorEventRepository
+from agent_detector.infra.db.repositories.claim_repository import ClaimRepository
+from agent_detector.infra.db.repositories.component_repository import ComponentRepository
+from agent_detector.infra.db.repositories.coverage_repository import CoverageRepository
+from agent_detector.infra.db.repositories.docker_probe_cache import DockerProbeCacheRepository
+from agent_detector.infra.db.repositories.endpoint_repository import EndpointRepository
+from agent_detector.infra.db.repositories.entity_repository import EntityRepository
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository
+from agent_detector.infra.db.repositories.policy_repository import PolicyRepository
+from agent_detector.infra.db.repositories.scan_repository import ScanRepository
 
 __all__ = [
     "AgentInventoryRepository",

@@ -27,4 +27,27 @@ def build_asset_id(hostname: str, agent_key: str, scope: str) -> str:
     return f"{agent_key}--{digest}"
 
 
-__all__ = ["slugify", "normalize_path", "build_asset_id"]
+__all__ = ["slugify", "normalize_path", "build_asset_id",
+           "IDENTITY_VERSION", "canonical_json", "digest", "now_iso"]
+
+
+# --- canonical serialization / hashing (moved from identity/canonical.py) ---
+import hashlib as _hashlib
+import json as _json
+from datetime import datetime as _datetime, timezone as _timezone
+from typing import Any as _Any
+
+IDENTITY_VERSION = 1
+
+
+def canonical_json(payload: dict[str, _Any]) -> str:
+    return _json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=False)
+
+
+def digest(text: str, *, length: int = 24) -> str:
+    return _hashlib.sha256(text.encode("utf-8")).hexdigest()[:length]
+
+
+def now_iso() -> str:
+    return _datetime.now(_timezone.utc).isoformat(timespec="seconds")

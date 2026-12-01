@@ -26,8 +26,7 @@ agent-detector = "agent_detector.console.cli.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"agent_detector.console.web" = ["index.html", "assets/**/*",
-                                  "next/index.html", "next/assets/*",
+"agent_detector.console.web" = ["next/index.html", "next/assets/*",
                                   "next/assets/**/*"]
 "agent_detector.discovery" = ["data/*.yaml", "data/fingerprints/*.yaml"]
 "agent_detector.interception" = ["data/*.yaml"]

@@ -4,7 +4,7 @@ Route layout:
 
 * ``/api/v1/...``        console API (read-mostly, JSON)
 * ``/internal/v1/...``   synchronous hook decision API (token protected)
-* ``/``                  the console shell (``web/next`` React build, legacy fallback)
+* ``/``                  the console shell (``web/next`` React build)
 
 The console is served from the same process as the API so a single
 ``uvicorn agent_detector.console.api.app:app`` is all a user needs (design section 2).
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -20,6 +21,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from agent_detector import __version__
+from agent_detector.application.queries.errors import QueryError
 from agent_detector.console.api.deps import get_services
 from agent_detector.console.api import (agents, alerts, attention, discovery, events,
                                         evidence, hooks, internal, policies, system,
@@ -32,23 +34,28 @@ NEXT_DIR = WEB_DIR / "next"
 
 
 def console_root() -> Path:
-    """Select the built React console, falling back to the legacy shell.
-
-    ``CONSOLE_UI=legacy|next`` forces a variant; otherwise the React build is
-    used when present. This keeps one rollback switch without mounting two
-    consoles at ``/``.
-    """
-    choice = os.getenv("CONSOLE_UI", "").strip().lower()
-    if choice == "legacy":
-        return WEB_DIR
-    if choice == "next":
-        return NEXT_DIR
-    return NEXT_DIR if (NEXT_DIR / "index.html").is_file() else WEB_DIR
+    """The built React console (the legacy static shell was removed)."""
+    return NEXT_DIR
 
 
-def create_app(*, serve_console: bool = True) -> FastAPI:
+def create_app(*, serve_console: bool = True,
+               container=None) -> FastAPI:
+    """Build the app; ``container`` is the composition root (tests/scripts)."""
+    @asynccontextmanager
+    async def _lifespan(app: FastAPI):
+        owned = getattr(app.state, "container", None) is None
+        active = app.state.container or get_services()
+        app.state.container = active
+        try:
+            yield
+        finally:
+            if owned:
+                active.shutdown()
+
     app = FastAPI(title="Agent Detector", version=__version__,
-                  description="本机 AI Agent 资产发现、行为监测与执行前拦截")
+                  description="本机 AI Agent 资产发现、行为监测与执行前拦截",
+                  lifespan=_lifespan)
+    app.state.container = container
     app.include_router(system.router)
     app.include_router(agents.router)
     app.include_router(discovery.router)
@@ -96,6 +103,11 @@ def create_app(*, serve_console: bool = True) -> FastAPI:
                 else:
                     response.headers["Cache-Control"] = "no-cache"
             return response
+
+    @app.exception_handler(QueryError)
+    def _query_error(_request, exc: QueryError):
+        return JSONResponse(status_code=exc.status_code,
+                            content={"detail": exc.detail})
 
     @app.exception_handler(RuntimeError)
     def _runtime_error(_request, exc: RuntimeError):

@@ -382,14 +382,11 @@ def _replay(args, engine) -> int:
 
 
 def _channels(args, engine) -> int:
-    import platform
+    from agent_detector.application.queries.telemetry_query import channel_availability
 
-    from agent_detector.monitoring.collectors.host.sysmon import sysmon_available
-    from agent_detector.monitoring.collectors.ebpf.tetragon import tetragon_available
-    from agent_detector.core.config import SYSMON_CHANNEL
-
-    print(f"platform: {platform.system()} {platform.release()}")
-    sysmon = sysmon_available(SYSMON_CHANNEL)
+    availability = channel_availability()
+    sysmon = availability["sysmon"]
+    print(f"platform: {availability['platform']}")
     print(f"sysmon  : {'available' if sysmon.available else 'unavailable'} "
           f"({sysmon.reason or sysmon.channel})")
     if sysmon.archiving:
@@ -400,8 +397,8 @@ def _channels(args, engine) -> int:
     elif sysmon.archive_dirs:
         print(f"          提示: 发现 Sysmon 归档目录 {', '.join(sysmon.archive_dirs)}"
               "（当前配置未启用事件 23；如已清理可忽略）")
-    print(f"auditd  : {'available (Linux)' if platform.system() == 'Linux' else 'unavailable'}")
-    tetra = tetragon_available()
+    print(f"auditd  : {'available (Linux)' if availability['auditd'] else 'unavailable'}")
+    tetra = availability["tetragon"]
     print(f"tetragon: {'available' if tetra.available else 'unavailable'} "
           f"({tetra.reason or tetra.log_path})")
     print("poll    : available (无需权限，仅进程执行级)")

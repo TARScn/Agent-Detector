@@ -29,26 +29,6 @@ ROUTE_MODULES = {
 LEGACY_ALLOWED: set[tuple[str, str]] = {
     ("agent_detector/aggregation/scan_evidence.py", "agent_detector.discovery"),
     ("agent_detector/aggregation/trace_evidence.py", "agent_detector.monitoring"),
-    ("agent_detector/console/api/agents.py", "agent_detector.console.api.evidence"),
-    ("agent_detector/console/api/agents.py", "agent_detector.storage"),
-    ("agent_detector/console/api/agents.py", "sqlalchemy"),
-    ("agent_detector/console/api/alerts.py", "agent_detector.storage"),
-    ("agent_detector/console/api/alerts.py", "sqlalchemy"),
-    ("agent_detector/console/api/attention.py", "agent_detector.console.api.telemetry"),
-    ("agent_detector/console/api/attention.py", "agent_detector.storage"),
-    ("agent_detector/console/api/attention.py", "sqlalchemy"),
-    ("agent_detector/console/api/deps.py", "agent_detector.storage"),
-    ("agent_detector/console/api/deps.py", "sqlalchemy"),
-    ("agent_detector/console/api/discovery.py", "agent_detector.storage"),
-    ("agent_detector/console/api/discovery.py", "sqlalchemy"),
-    ("agent_detector/console/api/events.py", "agent_detector.storage"),
-    ("agent_detector/console/api/events.py", "sqlalchemy"),
-    ("agent_detector/console/api/evidence.py", "agent_detector.storage"),
-    ("agent_detector/console/api/evidence.py", "sqlalchemy"),
-    ("agent_detector/console/api/policies.py", "agent_detector.storage"),
-    ("agent_detector/console/api/policies.py", "sqlalchemy"),
-    ("agent_detector/console/api/system.py", "agent_detector.storage"),
-    ("agent_detector/console/api/system.py", "sqlalchemy"),
     ("agent_detector/discovery/probes/mcp_protocol.py", "agent_detector.identity"),
     ("agent_detector/discovery/scanner/identity_shadow.py", "agent_detector.identity"),
     ("agent_detector/discovery/scanner/inventory.py", "agent_detector.aggregation"),
@@ -60,11 +40,7 @@ LEGACY_ALLOWED: set[tuple[str, str]] = {
     ("agent_detector/discovery/sources/mcp.py", "agent_detector.identity"),
     ("agent_detector/interception/policy/decision.py", "agent_detector.aggregation"),
     ("agent_detector/interception/policy/decision.py", "agent_detector.monitoring"),
-    ("agent_detector/storage/behavior_event_repository.py", "agent_detector.monitoring"),
-    ("agent_detector/storage/component_repository.py", "agent_detector.identity"),
-    ("agent_detector/storage/coverage_repository.py", "agent_detector.coverage"),
-    ("agent_detector/storage/endpoint_repository.py", "agent_detector.identity"),
-    ("agent_detector/storage/identity_repository.py", "agent_detector.identity"),
+    ("agent_detector/infra/db/repositories/identity_repository.py", "agent_detector.identity"),
 }
 
 
@@ -94,6 +70,10 @@ def _new_layer(module: str) -> tuple[int, str, str] | None:
     return NEW_LAYERS[top], top, domain
 
 
+def _is_shim(path: Path) -> bool:
+    return "Compatibility shim" in path.read_text(encoding="utf-8")
+
+
 def _legacy_violations(path: Path, imports: list[tuple[str, int]]) -> set[tuple[str, str]]:
     """The pre-migration rules; only the exact allowlisted set may fire."""
     source = _relative(path)
@@ -104,6 +84,20 @@ def _legacy_violations(path: Path, imports: list[tuple[str, int]]) -> set[tuple[
 
     def add(target: str) -> None:
         out.add((source, target))
+
+    if _is_shim(path):
+        # A shim may only forward to a lower layer; it must not reach into a
+        # domain or the application/console layers.
+        for name, _line in imports:
+            if not name.startswith("agent_detector."):
+                continue
+            target = name.split(".")[1]
+            allowed = {"infra", "contracts", "core"}
+            if "console/" in source:
+                allowed.add("application")
+            if target not in allowed:
+                add(f"agent_detector.{target}")
+        return out
 
     for name, _line in imports:
         if name.startswith("sqlalchemy"):
@@ -116,6 +110,11 @@ def _legacy_violations(path: Path, imports: list[tuple[str, int]]) -> set[tuple[
         # Persistence may only depend on storage itself (and the shared kernel
         # until it moves to contracts).
         if pkg == "storage" and target not in ("storage", "core"):
+            add(f"agent_detector.{target}")
+        if pkg == "infra" and target in (
+                "aggregation", "coverage", "correlation", "discovery",
+                "identity", "interception", "monitoring", "storage",
+                "console", "application", "domains"):
             add(f"agent_detector.{target}")
         if pkg == "correlation" and target == "discovery":
             add(f"agent_detector.{target}")
