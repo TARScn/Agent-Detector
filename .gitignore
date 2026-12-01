@@ -22,3 +22,4 @@ frontend/dist/
 # generated verification report
 mcp-verify-report.md
 mcp-verify-linux.md
+mcp-verify-vm.md

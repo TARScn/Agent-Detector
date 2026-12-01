@@ -144,6 +144,37 @@ def test_npx_launcher_multi_instance_and_docker_scope(tmp_path):
         "running_unlinked", (400,))
 
 
+def test_direct_npx_process_name_requires_tokens(tmp_path):
+    """Linux execs npx directly, so the launcher name equals the config
+    command. That must not count as a direct match, or every alias (and a
+    token-less canary entry) would tie across all launcher processes."""
+    refs = _claude_refs(tmp_path, {
+        "mem": {"command": "npx", "args": [
+            "-y", "@scope/server-memory", "/work/mem"]},
+        "orphan": {"command": "npx", "args": [
+            "-y", "@scope/server-memory", "/work/other"]},
+        "canary": {"command": "npx", "args": [
+            "--token", "sk-abcdefgh12345678", "-y", "@scope/canary",
+            "/work/canary"]},
+    })
+    facts = _facts(
+        _proc(100, "claude"),
+        _proc(200, "npx", ppid=100, cmdline=(
+            "npx", "-y", "@scope/server-memory", "/work/mem")),
+        _proc(201, "node", ppid=200, cmdline=(
+            "node", "/usr/lib/node_modules/@scope/server-memory/index.js",
+            "/work/mem")),
+        _proc(300, "node", ppid=42, cmdline=(
+            "node", "/opt/@scope/server-memory/index.js", "/work/other")),
+    )
+    runs = {run.ref.name: run for run in correlate_stdio_processes(
+        list(refs.values()), facts, {100}, home=tmp_path)}
+    assert (runs["mem"].status, runs["mem"].pids) == ("correlated", (201,))
+    assert (runs["orphan"].status, runs["orphan"].pids) == (
+        "running_unlinked", (300,))
+    assert (runs["canary"].status, runs["canary"].pids) == ("not_running", ())
+
+
 def test_launch_tokens_filter_secrets(tmp_path):
     refs = _claude_refs(tmp_path, {"fs": {
         "command": "npx", "args": [

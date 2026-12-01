@@ -77,3 +77,5 @@ pytest
 ```
 
 真实 Agent 对比使用 `scripts/mcp_e2e.py`（默认 dry-run；`--apply` 才临时改配置并自动还原）。
+Linux VM 主矩阵（配置发现 + stdio + HTTP 协议 + 投毒）使用 `scripts/mcp-verify/vm_full_verify.py`；
+容器端口归因与 Tetragon 使用 `scripts/mcp-verify/linux_verify.py`，说明见 `scripts/mcp-verify/README.md`。

@@ -166,7 +166,14 @@ class _ProcessIndex:
         for root in roots:
             resident = [pid for pid in self.descendants(root)
                         if self._bases[pid] & _RESIDENT]
-            direct = command in self._bases[root]
+            # Linux execs npx/uvx directly, so the launcher process itself
+            # carries the config command as its name. That is not a direct
+            # server match: without the ref's package/path tokens every
+            # launcher of that kind would tie for every alias (and a
+            # token-less canary entry would match all of them).
+            direct = (command in self._bases[root]
+                      and not (self._bases[root]
+                               & (_LAUNCHERS | _WRAPPERS)))
             if resident:
                 for pid in resident:
                     hits = len(self._token_set(pid, tokens)
