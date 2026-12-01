@@ -12,8 +12,6 @@ import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import httpx
-
 META_VERSION = "io.modelcontextprotocol/protocolVersion"
 META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
 META_CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
@@ -41,15 +39,17 @@ class TargetState:
 
 class Target:
     def __init__(self, name: str, behavior: str, *, tools: list[ToolSpec] | None = None,
-                 upstream: str = "", server_name: str = "", protocol: str = "2026-07-28"):
+                 upstream: str = "", server_name: str = "", protocol: str = "2026-07-28",
+                 host: str = "127.0.0.1", port: int = 0, verbose: bool = False):
         self.name = name
         self.behavior = behavior
         self.upstream = upstream
+        self.verbose = verbose
         self.state = TargetState(
             tools=tools or [], server_name=server_name or name,
             protocol=protocol)
         handler = type(f"_Handler_{name}", (_Handler,), {"target": self})
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.server = ThreadingHTTPServer((host, port), handler)
         self.thread = threading.Thread(target=self.server.serve_forever,
                                        daemon=True)
 
@@ -88,6 +88,8 @@ class Target:
         })
         if method == "tools/call":
             self.state.tools_call += 1
+        if self.verbose:
+            print(f"REQ {method}", flush=True)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -96,6 +98,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         return
+
+    def log_error(self, format, *args):
+        print("ERR " + (format % args), flush=True)
 
     def handle(self):
         try:
@@ -144,6 +149,14 @@ class _Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     def do_POST(self):
+        try:
+            self._do_post()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            raise
+
+    def _do_post(self):
         target = self.target
         path = self.path.split("?", 1)[0]
         payload = self._read_json()
@@ -186,6 +199,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._rpc(payload, headers)
 
     def _forward(self, payload: dict, headers: dict) -> None:
+        import httpx
+
         upstream = self.target.upstream
         try:
             with httpx.Client(timeout=5.0, trust_env=False) as client:

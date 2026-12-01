@@ -47,6 +47,31 @@ The report includes probe/stdio pass counts, correlated rate, ambiguous count,
 poisoning TPR/FPR, scan duration, `tools/call`, canary hits, idempotency, and
 the three-scan rug-pull check (`desc_hash` changes, `schema_hash` stable).
 
+## Linux supplement
+
+On the validation VM (`xubuntu@192.168.106.131`), deploy `src/` plus this
+directory and run with the existing venv:
+
+```bash
+PYTHONPATH=$HOME/agent-detector-mcp-2026/src \
+  /home/xubuntu/agent-detector/.venv/bin/python \
+  scripts/mcp-verify/linux_verify.py --report ~/mcp-verify-linux.md
+```
+
+`linux_verify.py` starts a real container from a local Python image, publishes
+`127.0.0.1:18124`, points a temporary Claude config at it, and checks:
+
+- container-published endpoint `verified` on `2026-07-28`, tool list + poisoning
+- `DockerPortResolver` maps the published port to the same container ID
+- scanner logs contain zero `tools/call`
+- canary query is absent from API JSON and SQLite
+- Tetragon service is active; socket access is root-only, so event visibility
+  is reported separately (`tetragon_events_visible`)
+
+Current Linux result: probe verified, resolver matched, poisoning alert
+present, `tools/call=0`, canary=0, `container_attribution=false` (the known
+container-entity join gap), Tetragon active but not readable by `xubuntu`.
+
 ## Known gaps (reported, not treated as failures)
 
 - Undeclared/shadow MCP is not discovered (config-driven scan).
