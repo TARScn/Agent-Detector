@@ -4,22 +4,24 @@ from __future__ import annotations
 import json
 import time
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Request, Header, Query
 from fastapi.responses import StreamingResponse
 
 from agent_detector.application.queries import event_query
-from agent_detector.console.api.deps import Services, get_services
+from agent_detector.console.api.deps import (Services, get_container)
+from agent_detector.console.api.responses import (EventListResponse, Loose,
+                                                  TimeseriesResponse)
 
 router = APIRouter(prefix="/api/v1", tags=["events"])
 
 _STREAM_POLL_SECONDS = 2.0
 
 
-def _services() -> Services:
-    return get_services()
+def _services(request: Request) -> Services:
+    return get_container(request)
 
 
-@router.get("/events")
+@router.get("/events", response_model=EventListResponse)
 def list_events(limit: int = Query(default=100, ge=1, le=500),
                 source: str | None = None, agent_label: str | None = None,
                 asset_id: str | None = None, event_type: str | None = None,
@@ -40,13 +42,13 @@ def list_events(limit: int = Query(default=100, ge=1, le=500),
         offset=offset)
 
 
-@router.get("/events/stats")
+@router.get("/events/stats", response_model=Loose)
 def event_stats(source: str | None = None, since: str | None = None,
                 services: Services = Depends(_services)):
     return event_query.event_stats(services, source=source, since=since)
 
 
-@router.get("/events/timeseries")
+@router.get("/events/timeseries", response_model=TimeseriesResponse)
 def event_timeseries(window: str = Query(default="24h", pattern="^(1h|6h|24h|7d)$"),
                      bucket: str = Query(default="hour", pattern="^(hour|day)$"),
                      source: str | None = None, risk_level: str | None = None,
@@ -111,7 +113,7 @@ def event_stream(source: str | None = None, initial: int = Query(default=0, ge=0
                                       "X-Accel-Buffering": "no"})
 
 
-@router.get("/events/{event_id}")
+@router.get("/events/{event_id}", response_model=Loose)
 def event_detail(event_id: int, services: Services = Depends(_services)):
     return event_query.event_detail(services, event_id)
 

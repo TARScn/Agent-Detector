@@ -21,8 +21,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from agent_detector import __version__
+from agent_detector.application.container import create_default_container
 from agent_detector.application.queries.errors import QueryError
-from agent_detector.console.api.deps import get_services
+from agent_detector.console.api.responses import (CapabilitiesResponse,
+                                                  HealthResponse)
 from agent_detector.console.api import (agents, alerts, attention, discovery, events,
                                         evidence, hooks, internal, policies, system,
                                         telemetry)
@@ -44,8 +46,9 @@ def create_app(*, serve_console: bool = True,
     @asynccontextmanager
     async def _lifespan(app: FastAPI):
         owned = getattr(app.state, "container", None) is None
-        active = app.state.container or get_services()
-        app.state.container = active
+        if owned:
+            app.state.container = create_default_container()
+        active = app.state.container
         try:
             yield
         finally:
@@ -68,12 +71,12 @@ def create_app(*, serve_console: bool = True,
     app.include_router(hooks.router)
     app.include_router(internal.router)
 
-    @app.get("/api/health", tags=["system"])
+    @app.get("/api/health", tags=["system"], response_model=HealthResponse)
     def health():
         """Liveness probe (kept unversioned: it answers before any model loads)."""
         return {"status": "ok", "version": app.version}
 
-    @app.get("/api/v1/capabilities", tags=["system"])
+    @app.get("/api/v1/capabilities", tags=["system"], response_model=CapabilitiesResponse)
     def capabilities():
         """Which modes this build supports, and which of them are wired yet."""
         return {"version": app.version, "modes": {
@@ -126,7 +129,6 @@ def main() -> None:  # pragma: no cover - convenience entry point
 
     from agent_detector.core.config import WEB_HOST, WEB_PORT
 
-    get_services()
     uvicorn.run(app, host=WEB_HOST, port=WEB_PORT)
 
 

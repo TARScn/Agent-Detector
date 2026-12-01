@@ -1,19 +1,22 @@
 """Agent inventory endpoints, canonical entity_id cutover."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Request, Query
 
 from agent_detector.application.queries import agent_query
-from agent_detector.console.api.deps import Services, get_services
+from agent_detector.console.api.deps import (Services, get_container)
+from agent_detector.console.api.responses import (AgentDetailResponse,
+                                                  AgentListResponse,
+                                                  ItemsResponse, McpResponse)
 
 router = APIRouter(prefix="/api/v1", tags=["agents"])
 
 
-def _services() -> Services:
-    return get_services()
+def _services(request: Request) -> Services:
+    return get_container(request)
 
 
-@router.get("/agents")
+@router.get("/agents", response_model=AgentListResponse)
 def list_agents(
         q: str | None = None, agent_type: str | None = None,
         agent_status: str | None = Query(default=None, pattern="^(RUNNING|CONFIGURED|INSTALLED|UNKNOWN)$"),
@@ -38,13 +41,13 @@ def list_agents(
             limit=limit, offset=offset)
 
 
-@router.get("/agents/{entity_id}")
+@router.get("/agents/{entity_id}", response_model=AgentDetailResponse)
 def agent_detail(entity_id: str, services: Services = Depends(_services)):
     with services.session() as session:
         return agent_query.agent_detail(session, services, entity_id)
 
 
-@router.get("/agents/{entity_id}/instances")
+@router.get("/agents/{entity_id}/instances", response_model=ItemsResponse)
 def agent_instances(entity_id: str, include_stopped: bool = True,
                     services: Services = Depends(_services)):
     with services.session() as session:
@@ -52,14 +55,14 @@ def agent_instances(entity_id: str, include_stopped: bool = True,
             session, entity_id, include_stopped=include_stopped)
 
 
-@router.get("/agents/{entity_id}/sessions")
+@router.get("/agents/{entity_id}/sessions", response_model=ItemsResponse)
 def agent_sessions(entity_id: str, limit: int = Query(default=100, ge=1, le=500),
                    services: Services = Depends(_services)):
     with services.session() as session:
         return agent_query.sessions_for_entity(session, entity_id, limit=limit)
 
 
-@router.get("/agents/{entity_id}/events")
+@router.get("/agents/{entity_id}/events", response_model=ItemsResponse)
 def agent_events(entity_id: str,
                  limit: int = Query(default=100, ge=1, le=500),
                  services: Services = Depends(_services)):
@@ -67,13 +70,13 @@ def agent_events(entity_id: str,
         return agent_query.events_for_entity(session, entity_id, limit=limit)
 
 
-@router.get("/agents/{entity_id}/evidence")
+@router.get("/agents/{entity_id}/evidence", response_model=ItemsResponse)
 def agent_evidence(entity_id: str, services: Services = Depends(_services)):
     with services.session() as session:
         return agent_query.evidence_for_entity(session, entity_id)
 
 
-@router.get("/agents/{entity_id}/mcp")
+@router.get("/agents/{entity_id}/mcp", response_model=McpResponse)
 def agent_mcp(entity_id: str, services: Services = Depends(_services)):
     with services.session() as session:
         return agent_query.mcp_for_entity(session, entity_id)

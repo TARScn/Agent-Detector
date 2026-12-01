@@ -3,27 +3,30 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from agent_detector.application.queries.overview_query import overview as overview_query
 from agent_detector.application.queries.system_query import system_info as system_info_query
 from agent_detector.application.workflows import settings_workflow
-from agent_detector.console.api.deps import Services, get_services
+from agent_detector.console.api.deps import (Services, get_container)
+from agent_detector.console.api.responses import (OverviewResponse,
+                                                  SettingsResponse,
+                                                  SystemInfoResponse)
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
 
 
-def _services() -> Services:
-    return get_services()
+def _services(request: Request) -> Services:
+    return get_container(request)
 
 
-@router.get("/overview")
+@router.get("/overview", response_model=OverviewResponse)
 def overview(services: Services = Depends(_services)):
     return overview_query(services)
 
 
-@router.get("/system")
+@router.get("/system", response_model=SystemInfoResponse)
 def system_info(services: Services = Depends(_services)):
     return system_info_query(services)
 
@@ -49,7 +52,7 @@ def run_maintenance_now(services: Services = Depends(_services)):
     return settings_workflow.run_maintenance_now(services)
 
 
-@router.get("/settings")
+@router.get("/settings", response_model=SettingsResponse)
 def list_settings(services: Services = Depends(_services)):
     return settings_workflow.list_settings(services)
 
@@ -58,6 +61,6 @@ class SettingsUpdate(BaseModel):
     values: dict[str, Any] = Field(min_length=1)
 
 
-@router.put("/settings")
+@router.put("/settings", response_model=SettingsResponse)
 def put_settings(update: SettingsUpdate, services: Services = Depends(_services)):
     return settings_workflow.save_runtime_settings(services, update.values)

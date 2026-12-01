@@ -61,7 +61,8 @@ def run_scan(engine: Engine, active: bool = False,
              matrix: LoadedMatrix | None = None,
              framework_rules: list | None = None,
              client_rules: list | None = None,
-             docker_enabled: bool = True) -> dict:
+             docker_enabled: bool = True,
+             facts_provider=None) -> dict:
     """Compatibility entry point: the provider workflow owns the pipeline."""
     from agent_detector.application.workflows.scan_workflow import ScanWorkflow
 
@@ -69,7 +70,7 @@ def run_scan(engine: Engine, active: bool = False,
         engine, detectors=detectors, home=home, matrix=matrix,
         framework_rules=framework_rules, client_rules=client_rules,
         docker_enabled=docker_enabled,
-        facts_provider=collect_host_facts,
+        facts_provider=facts_provider or collect_host_facts,
         trace_path=CONTROLLED_TRACE_PATH,
         trace_max_records=CONTROLLED_TRACE_MAX_RECORDS).run(active=active)
 

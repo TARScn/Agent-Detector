@@ -1,3 +1,7 @@
+// App view models. The backend contract is generated into
+// ./openapi-types.ts by `npm run gen:api`; use those types for new code.
+export type { components as ApiComponents, operations as ApiOperations } from "./openapi-types";
+
 export type AgentStatus = "RUNNING" | "CONFIGURED" | "INSTALLED" | "UNKNOWN";
 export type Presence = "PRESENT" | "ABSENT" | "UNKNOWN";
 export type Verification =
@@ -345,8 +349,12 @@ export interface McpServerView {
   enabled: string;
   run_status: string;
   probe_status: string;
+  probe_verification: string;
   protocol_version: string;
   server_info: string;
+  last_verified_protocol_version: string;
+  last_verified_server_info: string;
+  last_verified_at: string | null;
   probe_detail: string;
   tools: McpToolView[];
 }

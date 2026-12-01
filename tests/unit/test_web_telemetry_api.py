@@ -69,7 +69,7 @@ def telemetry_client(services, monkeypatch):
     monkeypatch.setattr("agent_detector.application.container.load_collector_status",
                         lambda **kwargs: None)
     services.ingest = FakeBehaviorService()
-    return TestClient(create_app(serve_console=False))
+    return TestClient(create_app(serve_console=False, container=services))
 
 
 @pytest.fixture

@@ -1,11 +1,12 @@
 """Telemetry endpoints: channel status and start/stop control (§4.3, §8)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Request, HTTPException
 from fastapi.responses import JSONResponse
 
 from agent_detector.application.queries.telemetry_query import telemetry_status
-from agent_detector.console.api.deps import Services, get_services
+from agent_detector.console.api.deps import (Services, get_container)
+from agent_detector.console.api.responses import Loose, TelemetryResponse
 from agent_detector.console.api.schemas import (BehaviorStartRequest,
                                                MonitorStartRequest)
 from agent_detector.monitoring.collectors.audit.rules_template import (
@@ -16,11 +17,11 @@ from agent_detector.monitoring.services.monitor import MonitorError
 router = APIRouter(prefix="/api/v1/telemetry", tags=["telemetry"])
 
 
-def _services() -> Services:
-    return get_services()
+def _services(request: Request) -> Services:
+    return get_container(request)
 
 
-@router.get("/status")
+@router.get("/status", response_model=TelemetryResponse)
 def status(services: Services = Depends(_services)):
     return telemetry_status(services)
 

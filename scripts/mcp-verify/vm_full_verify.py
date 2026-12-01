@@ -39,7 +39,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from agent_detector.application.workflows.replay_workflow import replay_scan_evidence  # noqa: E402
 from agent_detector.console.api.app import create_app  # noqa: E402
-from agent_detector.console.api.deps import Services, set_services  # noqa: E402
+from agent_detector.application.container import AppContainer as Services  # noqa: E402
 from agent_detector.core.enums import AssetState, AssetType  # noqa: E402
 from agent_detector.core.models import (DetectedAsset, HostFacts,  # noqa: E402
                                         ProcessInfo, VersionInfo)
@@ -467,7 +467,6 @@ def main() -> int:
 
     engine = make_engine(work / "verify.sqlite3")
     facts = _facts(project)
-    scan_service.collect_host_facts = lambda: facts
     detectors = [_Detector(agent_type, name, asset_id, pid, str(home))
                  for agent_type, name, asset_id, pid in CLIENTS]
     starts = []
@@ -535,16 +534,15 @@ def main() -> int:
         entity = IdentityRepository(session).resolve_alias("claude--1")
 
     services = Services(engine)
-    set_services(services)
     try:
-        client = TestClient(create_app(serve_console=False))
+        client = TestClient(create_app(serve_console=False,
+                                       container=services))
         mcp_api = client.get(f"/api/v1/agents/{entity}/mcp").json()
         alerts_api = client.get("/api/v1/alerts").json()
         api_text = json.dumps({"mcp": mcp_api, "alerts": alerts_api},
                               ensure_ascii=False)
     finally:
         services.shutdown()
-        set_services(None)
 
     failures = [row for row in rows if row["failures"]]
     probe_expected = [(k, v) for k, v in truth.items()

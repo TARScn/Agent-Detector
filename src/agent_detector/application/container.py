@@ -199,24 +199,23 @@ class AppContainer:
                 pass
 
 
-_services: AppContainer | None = None
-_lock = threading.Lock()
+def build_container(engine) -> AppContainer:
+    """Container for an explicitly supplied engine (tests, scripts, CLI)."""
+    return AppContainer(engine)
 
 
-def get_services() -> AppContainer:
-    """Process-wide container (the app is a single-user local console)."""
-    global _services
-    with _lock:
-        if _services is None:
-            _services = AppContainer(
-                make_engine(DB_PATH),
-                collector=CollectorProcessManager(DB_PATH),
-                collector_status_path=COLLECTOR_STATUS_PATH)
-        return _services
+def create_default_container() -> AppContainer:
+    """Production container: DB + detached collector manager."""
+    from agent_detector.infra.config import COLLECTOR_STATUS_PATH, DB_PATH
+    from agent_detector.infra.db.engine import make_engine
+    from agent_detector.monitoring.services.collector_process import (
+        CollectorProcessManager)
+
+    return AppContainer(
+        make_engine(DB_PATH),
+        collector=CollectorProcessManager(DB_PATH),
+        collector_status_path=COLLECTOR_STATUS_PATH)
 
 
-def set_services(services: AppContainer | None) -> None:
-    """Test hook: install a container built on a temporary database."""
-    global _services
-    with _lock:
-        _services = services
+__all__ = ["AppContainer", "ScanRun", "build_container",
+           "create_default_container"]

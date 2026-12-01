@@ -128,10 +128,11 @@ def main() -> int:
                        .get("8000/tcp") or [{}])[0]
     try:
         engine = make_engine(work / "verify.sqlite3")
-        scan_service.collect_host_facts = lambda: HostFacts(
-            hostname="linux-verify", processes=(), sockets=())
-        scan = run_scan(engine, active=True, home=home,
-                        docker_enabled=False, detectors=[])
+        scan = run_scan(
+            engine, active=True, home=home, docker_enabled=False,
+            detectors=[],
+            facts_provider=lambda: HostFacts(hostname="linux-verify",
+                                            processes=(), sockets=()))
         elapsed = time.perf_counter() - started
         with Session(engine) as session:
             ref = session.scalars(select(McpConfigRefRow).where(

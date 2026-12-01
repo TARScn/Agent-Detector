@@ -35,8 +35,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from agent_detector.discovery.sources.mcp import (  # noqa: E402
-    _remove_trailing_commas, _strip_jsonc)
+from agent_detector.infra.fs.config_reader import parse_jsonc  # noqa: E402
 
 FIXTURE = ROOT / "scripts" / "mcp_stdio_fixture.py"
 HOME = Path.home()
@@ -77,7 +76,7 @@ class _Backup:
 def _load_jsonc(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".jsonc":
-        text = _remove_trailing_commas(_strip_jsonc(text))
+        return parse_jsonc(text)
     return json.loads(text or "{}")
 
 
