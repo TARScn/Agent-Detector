@@ -7,9 +7,12 @@ availability check telling the truth on a host without Sysmon.
 from __future__ import annotations
 
 import sys
+import types
+from contextlib import contextmanager
 
 import pytest
 
+import agent_detector.monitoring.collectors.host.sysmon as sysmon_module
 from agent_detector.monitoring.collectors.host.sysmon import (SUPPORTED_EVENTS, SysmonEvent,
                                               fact_from_event, parse_event_xml,
                                               split_command_line, sysmon_available)
@@ -107,3 +110,129 @@ def test_availability_is_honest_about_the_host():
     else:
         # Either Sysmon is readable, or the reason says why it is not.
         assert status.available or status.reason
+
+
+# ---------------------------------------------------------------------------
+# archive-directory guardrail (event 23 copy-on-delete)
+# ---------------------------------------------------------------------------
+
+class _FakeDirEntry:
+    def __init__(self, name: str, directory: bool = True) -> None:
+        self.name = name
+        self._directory = directory
+
+    def is_dir(self, *, follow_symlinks: bool = True) -> bool:
+        return self._directory
+
+
+def _fake_scandir(default: list[_FakeDirEntry], *,
+                   per_path: dict[str, list[_FakeDirEntry] | None] | None = None):
+    """``os.scandir`` stand-in; ``None`` for a path means access denied."""
+    @contextmanager
+    def scandir(root: str):
+        items = (per_path or {}).get(root, default) if per_path else default
+        if items is None:
+            raise PermissionError(13, "Access is denied", root)
+        yield iter([_FakeDirEntry(entry.name, entry._directory) for entry in items])
+
+    return scandir
+
+
+def test_archive_dirs_are_detected_at_fixed_volume_roots(monkeypatch):
+    monkeypatch.setattr(sysmon_module, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(sysmon_module, "_fixed_drive_roots", lambda: ["C:\\", "D:\\"])
+    monkeypatch.setattr(sysmon_module.os, "scandir",
+                        _fake_scandir([_FakeDirEntry("Windows"), _FakeDirEntry("Sysmon")]))
+    sysmon_module.reset_sysmon_archive_cache()
+    try:
+        assert sysmon_module.sysmon_archive_dirs() == ("C:\\Sysmon", "D:\\Sysmon")
+    finally:
+        sysmon_module.reset_sysmon_archive_cache()
+
+
+def test_empty_archive_dir_is_not_reported(monkeypatch):
+    """Cleanup leaves an empty directory behind while Sysmon holds a handle."""
+    monkeypatch.setattr(sysmon_module, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(sysmon_module, "_fixed_drive_roots", lambda: ["C:\\"])
+    monkeypatch.setattr(sysmon_module.os, "scandir", _fake_scandir(
+        [], per_path={"C:\\": [_FakeDirEntry("Sysmon")], "C:\\Sysmon": []}))
+    sysmon_module.reset_sysmon_archive_cache()
+    try:
+        assert sysmon_module.sysmon_archive_dirs() == ()
+    finally:
+        sysmon_module.reset_sysmon_archive_cache()
+
+
+def test_unreadable_archive_dir_is_reported(monkeypatch):
+    """The System-only ACL is what hides a directory full of copies."""
+    monkeypatch.setattr(sysmon_module, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(sysmon_module, "_fixed_drive_roots", lambda: ["C:\\"])
+    monkeypatch.setattr(sysmon_module.os, "scandir", _fake_scandir(
+        [], per_path={"C:\\": [_FakeDirEntry("Sysmon")], "C:\\Sysmon": None}))
+    sysmon_module.reset_sysmon_archive_cache()
+    try:
+        assert sysmon_module.sysmon_archive_dirs() == ("C:\\Sysmon",)
+    finally:
+        sysmon_module.reset_sysmon_archive_cache()
+
+
+def test_archive_dir_scan_is_cached_until_reset(monkeypatch):
+    monkeypatch.setattr(sysmon_module, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(sysmon_module, "_fixed_drive_roots", lambda: ["C:\\"])
+    monkeypatch.setattr(sysmon_module.os, "scandir", _fake_scandir([]))
+    sysmon_module.reset_sysmon_archive_cache()
+    try:
+        assert sysmon_module.sysmon_archive_dirs() == ()
+        # Cached: a directory that appears mid-TTL is picked up after reset.
+        monkeypatch.setattr(sysmon_module.os, "scandir",
+                            _fake_scandir([_FakeDirEntry("Sysmon")]))
+        assert sysmon_module.sysmon_archive_dirs() == ()
+        sysmon_module.reset_sysmon_archive_cache()
+        assert sysmon_module.sysmon_archive_dirs() == ("C:\\Sysmon",)
+    finally:
+        sysmon_module.reset_sysmon_archive_cache()
+
+
+def test_availability_payload_includes_archive_dirs():
+    status = sysmon_module.SysmonAvailability(True, "ok", "chan", "Sysmon64",
+                                              ("C:\\Sysmon",), True)
+    payload = status.to_dict()
+    assert payload["archive_dirs"] == ["C:\\Sysmon"]
+    assert payload["archiving"] is True
+
+
+def test_recent_archiving_probe_is_off_outside_windows():
+    if sys.platform == "win32":
+        pytest.skip("Windows host: the live channel decides")
+    assert sysmon_module.sysmon_archiving_recent() is False
+
+
+def test_archiving_decision_compares_delete_with_the_config_change():
+    cutoff = "2026-11-30T00:00:00Z"
+    decide = sysmon_module._archiving_from_times
+    assert decide(None, None, cutoff) is False
+    # 23 older than the newest config change: that config was replaced.
+    assert decide("2026-11-30T07:00:00.0000000Z",
+                  "2026-11-30T07:30:00.0000000Z", cutoff) is False
+    # Delete already in flight when the config switched (10 ms later).
+    assert decide("2026-11-30T07:59:17.6255344Z",
+                  "2026-11-30T07:59:17.6154046Z", cutoff) is False
+    # 23 after the config change: the current config archives.
+    assert decide("2026-11-30T08:00:00.0000000Z",
+                  "2026-11-30T07:00:00.0000000Z", cutoff) is True
+    # No event 16 (trimmed/never reconfigured): fall back to the window.
+    assert decide("2026-11-30T07:59:00.0000000Z", None, cutoff) is True
+    assert decide("2026-11-29T07:59:00.0000000Z", None, cutoff) is False
+
+
+def test_archive_event_23_is_still_parseable_but_flagged():
+    assert 23 in sysmon_module.ARCHIVING_EVENTS
+    fact = fact_from_event(parse_event_xml(FILE_DELETE))
+    assert fact.kind == "file.delete"
+
+
+def test_file_delete_detected_maps_like_event_23():
+    xml = FILE_DELETE.replace("<EventID>23</EventID>", "<EventID>26</EventID>")
+    fact = fact_from_event(parse_event_xml(xml))
+    assert fact.kind == "file.delete"
+    assert fact.path == "D:\\ImportantData\\report.docx"

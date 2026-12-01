@@ -6,7 +6,7 @@ from agent_detector.monitoring.services.retention import (clear_behavior_events,
                                                  purge_behavior_events)
 from agent_detector.core.models import ProcessInfo
 from agent_detector.storage.database import ensure_schema, make_engine
-from agent_detector.storage.models import BehaviorEventRow
+from agent_detector.storage.models import BehaviorEventRow, utc_now_iso
 from agent_detector.storage import BehaviorEventRepository
 
 LEGACY_DDL = """
@@ -46,7 +46,9 @@ def _seed_legacy_db(path) -> None:
 
 
 def _insert_event(engine, **overrides) -> None:
-    defaults = dict(observed_at="2026-10-19T00:00:00+00:00", source="auditd",
+    # "近期"必须是当下，不能写死日期：固定日期在 30 天窗口之后过期，
+    # 会让清理类断言从某天起毫无征兆地失败（同 test_console_api 的教训）。
+    defaults = dict(observed_at=utc_now_iso(), source="auditd",
                     agent_label="claude", flow_id="auditd-1", upstream_host="",
                     protocol="SYS", event_type="proc.exec", operation="SCRIPT_EXEC",
                     confidence="high", endpoint="")

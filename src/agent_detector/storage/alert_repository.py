@@ -7,6 +7,7 @@ configured bar. Both land here with a link back to the event that caused them.
 import json
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from agent_detector.storage.models import SecurityAlertRow, utc_now_iso
@@ -22,16 +23,44 @@ class AlertRepository:
                     agent_type: str | None = None, agent_label: str = "",
                     session_id: str | None = None, event_id: int | None = None,
                     policy_id: str | None = None,
-                    detail: dict | None = None) -> int:
+                    detail: dict | None = None,
+                    dedupe_key: str | None = None) -> int:
+        """Insert one alert; a stable ``dedupe_key`` makes scan alerts idempotent.
+
+        Periodic scans rediscover the same finding; returning the existing row
+        instead of inserting a duplicate keeps ``/api/v1/alerts`` useful. The
+        unique partial index is the cross-process guard, with a savepoint so a
+        lost race does not poison the caller's transaction.
+        """
+        if dedupe_key:
+            existing = self._session.scalar(
+                select(SecurityAlertRow.id).where(
+                    SecurityAlertRow.dedupe_key == dedupe_key))
+            if existing is not None:
+                return int(existing)
         row = SecurityAlertRow(
             created_at=utc_now_iso(), asset_id=asset_id or entity_id,
             entity_id=entity_id, agent_type=agent_type,
             agent_label=agent_label, session_id=session_id, event_id=event_id,
             policy_id=policy_id, risk_level=risk_level, decision=decision,
             title=title[:200], reason=reason,
-            detail_json=json.dumps(detail or {}, ensure_ascii=False))
-        self._session.add(row)
-        self._session.flush()
+            detail_json=json.dumps(detail or {}, ensure_ascii=False),
+            dedupe_key=dedupe_key)
+        if dedupe_key:
+            try:
+                with self._session.begin_nested():
+                    self._session.add(row)
+                    self._session.flush()
+            except IntegrityError:
+                existing = self._session.scalar(
+                    select(SecurityAlertRow.id).where(
+                        SecurityAlertRow.dedupe_key == dedupe_key))
+                if existing is not None:
+                    return int(existing)
+                raise
+        else:
+            self._session.add(row)
+            self._session.flush()
         return row.id
 
     def list_alerts(self, limit: int = 100, status: str | None = None,

@@ -66,6 +66,22 @@ _ADDITIVE_COLUMNS["behavior_events"].update({
 
 _ADDITIVE_COLUMNS["entity_aliases"] = {"status": "VARCHAR(16) DEFAULT 'OK'"}
 
+# MCP runtime/probe layer: persisted server identity, honest probe detail and
+# non-sensitive poisoning counters. ``hash_version`` separates the legacy
+# sanitized-description hash (1) from the raw-description hash (2).
+_ADDITIVE_COLUMNS.setdefault("mcp_config_refs", {}).update({
+    "server_info": "VARCHAR(200) DEFAULT ''",
+    "probe_detail": "VARCHAR(400) DEFAULT ''",
+})
+_ADDITIVE_COLUMNS.setdefault("mcp_tool_snapshots", {}).update({
+    "hidden_chars": "INTEGER DEFAULT 0",
+    "injection_json": "TEXT DEFAULT '{}'",
+    "hash_version": "INTEGER DEFAULT 1",
+    "last_changed_at": "VARCHAR(48)",
+})
+# Scan-produced findings are idempotent: one row per stable dedupe key.
+_ADDITIVE_COLUMNS.setdefault("security_alerts", {})["dedupe_key"] = "VARCHAR(160)"
+
 # V1.2 canonical cutover: entity keys on operational rows. Legacy asset_id
 # columns stay for historical rows; new writers populate the entity columns.
 _ADDITIVE_COLUMNS.setdefault("agent_instances", {})["entity_id"] = "VARCHAR(96)"
@@ -112,6 +128,21 @@ _ADDITIVE_INDEXES = (
     "ON agent_sessions(entity_id)",
     "CREATE INDEX IF NOT EXISTS ix_alert_entity "
     "ON security_alerts(entity_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_alert_dedupe "
+    "ON security_alerts(dedupe_key) WHERE dedupe_key IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS ix_mcp_tool_ref "
+    "ON mcp_tool_snapshots(ref_id)",
+    "CREATE INDEX IF NOT EXISTS ix_mcp_ref_entity "
+    "ON mcp_config_refs(entity_id)",
+    # Retention/maintenance indexes: per-source purge and ledger cleanup.
+    "CREATE INDEX IF NOT EXISTS ix_behavior_source_observed "
+    "ON behavior_events(source, observed_at)",
+    "CREATE INDEX IF NOT EXISTS ix_observation_retention "
+    "ON observations(retention_class, observed_at)",
+    "CREATE INDEX IF NOT EXISTS ix_claim_evidence_observation "
+    "ON claim_evidence(observation_id)",
+    "CREATE INDEX IF NOT EXISTS ix_entity_snapshot_projected "
+    "ON entity_snapshots(entity_id, projected_at)",
 )
 
 
@@ -156,8 +187,12 @@ def ensure_schema(engine: Engine) -> list[str]:
             try:
                 connection.exec_driver_sql(statement)
             except OperationalError as exc:
-                if "no such table" in str(exc).lower():
-                    continue  # partial legacy DB: table not created yet
+                message = str(exc).lower()
+                # Partial legacy databases may lack the table or a base
+                # column the index needs; the next create_all/migration
+                # cycle fills it in.
+                if "no such table" in message or "no such column" in message:
+                    continue
                 raise
     return added
 
@@ -174,6 +209,11 @@ def make_engine(db_path) -> Engine:
         # to WAL takes a brief exclusive lock and otherwise fails immediately
         # when two processes open it at the same moment.
         cursor.execute("PRAGMA busy_timeout=10000")
+        # Applies immediately on a new database; on an existing NONE database
+        # the mode only changes after the one-time VACUUM in maintenance.
+        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
+        # Keep the WAL sidecar bounded once checkpoints start truncating.
+        cursor.execute("PRAGMA journal_size_limit=16777216")
         for attempt in range(5):
             try:
                 cursor.execute("PRAGMA journal_mode=WAL")

@@ -102,6 +102,45 @@ class BehaviorEventRow(Base):
     )
 
 
+class BehaviorRollupRow(Base):
+    """Pre-aggregated behavior counts, absolute per complete bucket.
+
+    The rollout job recomputes a bucket and overwrites it, so re-running after
+    a crash or correcting late events is idempotent (no incremental double
+    counting). Dimension columns use '' instead of NULL because SQLite unique
+    indexes treat NULLs as distinct, which would break ON CONFLICT upserts.
+    """
+
+    __tablename__ = "behavior_rollups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    bucket_unit: Mapped[str] = mapped_column(String(8))  # "hour" | "day"
+    bucket_start: Mapped[str] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(32), default="")
+    agent_label: Mapped[str] = mapped_column(String(80), default="")
+    operation: Mapped[str] = mapped_column(String(100), default="")
+    event_type: Mapped[str] = mapped_column(String(48), default="")
+    protocol: Mapped[str] = mapped_column(String(16), default="")
+    risk_level: Mapped[str] = mapped_column(String(16), default="")
+    decision: Mapped[str] = mapped_column(String(16), default="")
+    execution_status: Mapped[str] = mapped_column(String(24), default="")
+    entity_id: Mapped[str] = mapped_column(String(96), default="")
+    event_count: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_seen_at: Mapped[str] = mapped_column(String(48), default="")
+    last_seen_at: Mapped[str] = mapped_column(String(48), default="")
+
+    __table_args__ = (
+        UniqueConstraint("bucket_unit", "bucket_start", "source", "agent_label",
+                         "operation", "event_type", "protocol", "risk_level",
+                         "decision", "execution_status", "entity_id",
+                         name="uq_behavior_rollup"),
+        Index("ix_behavior_rollup_bucket", "bucket_unit", "bucket_start"),
+        Index("ix_behavior_rollup_entity", "bucket_unit", "bucket_start",
+              "entity_id"),
+    )
+
+
 class AgentInstanceRow(Base):
     """One running Agent process. Windows reuses PIDs, so identity is
     ``instance_id`` = hash(asset_id, pid, process start time)."""
@@ -186,6 +225,14 @@ class SecurityAlertRow(Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     detail_json: Mapped[str] = mapped_column(Text, default="{}")
     resolved_at: Mapped[str | None] = mapped_column(String(48))
+    # Stable finding identity for scan-produced alerts: the same open finding
+    # must not create a new row on every periodic scan.
+    dedupe_key: Mapped[str | None] = mapped_column(String(160))
+
+    __table_args__ = (
+        Index("uq_alert_dedupe", "dedupe_key", unique=True,
+              sqlite_where=text("dedupe_key IS NOT NULL")),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -564,6 +611,7 @@ class EntitySnapshotRow(Base):
     __table_args__ = (
         UniqueConstraint("entity_id", "generation_id",
                          name="uq_entity_snapshot_generation"),
+        Index("ix_entity_snapshot_projected", "entity_id", "projected_at"),
     )
 
 
@@ -606,6 +654,70 @@ class ComponentRelationRow(Base):
         Index("uq_component_relation_open", "entity_id", "component_key",
               "relation_type", unique=True,
               sqlite_where=text("valid_to IS NULL")),
+    )
+
+
+class McpConfigRefRow(Base):
+    """One MCP server entry as declared in one client config file.
+
+    Identity is host + config path + server name: the same server name in two
+    clients (or two scopes) stays two rows. Privacy (C10): no command, args,
+    env or URL query is ever written — the endpoint is sanitized upstream and
+    ``config_digest`` is a one-way hash over the raw spec.
+    """
+
+    __tablename__ = "mcp_config_refs"
+
+    ref_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    entity_id: Mapped[str] = mapped_column(String(96), index=True, default="")
+    client: Mapped[str] = mapped_column(String(64), default="")
+    server_name: Mapped[str] = mapped_column(String(200), default="")
+    scope: Mapped[str] = mapped_column(String(16), default="user")
+    config_path: Mapped[str] = mapped_column(Text, default="")
+    transport: Mapped[str] = mapped_column(String(24), default="unknown")
+    endpoint: Mapped[str] = mapped_column(String(400), default="")
+    enabled: Mapped[str] = mapped_column(String(16), default="unknown")
+    config_digest: Mapped[str] = mapped_column(String(64), default="")
+    # Runtime/protocol layer (V0.3): run_status from stdio process correlation
+    # (correlated/running_unlinked/not_running/ambiguous/""), probe_status from
+    # the JSON-RPC probe (verified/timeout/unauthorized/not_mcp/error/skipped/"").
+    run_status: Mapped[str] = mapped_column(String(24), default="")
+    run_pids_json: Mapped[str] = mapped_column(Text, default="[]")
+    probe_status: Mapped[str] = mapped_column(String(24), default="")
+    protocol_version: Mapped[str] = mapped_column(String(32), default="")
+    server_info: Mapped[str] = mapped_column(String(200), default="")
+    probe_detail: Mapped[str] = mapped_column(String(400), default="")
+    last_probe_at: Mapped[str | None] = mapped_column(String(48))
+    first_seen: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
+    last_seen: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
+
+
+class McpToolSnapshotRow(Base):
+    """Capability snapshot per probed MCP server tool (rug-pull baseline).
+
+    Hashes and non-sensitive poisoning counters only — the raw description is
+    never stored. ``hash_version`` distinguishes the pre-raw-hash baseline (1)
+    from the current raw-description hash (2), so the semantics change does
+    not fire a one-time drift alert on every existing row.
+    """
+
+    __tablename__ = "mcp_tool_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ref_id: Mapped[str] = mapped_column(String(96), index=True)
+    tool_name: Mapped[str] = mapped_column(String(200), default="")
+    desc_hash: Mapped[str] = mapped_column(String(64), default="")
+    schema_hash: Mapped[str] = mapped_column(String(64), default="")
+    protocol_version: Mapped[str] = mapped_column(String(32), default="")
+    hidden_chars: Mapped[int] = mapped_column(Integer, default=0)
+    injection_json: Mapped[str] = mapped_column(Text, default="{}")
+    hash_version: Mapped[int] = mapped_column(Integer, default=1)
+    last_changed_at: Mapped[str | None] = mapped_column(String(48))
+    first_seen: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
+    last_seen: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
+
+    __table_args__ = (
+        UniqueConstraint("ref_id", "tool_name", name="uq_mcp_tool_ref_name"),
     )
 
 

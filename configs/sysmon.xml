@@ -4,17 +4,29 @@
 
   用法（需管理员权限；本工具不会自动提权）：
     1. 安装 Sysmon：https://learn.microsoft.com/sysinternals/downloads/sysmon
-    2. 合并本配置：sysmon64.exe -c configs\sysmon.xml
-       已有配置时请先 `sysmon64.exe -c` 导出后在原文件上合并这三个开关，
-       不要直接覆盖整份配置。
-    3. 重启服务使配置生效：sysmon64.exe -c configs\sysmon.xml
-       验证：Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -MaxEvents 5
+    2. 应用本配置（已安装时用 -c 热更新，无需重装、无需重启服务）：
+         sysmon64.exe -c configs\sysmon.xml
+       已有配置时请先用 `sysmon64.exe -c` 导出，在原文件上合并这些规则再应用，
+       不要覆盖整份配置。
+    3. 验证：sysmon64.exe -c
+       # 输出里应只有 FileDeleteDetected，没有 FileDelete；
+       # 根目录的 Sysmon 目录不应再增长（清理后的空目录可忽略，其 ACL 会隐藏内容）。
+       Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -MaxEvents 5
 
-  只需要以下四类事件：
-    ProcessCreate (1)      进程创建 —— 识别 Agent 启动的子进程与命令行
-    NetworkConnect (3)     网络连接 —— 关联 Agent 的出站目标（默认关闭，必须显式开启）
-    FileCreate (11)        文件创建 —— 观察受监控目录的写入
-    FileDelete (23/26)     文件删除 —— 发现删除行为（需 FileDeleteDetected 或 Delete 规则）
+  只采集以下四类事件：
+    ProcessCreate (1)       进程创建 —— 识别 Agent 启动的子进程与命令行
+    NetworkConnect (3)      网络连接 —— 关联 Agent 的出站目标（默认关闭，必须显式开启）
+    FileCreate (11)         文件创建 —— 观察受监控目录的写入
+    FileDeleteDetected (26) 文件删除 —— 发现删除行为，不复制文件内容
+
+  ⚠ 禁止启用 FileDelete (23)：
+    事件 23 是 copy-on-delete，会把每个匹配的被删文件按 <SHA256>.<扩展名>
+    复制到 Sysmon 的 ArchiveDirectory。该目录默认就是 <盘符>:\Sysmon，
+    不传 -a、不写 ArchiveDirectory 也会生效；`sysmon64 -c` 里的
+    "Archive Directory: -" 只表示未显式配置，不是关闭。
+    一次开发会话曾因此写入 96 GB / 100 万文件并占满 C 盘。
+    事件 26 提供相同的 TargetFilename / Hashes / Image 字段，且不落副本，
+    采集器对 23/26 的解析结果完全一致。
 
   注意（设计文档 §4.1）：Sysmon 的文件事件不覆盖全部读、写、改名行为，
   不能把它当作完整的文件监控；需要更细粒度时另配 Windows 文件审核或 ETW。
@@ -33,23 +45,14 @@
       -->
     </NetworkConnect>
 
-    <!-- 5: 进程结束：用于生命周期跟踪，量小可保留 -->
-    <ProcessTerminate onmatch="exclude"/>
-
     <!-- 11: 文件创建：只保留用户目录与常见项目目录，避免系统盘噪声 -->
     <FileCreate onmatch="include">
       <TargetFilename condition="begin with">C:\Users\</TargetFilename>
       <TargetFilename condition="begin with">D:\</TargetFilename>
     </FileCreate>
 
-    <!-- 22: DNS 查询：识别连接目标域名 -->
-    <DnsQuery onmatch="exclude"/>
-
-    <!-- 23/26: 文件删除：与 FileCreate 同样的范围限制 -->
-    <FileDelete onmatch="include">
-      <TargetFilename condition="begin with">C:\Users\</TargetFilename>
-      <TargetFilename condition="begin with">D:\</TargetFilename>
-    </FileDelete>
+    <!-- 26: 文件删除：与 FileCreate 同样的范围限制。
+         不要换成 23（FileDelete）：那会把每个被删文件复制到 <盘符>:\Sysmon。 -->
     <FileDeleteDetected onmatch="include">
       <TargetFilename condition="begin with">C:\Users\</TargetFilename>
       <TargetFilename condition="begin with">D:\</TargetFilename>

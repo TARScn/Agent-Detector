@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from agent_detector.storage.models import (AgentInstanceRow, AgentSessionRow,
@@ -65,14 +65,21 @@ class EntityRepository:
         re-ran at all.
         """
         latest: dict[str, EntitySnapshotRow] = {}
-        generation: int | None = None
+        latest_generation = (
+            select(EntitySnapshotRow.entity_id,
+                   func.max(EntitySnapshotRow.generation_id).label(
+                       "generation_id"))
+            .group_by(EntitySnapshotRow.entity_id)
+            .subquery())
         for row in self._session.scalars(
-                select(EntitySnapshotRow).order_by(
-                    EntitySnapshotRow.generation_id,
-                    EntitySnapshotRow.id)):
+                select(EntitySnapshotRow)
+                .join(latest_generation, and_(
+                    EntitySnapshotRow.entity_id == latest_generation.c.entity_id,
+                    EntitySnapshotRow.generation_id
+                    == latest_generation.c.generation_id))):
             latest[row.entity_id] = row
-            if generation is None or row.generation_id > generation:
-                generation = row.generation_id
+        generation = self._session.scalar(
+            select(func.max(EntitySnapshotRow.generation_id)))
         return latest, generation
 
     def _latest_scope_runs(self) -> dict[tuple[str, str], int]:

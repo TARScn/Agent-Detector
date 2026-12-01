@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -30,7 +31,7 @@ import xml.etree.ElementTree as ElementTree
 from collections import deque
 from pathlib import Path
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from agent_detector.core.facts import BehaviorFact
 
@@ -48,6 +49,13 @@ SUPPORTED_EVENTS = {
 
 # Only the events that become behavior facts in this release.
 FACT_EVENTS = {1, 3, 11, 23, 26}
+
+# Event 23 (FileDelete) copies every matching deleted file to Sysmon's
+# ArchiveDirectory — ``<volume root>\Sysmon`` by default, no ``-a`` required.
+# Event 26 (FileDeleteDetected) carries the same fields without the copy and
+# is what configs/sysmon.xml enables; 23 stays parseable for hosts running an
+# older config, and seeing one is what triggers the runtime warning.
+ARCHIVING_EVENTS = frozenset({23})
 
 DEFAULT_CHANNEL = "Microsoft-Windows-Sysmon/Operational"
 DEFAULT_QUERY = ("*[System[(EventID=1 or EventID=3 or EventID=11 or EventID=23 "
@@ -253,10 +261,14 @@ class SysmonAvailability:
     reason: str = ""
     channel: str = DEFAULT_CHANNEL
     service: str = ""
+    archive_dirs: tuple[str, ...] = ()
+    archiving: bool = False
 
     def to_dict(self) -> dict:
         return {"available": self.available, "reason": self.reason,
-                "channel": self.channel, "service": self.service}
+                "channel": self.channel, "service": self.service,
+                "archive_dirs": list(self.archive_dirs),
+                "archiving": self.archiving}
 
 
 def sysmon_available(channel: str = DEFAULT_CHANNEL) -> SysmonAvailability:
@@ -270,16 +282,21 @@ def sysmon_available(channel: str = DEFAULT_CHANNEL) -> SysmonAvailability:
     if sys.platform != "win32":
         return SysmonAvailability(False, "非 Windows 主机：Sysmon 通道不可用（请使用 "
                                          "auditd 或采样模式）", channel)
+    archive_dirs = sysmon_archive_dirs()
     service = sysmon_service_name()
     api = _wevtapi()
     if api is None:
-        return SysmonAvailability(False, "无法加载 wevtapi.dll", channel, service)
+        return SysmonAvailability(False, "无法加载 wevtapi.dll", channel, service,
+                                  archive_dirs)
     exists, enabled, reason = _channel_state(api, channel)
     if not exists:
-        return SysmonAvailability(False, f"{reason}（通道 {channel}）", channel, service)
+        return SysmonAvailability(False, f"{reason}（通道 {channel}）", channel, service,
+                                  archive_dirs)
     if not enabled:
-        return SysmonAvailability(False, f"{reason}（通道 {channel}）", channel, service)
-    return SysmonAvailability(True, "Sysmon 事件通道可读", channel, service)
+        return SysmonAvailability(False, f"{reason}（通道 {channel}）", channel, service,
+                                  archive_dirs)
+    return SysmonAvailability(True, "Sysmon 事件通道可读", channel, service, archive_dirs,
+                              sysmon_archiving_recent(channel))
 
 
 def _channel_state(api, channel: str) -> tuple[bool, bool, str]:
@@ -351,11 +368,212 @@ def sysmon_service_name() -> str:
     return name
 
 
+# ---------------------------------------------------------------------------
+# archive-directory guardrail
+# ---------------------------------------------------------------------------
+
+ARCHIVE_DIR_NAME = "Sysmon"
+_DRIVE_FIXED = 3
+
+_archive_dirs_cache: tuple[float, tuple[str, ...]] | None = None
+_ARCHIVE_DIRS_TTL = 300.0
+
+
+def reset_sysmon_archive_cache() -> None:
+    """Test hook: forget the cached archive-directory scan."""
+    global _archive_dirs_cache
+    _archive_dirs_cache = None
+
+
+def _fixed_drive_roots() -> list[str]:
+    """``["C:\\", "D:\\", ...]`` for fixed volumes (Python 3.10 compatible)."""
+    if sys.platform != "win32":
+        return []
+    import ctypes.wintypes as wintypes
+
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except OSError:
+        return []
+    kernel32.GetLogicalDrives.argtypes = []
+    kernel32.GetLogicalDrives.restype = wintypes.DWORD
+    kernel32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetDriveTypeW.restype = wintypes.DWORD
+    mask = kernel32.GetLogicalDrives()
+    roots: list[str] = []
+    for index in range(26):
+        if not mask & (1 << index):
+            continue
+        root = f"{chr(ord('A') + index)}:\\"
+        if kernel32.GetDriveTypeW(root) == _DRIVE_FIXED:
+            roots.append(root)
+    return roots
+
+
+def _archive_dir_reports_data(path: str) -> bool:
+    """True when ``path`` may still hold archived copies.
+
+    An empty leftover directory is harmless (cleanup can leave it behind while
+    Sysmon holds a handle). An unreadable one is not: the System-only ACL is
+    exactly what hides a directory full of archived files, so treat a refused
+    enumeration as "may hold data".
+    """
+    try:
+        with os.scandir(path) as entries:
+            return next(entries, None) is not None
+    except OSError:
+        return True
+
+
+def sysmon_archive_dirs() -> tuple[str, ...]:
+    """Sysmon copy-on-delete directories at fixed-volume roots that have data.
+
+    Event 23 stores deleted files in ``<volume root>\\Sysmon`` by default. That
+    directory carries a System-only ACL, so opening it can fail even for
+    administrators — but listing the volume root still reports its name, which
+    is all this probe needs to find it. Cached: the console polls availability
+    often.
+    """
+    global _archive_dirs_cache
+    if sys.platform != "win32":
+        return ()
+    now = time.monotonic()
+    if _archive_dirs_cache is not None and now - _archive_dirs_cache[0] < _ARCHIVE_DIRS_TTL:
+        return _archive_dirs_cache[1]
+    found: list[str] = []
+    for root in _fixed_drive_roots():
+        try:
+            with os.scandir(root) as entries:
+                for entry in entries:
+                    if entry.name.lower() != ARCHIVE_DIR_NAME.lower():
+                        continue
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)
+                    except OSError:
+                        is_dir = True  # attributes unreadable: assume the archive dir
+                    path = os.path.join(root, entry.name)
+                    if is_dir and _archive_dir_reports_data(path):
+                        found.append(path)
+                    break
+        except OSError:
+            continue
+    result = tuple(found)
+    _archive_dirs_cache = (now, result)
+    return result
+
+
+_EVT_QUERY_CHANNEL_PATH = 0x1
+_EVT_QUERY_REVERSE = 0x200
+_ARCHIVING_WINDOW_HOURS = 24
+
+_archiving_cache: dict[tuple[str, int], tuple[float, bool]] = {}
+
+
+def reset_sysmon_archiving_cache() -> None:
+    """Test hook: forget the cached recent-event-23 probe."""
+    _archiving_cache.clear()
+
+
+_ARCHIVING_GRACE_SECONDS = 5.0
+
+
+def _system_time_epoch(value: str | None) -> float | None:
+    """Parse an event-log ``SystemTime`` (7 fractional digits on Windows)."""
+    if not value:
+        return None
+    try:
+        head, _, fraction = value.rstrip("Z").partition(".")
+        base = datetime.strptime(head, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        return base.timestamp() + (float(f"0.{fraction}") if fraction else 0.0)
+    except ValueError:
+        return None
+
+
+def _archiving_from_times(latest_23: str | None, latest_16: str | None,
+                          cutoff: str) -> bool:
+    """Decide whether the running config still enables event 23.
+
+    Sysmon writes event 16 (ServiceConfigurationChange) whenever the config is
+    applied. A 23 newer than the newest 16 means the *current* config archives;
+    an older one was produced by a config that has since been replaced. A small
+    grace period covers deletes that were already in flight when the config
+    switched (applying the config can emit a 23 milliseconds later). Without a
+    16 (channel trimmed, or never reconfigured) fall back to the time window.
+    """
+    at_23 = _system_time_epoch(latest_23)
+    if at_23 is None:
+        return False
+    at_16 = _system_time_epoch(latest_16)
+    if at_16 is not None:
+        return at_23 > at_16 + _ARCHIVING_GRACE_SECONDS
+    at_cutoff = _system_time_epoch(cutoff)
+    return at_23 >= (at_cutoff or 0.0)
+
+
+def _latest_event_time(api, channel: str, event_id: int) -> str | None:
+    """SystemTime of the newest event of ``event_id``, or None."""
+    import ctypes.wintypes as wintypes
+
+    query = f"*[System[(EventID={event_id})]]"
+    handle = api.EvtQuery(None, channel, query,
+                          _EVT_QUERY_CHANNEL_PATH | _EVT_QUERY_REVERSE)
+    if not handle:
+        return None
+    try:
+        events = (wintypes.HANDLE * 1)()
+        returned = wintypes.DWORD(0)
+        if not api.EvtNext(handle, 1, events, 0, 0, ctypes.byref(returned)):
+            return None
+        if returned.value == 0:
+            return None
+        try:
+            xml = _render_event_xml(api, events[0])
+        finally:
+            api.EvtClose(events[0])
+    finally:
+        api.EvtClose(handle)
+    if not xml:
+        return None
+    match = re.search(r'<TimeCreated[^>]*SystemTime="([^"]+)"', xml)
+    return match.group(1) if match else None
+
+
+def sysmon_archiving_recent(channel: str = DEFAULT_CHANNEL,
+                            hours: int = _ARCHIVING_WINDOW_HOURS) -> bool:
+    """True when the *current* Sysmon config still copies deleted files.
+
+    Directory existence alone is ambiguous: cleanup can leave an empty
+    directory behind while Sysmon still holds its handle, and the System-only
+    ACL hides whether anything is inside. A ``FileDelete`` (23) newer than the
+    newest ``ServiceConfigurationChange`` (16) is the precise signal; the time
+    window is only the fallback when no 16 is available.
+    """
+    if sys.platform != "win32":
+        return False
+    now = time.monotonic()
+    key = (channel, hours)
+    cached = _archiving_cache.get(key)
+    if cached is not None and now - cached[0] < _ARCHIVE_DIRS_TTL:
+        return cached[1]
+    result = False
+    api = _wevtapi()
+    if api is not None:
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        cutoff = since.strftime("%Y-%m-%dT%H:%M:%SZ")
+        result = _archiving_from_times(_latest_event_time(api, channel, 23),
+                                       _latest_event_time(api, channel, 16),
+                                       cutoff)
+    _archiving_cache[key] = (now, result)
+    return result
+
+
 def config_snippet(channel: str = DEFAULT_CHANNEL) -> str:
     """The Sysmon config lines the operator should merge (see configs/sysmon.xml)."""
     return (f"# channel: {channel}\n"
-            "# ProcessCreate=1, NetworkConnect=3, ProcessTerminate=5, FileCreate=11,\n"
-            "# DnsQuery=22, FileDelete=23/26\n"
+            "# ProcessCreate=1, NetworkConnect=3, FileCreate=11,\n"
+            "# FileDeleteDetected=26\n"
+            "# Never enable FileDelete=23: it copies every deleted file to\n"
+            "# <volume>:\\Sysmon (the default ArchiveDirectory).\n"
             "# NetworkConnect is off by default and must be enabled explicitly.\n")
 
 
@@ -370,6 +588,24 @@ _SUBSCRIBE_START_OLDEST = 2
 _ERROR_INSUFFICIENT_BUFFER = 122
 _wevtapi_lock = threading.Lock()
 _wevtapi_dll = None
+
+
+def _render_event_xml(api, event_handle) -> str | None:
+    """Render one event handle to its XML string."""
+    import ctypes.wintypes as wintypes
+
+    used = wintypes.DWORD(0)
+    props = wintypes.DWORD(0)
+    if api.EvtRender(None, event_handle, _EVT_RENDER_EVENT_XML, 0, None,
+                     ctypes.byref(used), ctypes.byref(props)):
+        return None
+    if used.value == 0:
+        return None
+    buffer = ctypes.create_unicode_buffer(used.value // ctypes.sizeof(ctypes.c_wchar) + 1)
+    if not api.EvtRender(None, event_handle, _EVT_RENDER_EVENT_XML, used.value,
+                         buffer, ctypes.byref(used), ctypes.byref(props)):
+        return None
+    return buffer.value
 
 
 def _wevtapi():
@@ -393,6 +629,10 @@ def _bind_wevtapi(dll) -> None:
     dll.EvtQuery.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPCWSTR,
                              wintypes.DWORD]
     dll.EvtQuery.restype = wintypes.HANDLE
+    dll.EvtNext.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                            ctypes.POINTER(wintypes.HANDLE), wintypes.DWORD,
+                            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    dll.EvtNext.restype = wintypes.BOOL
     dll.EvtClose.argtypes = [wintypes.HANDLE]
     dll.EvtClose.restype = wintypes.BOOL
     dll.EvtRender.argtypes = [wintypes.HANDLE, wintypes.HANDLE, wintypes.DWORD,
@@ -477,21 +717,7 @@ class SysmonReader:
         return 0
 
     def _render(self, event_handle) -> str | None:
-        import ctypes.wintypes as wintypes
-
-        api = self._api
-        used = wintypes.DWORD(0)
-        props = wintypes.DWORD(0)
-        if api.EvtRender(None, event_handle, _EVT_RENDER_EVENT_XML, 0, None,
-                         ctypes.byref(used), ctypes.byref(props)):
-            return None
-        if used.value == 0:
-            return None
-        buffer = ctypes.create_unicode_buffer(used.value // ctypes.sizeof(ctypes.c_wchar) + 1)
-        if not api.EvtRender(None, event_handle, _EVT_RENDER_EVENT_XML, used.value,
-                             buffer, ctypes.byref(used), ctypes.byref(props)):
-            return None
-        return buffer.value
+        return _render_event_xml(self._api, event_handle)
 
     def poll(self) -> list[SysmonEvent]:
         with self._lock:

@@ -35,21 +35,21 @@ from agent_detector.monitoring.collectors.ebpf.tetragon import tetragon_availabl
 from agent_detector.monitoring.detection.behavior_rules import (DerivedBehavior, load_behavior_rules,
                                                     match_fact)
 from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.monitoring.services.retention import (get_retention_days,
-                                                           purge_behavior_events)
+from agent_detector.monitoring.services.retention import run_maintenance
+from agent_detector.monitoring.services.rollups import backfill_rollups
 from agent_detector.monitoring.collectors.host.poll import PollCollector
-from agent_detector.monitoring.collectors.host.sysmon import (DEFAULT_CHANNEL as SYSMON_DEFAULT_CHANNEL,
+from agent_detector.monitoring.collectors.host.sysmon import (ARCHIVING_EVENTS,
+                                              DEFAULT_CHANNEL as SYSMON_DEFAULT_CHANNEL,
                                               SysmonReader, fact_from_event,
                                               sysmon_available)
 from agent_detector.monitoring.detection.risk import grade as grade_risk
-from agent_detector.core.config import (ALERT_RISK_LEVEL, BEHAVIOR_AUDIT_KEYS,
+from agent_detector.core.config import (BEHAVIOR_AUDIT_KEYS,
                                           BEHAVIOR_AUDIT_LOG,
                                           BEHAVIOR_INCLUDE_UNATTRIBUTED,
                                           BEHAVIOR_IGNORE_PROCS,
                                           BEHAVIOR_MAX_EVENTS_PER_MINUTE,
                                           BEHAVIOR_PATH_POLICY, BEHAVIOR_POLL_INTERVAL,
                                           BEHAVIOR_RETENTION_DAYS, BEHAVIOR_STORE_ARGV,
-                                          BEHAVIOR_SUPPRESS_SECONDS,
                                           COLLECTOR_STATUS_PATH,
                                           PROCESS_RESEED_SECONDS,
                                           PROC_SNAPSHOT_PATH, SYSMON_CHANNEL,
@@ -66,6 +66,7 @@ from sqlalchemy import select
 
 from agent_detector.storage.models import (AgentInstanceRow, BehaviorEventRow,
                                            EntityAttributeRow, utc_now_iso)
+from agent_detector.storage.runtime_settings import SettingCache
 from agent_detector.interception.policy.engine import risk_at_least
 from agent_detector.storage import AlertRepository
 
@@ -118,8 +119,12 @@ class BehaviorIngestService:
         self.keys = tuple(keys) if keys else BEHAVIOR_AUDIT_KEYS
         self._ignore_procs = frozenset(BEHAVIOR_IGNORE_PROCS)
         self.interval = interval or BEHAVIOR_POLL_INTERVAL
-        self.suppress_seconds = (BEHAVIOR_SUPPRESS_SECONDS if suppress_seconds is None
-                                 else max(int(suppress_seconds), 0))
+        self._settings = SettingCache()
+        # An explicit window is fixed for this instance; otherwise the stored
+        # setting applies and is re-read while the collector runs.
+        self._suppress_fixed = suppress_seconds is not None
+        self.suppress_seconds = (max(int(suppress_seconds), 0) if self._suppress_fixed
+                                 else self._suppress_window())
         self._from_start = from_start
         self._snapshot_provider = process_snapshot or collect_processes
         self._process_lookup = process_lookup
@@ -140,7 +145,8 @@ class BehaviorIngestService:
         self._source_override: str | None = None
         self._last_seen: dict[tuple[str, str, str, int], float] = {}
         self._recent: list[float] = []
-        self._last_purge = 0.0
+        self._last_maintenance = 0.0
+        self._last_rollup = 0.0
         self._last_record_monotonic: float | None = None
         self._last_snapshot_monotonic: float | None = None
         self._last_status_monotonic: float | None = None
@@ -149,6 +155,9 @@ class BehaviorIngestService:
         # the registry snapshot file was last rewritten.
         self._last_event_epoch: float | None = None
         self._snapshot_epoch: float | None = None
+        # Event 23 means the running Sysmon config is copying deleted files
+        # into <volume>:\Sysmon; warn once per collector, not per event.
+        self._archive_warning_emitted = False
         # First-batch prep (registry seed + retention purge) runs on the
         # collector side, not inside start(): the full process sweep takes
         # seconds on Windows and would freeze the console request thread.
@@ -206,7 +215,7 @@ class BehaviorIngestService:
             "sysmon_channel": self.sysmon_channel if self.mode == "sysmon" else None,
             "sysmon": self._sysmon.status() if self._sysmon else
                       sysmon_available(self.sysmon_channel).to_dict(),
-            "alert_risk_level": ALERT_RISK_LEVEL,
+            "alert_risk_level": self._alert_threshold(),
             "alerts_raised": self.alerts_raised,
             "keys": list(self.keys), "interval": self.interval,
             "suppress_seconds": self.suppress_seconds,
@@ -400,7 +409,7 @@ class BehaviorIngestService:
         pay it in the request thread) and the forced retention purge."""
         self._seed_graph()
         self._seeded = True
-        self._maybe_purge(time.monotonic(), force=True)
+        self._maybe_maintain(time.monotonic(), force=True)
 
     def _log_readable(self) -> bool:
         try:
@@ -427,6 +436,8 @@ class BehaviorIngestService:
         self._ensure_ready()
         if not self._seeded:
             self._bootstrap()
+        if not self._suppress_fixed:
+            self.suppress_seconds = self._suppress_window()
         raw_before = self.records_read
         facts = self._collect_facts()
         if facts:
@@ -439,7 +450,7 @@ class BehaviorIngestService:
         self.batches += 1
         self._maybe_write_snapshot()
         self._maybe_write_status()
-        self._maybe_purge(time.monotonic())
+        self._maybe_maintain(time.monotonic())
         return stored
 
     def _maybe_write_status(self) -> None:
@@ -560,6 +571,8 @@ class BehaviorIngestService:
             facts: list[BehaviorFact] = []
             for event in self._sysmon.poll():
                 self.records_read += 1
+                if event.event_id in ARCHIVING_EVENTS:
+                    self._warn_archiving_config()
                 fact = fact_from_event(event)
                 if fact is not None:
                     facts.append(fact)
@@ -586,6 +599,16 @@ class BehaviorIngestService:
             for event in self._parser.feed(line):
                 facts.extend(self._facts_from(event, keys))
         return facts
+
+    def _warn_archiving_config(self) -> None:
+        """Sysmon event 23 copies every deleted file to <volume>:\\Sysmon."""
+        if self._archive_warning_emitted:
+            return
+        self._archive_warning_emitted = True
+        logger.warning(
+            "Sysmon event 23 (FileDelete) is enabled: every matching deleted file "
+            "is copied to <volume>:\\Sysmon. Re-apply configs/sysmon.xml "
+            "(FileDeleteDetected=26 only) and clean the archive directory as SYSTEM.")
 
     @staticmethod
     def _facts_from(event: AuditEvent, keys: set[str]) -> list[BehaviorFact]:
@@ -745,17 +768,27 @@ class BehaviorIngestService:
         self._last_seen = {key: seen for key, seen in self._last_seen.items()
                            if seen >= cutoff}
 
-    def _maybe_purge(self, now: float, *, force: bool = False) -> None:
-        if not force and now - self._last_purge < 86400.0:
+    def _maybe_maintain(self, now: float, *, force: bool = False) -> None:
+        """Hourly rollup backfill; full retention/space pass once a day.
+
+        Rollups run on every collector channel (not only the active source):
+        raw retention is per source, but the aggregate series is shared. The
+        console writes settings on its own process; the maintenance lease in
+        ``run_maintenance`` keeps the two from racing.
+        """
+        if force or now - self._last_rollup >= 3600.0:
+            self._last_rollup = now
+            try:
+                backfill_rollups(self.engine)
+            except Exception:
+                logger.exception("behavior rollup backfill failed")
+        if not force and now - self._last_maintenance < 86400.0:
             return
-        self._last_purge = now
+        self._last_maintenance = now
         try:
-            days = get_retention_days(self.engine)
-            if days <= 0:
-                return
-            purge_behavior_events(self.engine, days, source=self.source)
+            run_maintenance(self.engine, allow_vacuum=True, trigger="collector")
         except Exception:
-            logger.exception("behavior retention purge failed")
+            logger.exception("database maintenance failed")
 
     # ---------------------------------------------------------------- persist
     def _resolve_scope_key(self) -> str | None:
@@ -881,6 +914,18 @@ class BehaviorIngestService:
                 pass
         return utc_now_iso()
 
+    def _suppress_window(self) -> int:
+        return self._settings.get(self.engine, "behavior.suppress_seconds")
+
+    def refresh_settings(self) -> None:
+        """Read the stored settings again on next use (the console calls
+        this after a save, instead of waiting out the cache TTL)."""
+        self._settings.refresh()
+
+    def _alert_threshold(self) -> str:
+        """Stored setting at use time, so the bar moves while collecting."""
+        return self._settings.get(self.engine, "alerts.risk_level")
+
     def _maybe_alert(self, stored: list[dict]) -> None:
         """Raise one alert per event at or above the configured risk bar.
 
@@ -890,7 +935,8 @@ class BehaviorIngestService:
         feeds never double-report the same call.
         """
         candidates = [item for item in stored
-                      if risk_at_least(item.get("risk_level", ""), ALERT_RISK_LEVEL)]
+                      if risk_at_least(item.get("risk_level", ""),
+                                       self._alert_threshold())]
         if not candidates:
             return
         try:

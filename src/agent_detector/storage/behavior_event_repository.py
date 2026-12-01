@@ -4,7 +4,8 @@ import uuid
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from agent_detector.storage.models import BehaviorEventRow, EntityAliasRow
+from agent_detector.storage.models import (AppSettingRow, BehaviorEventRow,
+                                           BehaviorRollupRow, EntityAliasRow)
 
 
 class BehaviorEventRepository:
@@ -215,31 +216,79 @@ class BehaviorEventRepository:
                           bucket: str = "hour", source: str | None = None,
                           risk_level: str | None = None,
                           entity_id: str | None = None) -> dict[str, dict]:
-        """Counts keyed by UTC bucket start (substring of observed_at)."""
+        """Counts keyed by UTC bucket start.
+
+        Complete buckets below the rollup watermark come from
+        ``behavior_rollups``; newer buckets still come from raw events. The
+        two ranges are disjoint, so merging their sums never double counts,
+        and the console sees a complete series even while raw rows expire.
+        """
+        from agent_detector.monitoring.services.rollups import (
+            DAY_WATERMARK_KEY, HOUR_WATERMARK_KEY)
+
         length = 13 if bucket == "hour" else 10
-        bucket_expr = func.substr(BehaviorEventRow.observed_at, 1, length)
-        actor_alias = aliased(EntityAliasRow)
-        statement = (select(
-            bucket_expr,
-            func.count(),
-            func.sum(case((BehaviorEventRow.decision == "deny", 1), else_=0)),
-        ).select_from(BehaviorEventRow)
-            .outerjoin(actor_alias,
-                       BehaviorEventRow.asset_id == actor_alias.old_id)
-            .where(BehaviorEventRow.observed_at >= since,
-                   BehaviorEventRow.observed_at < until))
-        if source:
-            statement = statement.where(BehaviorEventRow.source == source)
-        if risk_level:
-            statement = statement.where(BehaviorEventRow.risk_level == risk_level)
-        if entity_id:
-            statement = statement.where(or_(
-                BehaviorEventRow.actor_entity_id == entity_id,
-                and_(actor_alias.entity_id == entity_id,
-                     actor_alias.status == "OK")))
-        statement = statement.group_by(bucket_expr)
-        return {bucket: {"events": int(events), "blocked": int(blocked or 0)}
-                for bucket, events, blocked in self._session.execute(statement)}
+        watermark_key = (HOUR_WATERMARK_KEY if bucket == "hour"
+                         else DAY_WATERMARK_KEY)
+        watermark_row = self._session.get(AppSettingRow, watermark_key)
+        watermark = (watermark_row.value or None) if watermark_row else None
+        counts: dict[str, dict] = {}
+
+        rollup_until = min(until, watermark) if watermark else since
+        if watermark and since < rollup_until:
+            rollup_bucket = func.substr(
+                BehaviorRollupRow.bucket_start, 1, length)
+            statement = (
+                select(rollup_bucket,
+                       func.sum(BehaviorRollupRow.event_count),
+                       func.sum(BehaviorRollupRow.blocked_count))
+                .where(BehaviorRollupRow.bucket_unit == bucket,
+                       BehaviorRollupRow.bucket_start >= since,
+                       BehaviorRollupRow.bucket_start < rollup_until))
+            if source:
+                statement = statement.where(
+                    BehaviorRollupRow.source == source)
+            if risk_level:
+                statement = statement.where(
+                    BehaviorRollupRow.risk_level == risk_level)
+            if entity_id:
+                statement = statement.where(
+                    BehaviorRollupRow.entity_id == entity_id)
+            statement = statement.group_by(rollup_bucket)
+            for key, events, blocked in self._session.execute(statement):
+                counts[key] = {"events": int(events or 0),
+                               "blocked": int(blocked or 0)}
+
+        raw_since = max(since, rollup_until) if watermark else since
+        if raw_since < until:
+            bucket_expr = func.substr(BehaviorEventRow.observed_at, 1, length)
+            actor_alias = aliased(EntityAliasRow)
+            statement = (select(
+                bucket_expr,
+                func.count(),
+                func.sum(case((BehaviorEventRow.decision == "deny", 1),
+                              else_=0)),
+            ).select_from(BehaviorEventRow)
+                .outerjoin(actor_alias,
+                           BehaviorEventRow.asset_id == actor_alias.old_id)
+                .where(BehaviorEventRow.observed_at >= raw_since,
+                       BehaviorEventRow.observed_at < until))
+            if source:
+                statement = statement.where(BehaviorEventRow.source == source)
+            if risk_level:
+                statement = statement.where(
+                    BehaviorEventRow.risk_level == risk_level)
+            if entity_id:
+                statement = statement.where(or_(
+                    BehaviorEventRow.actor_entity_id == entity_id,
+                    and_(actor_alias.entity_id == entity_id,
+                         actor_alias.status == "OK")))
+            statement = statement.group_by(bucket_expr)
+            for key, events, blocked in self._session.execute(statement):
+                item = counts.setdefault(
+                    key, {"events": 0, "blocked": 0})
+                item["events"] += int(events or 0)
+                item["blocked"] += int(blocked or 0)
+        return counts
 
     def count_after(self, after_id: int, source: str | None = None) -> int:
         statement = select(func.count()).select_from(BehaviorEventRow).where(

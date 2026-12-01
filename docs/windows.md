@@ -28,22 +28,68 @@ sysmon64.exe -accepteula -i
 sysmon64.exe -c            # 打印当前配置
 sysmon64.exe -c configs\sysmon.xml
 
-# 3. （控制台非管理员运行时）授予当前用户通道读权限
+# 3. 设置通道体积上限（必做）：
+#    通道若处于保留/自动备份模式（retention/autoBackup），日志写满后会
+#    持续生成归档 .evtx 文件，可撑爆系统盘。设为循环覆盖并封顶：
+#    /rt:false 到上限后覆盖最老记录，/ab:false 不写归档，/ms 为字节上限。
+wevtutil sl Microsoft-Windows-Sysmon/Operational /rt:false /ab:false /ms:524288000
+
+#    核对结果（应看到 logMode: Circular、maxLogSize: 524288000）：
+wevtutil gl Microsoft-Windows-Sysmon/Operational
+
+# 4. （控制台非管理员运行时）授予当前用户通道读权限
 #    通道默认仅管理员可读；/ca 必须传完整 SDDL（含 O:BAG:SYD: 前缀），
 #    在原有 ACL 后追加 用户SID 的读 ACE；SID 用 whoami /user 查询。
 #    用普通批处理文件执行最稳（PowerShell 多层引号会把 SDDL 拆碎）：
 wevtutil sl Microsoft-Windows-Sysmon/Operational ^
   /ca:"O:BAG:SYD:(A;;0xf0007;;;SY)(A;;0x7;;;BA)(A;;0x1;;;BO)(A;;0x1;;;SO)(A;;0x1;;;S-1-5-32-573)(A;;0x1;;;你的用户SID)"
 
-# 4. 验证通道可读
+# 5. 验证通道可读
 Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -MaxEvents 5
 ```
 
 - 采集器通过 Windows 事件日志 API（`wevtapi.dll` 的 `EvtSubscribe`）订阅，不轮询 PowerShell（设计文档 §4.3）。
 - 工具只在启动时用 `EvtOpenChannelConfig` 检查通道是否存在且启用；不存在时返回"未安装 Sysmon：事件通道不存在"，
   而不是静默产出空数据流。
-- 只用四类事件：`ProcessCreate(1)`、`NetworkConnect(3)`、`FileCreate(11)`、`FileDelete(23/26)`。
+- 只用四类事件：`ProcessCreate(1)`、`NetworkConnect(3)`、`FileCreate(11)`、`FileDeleteDetected(26)`。
   其余事件（含 `ProcessTerminate(5)`、`DnsQuery(22)`）解析器认识但暂不落库。
+- 已安装时可用 `sysmon64.exe -c configs\sysmon.xml` 热更新配置，无需卸载或重启服务。
+
+## 不要启用 FileDelete(23)
+
+`configs/sysmon.xml` 只启用 `FileDeleteDetected(26)`。**不要**改成 `FileDelete(23)`：
+事件 23 会把每个匹配的被删文件按 `<SHA256>.<扩展名>` 复制到 Sysmon 的
+`ArchiveDirectory`，该目录默认就是 `<盘符>:\Sysmon`——不传 `-a`、不写
+`ArchiveDirectory` 也会生效。`sysmon64 -c` 里的 `Archive Directory: -` 只表示
+未显式配置，不是关闭。一次开发会话曾因此写入 96 GB / 100 万文件，把系统盘占满。
+
+事件 26 提供相同的 `TargetFilename` / `Hashes` / `IsExecutable` / `Image` 字段，
+采集器对 23/26 的映射完全一致，关闭归档不损失检测能力。
+
+验证：
+
+```powershell
+sysmon64.exe -c            # 输出中应只有 FileDeleteDetected，没有 FileDelete
+agent-detector channels    # 当前配置仍含 FileDelete(23) 时会打印警告
+```
+
+注意：该目录带 System-only ACL，`dir`、资源管理器、`du` 都可能显示 0 个文件、0 GB
+（本次事故中 96 GB 的目录对所有管理员工具都不可见）。判断是否仍在归档看
+`agent-detector channels` 的事件 23 告警与磁盘余量，不要相信目录清单。
+
+若历史上已被写入，`<盘符>:\Sysmon` 带 System-only ACL，管理员直接删除会报拒绝访问，
+需以 SYSTEM 身份执行（也可以用 `psexec -sid cmd`）：
+
+```powershell
+schtasks /create /tn AdSysmonCleanup /tr "cmd /c rd /s /q C:\Sysmon" /sc once /st 00:00 /ru SYSTEM /f
+schtasks /run /tn AdSysmonCleanup
+schtasks /delete /tn AdSysmonCleanup /f
+
+# 可选：回收大量删除产生的 USN 日志
+fsutil usn deletejournal /D /N C:
+```
+
+清理前先应用上面的安全配置，否则目录会继续增长。
 
 ## 行为归属
 

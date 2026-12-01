@@ -114,7 +114,7 @@ agent-detector rules --watch-dir /home/user/agent-lab --persistent
 - **路径**：默认原样入库（审计目的是看清"动了哪个文件"）；`AGENT_DETECTOR_BEHAVIOR_PATH_POLICY=basename` 可收紧为"文件名 + 目录 SHA256 前 12 位"。派生的执行目标只保留脚本名 / 子命令 / 前两个参数。
 - **argv 原文默认不落库**：仅在 `AGENT_DETECTOR_BEHAVIOR_STORE_ARGV=1` 时以脱敏（`sk-***`/Bearer/密码风格自动遮蔽）与 400 字符截断形式进入证据；`-c` 内联代码永不入库。
 - **不提权**：auditd 规则命令只打印（CLI / Web 展示），由操作者自行以 root 执行。
-- **防膨胀**：速率上限（默认 600 事件/分钟，超出丢弃并计数）+ 保留策略（默认 30 天，采集服务每日自动清理，`behavior purge` 手动执行；`purge --all --source auditd` 可清空演示数据）。
+- **防膨胀**：速率上限（默认 600 事件/分钟，超出丢弃并计数）+ 分来源保留（sysmon/auditd/tetragon 默认 7 天，poll/netmon 30 天，native_hook 90 天；采集服务每日自动维护，`agent-detector maintain` 手动执行；`purge --all --source auditd` 可清空演示数据）。删除按批执行，并在删除前把整小时聚合进 `behavior_rollups`，趋势图不会因原始事件过期而断档。
 
 ## 能力边界（如实声明）
 
@@ -137,7 +137,8 @@ agent-detector events --limit 50 --source auditd        # 查询事件
 # 任意平台（含 Windows）
 agent-detector collect --mode poll --duration 60        # 采样降级模式
 agent-detector replay tests/fixtures/audit/scenario.log # 回放验证
-agent-detector purge                                    # 应用保留策略
+agent-detector maintain                                 # 聚合回填 + 分来源清理 + 空间回收
+agent-detector purge                                    # 仅按策略清理行为事件
 ```
 
 Web：行为页（启动/停止采集、状态与计数、auditd 规则卡片、按 Agent / 来源筛选的行为时间线；netmon 的 LLM 调用事件与系统行为在同一时间线，按 `source` 区分）。
@@ -158,7 +159,7 @@ GET  /api/assets/{asset_id}/events        # 资产维度的行为事件（产品
 | `AGENT_DETECTOR_AUDIT_KEYS` | `agent_detector_*`（5 个键） | 只处理这些 `-k` 键的事件 |
 | `AGENT_DETECTOR_BEHAVIOR_SUPPRESS` | `300` | 抑制窗口秒（0–86400） |
 | `AGENT_DETECTOR_BEHAVIOR_INCLUDE_UNATTRIBUTED` | `0` | 是否记录未归属事件 |
-| `AGENT_DETECTOR_BEHAVIOR_RETENTION_DAYS` | `30` | 保留天数（0=关闭自动清理） |
+| `AGENT_DETECTOR_BEHAVIOR_RETENTION_DAYS` | `30` | 全局保留天数（0=关闭所有自动删除）；分来源默认见 `BEHAVIOR_RETENTION_BY_SOURCE`，运行时覆盖存 `app_settings`，可在设置页修改 |
 | `AGENT_DETECTOR_BEHAVIOR_MAX_EVENTS_PER_MINUTE` | `600` | 入库速率上限（0=不限） |
 | `AGENT_DETECTOR_BEHAVIOR_PATH_POLICY` | `full` | `full` 原样 / `basename` 脱敏 |
 | `AGENT_DETECTOR_BEHAVIOR_STORE_ARGV` | `0` | 是否在证据中存脱敏后的 argv |

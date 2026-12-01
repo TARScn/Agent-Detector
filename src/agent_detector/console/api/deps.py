@@ -162,6 +162,14 @@ class Services:
         running = bool(behavior.get("running") or monitor.get("running"))
         return running, ("global" if running else "none")
 
+    def refresh_settings(self) -> None:
+        """Drop the cached runtime settings of this process's long-lived
+        services, so a save is honoured here at once. The detached collector
+        keeps its own cache and catches up within the TTL."""
+        for service in (self.ingest, self.hooks):
+            if service is not None:
+                service.refresh_settings()
+
     def shutdown(self) -> None:
         if self.monitor is not None:
             try:

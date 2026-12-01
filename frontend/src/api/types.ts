@@ -326,11 +326,29 @@ export interface CoverageView {
   notes: string[];
 }
 
+export interface McpToolView {
+  name: string;
+  desc_hash: string;
+  schema_hash: string;
+  hidden_chars: number;
+  injection_indicators: Record<string, number>;
+  poisoned: boolean;
+  last_changed_at: string | null;
+}
+
 export interface McpServerView {
   name: string;
   transport: string;
   agent_type: string;
   source: string;
+  scope: string;
+  enabled: string;
+  run_status: string;
+  probe_status: string;
+  protocol_version: string;
+  server_info: string;
+  probe_detail: string;
+  tools: McpToolView[];
 }
 
 export interface McpResponse {
@@ -501,7 +519,21 @@ export interface SystemView {
   version: string;
   platform: { system: string; release: string; python: string; node: string };
   server: { host: string; port: number; listen: string };
-  database: { path: string; url: string };
+  database: {
+    path: string;
+    url: string;
+    size_bytes?: number;
+    wal_size_bytes?: number;
+    freelist_bytes?: number;
+    last_maintenance_at?: string | null;
+    last_purge_count?: number;
+    rollup_hour_watermark?: string | null;
+  };
+  maintenance?: {
+    last_run: Record<string, unknown>;
+    lease: string | null;
+    last_vacuum_at: string | null;
+  };
   policy: Record<string, unknown>;
   hooks: Record<string, unknown>;
   channels: Record<string, unknown>;

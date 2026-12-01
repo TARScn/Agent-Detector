@@ -136,6 +136,19 @@ winget install Microsoft.Sysinternals.Sysmon --source winget
 sysmon64.exe -accepteula -i configs\sysmon.xml
 ```
 
+The template enables `FileDeleteDetected` (event 26) only. Never enable `FileDelete`
+(event 23): Sysmon then copies every deleted file into `<drive>:\Sysmon` (the default
+`ArchiveDirectory`, no `-a` needed) — one dev session wrote 96 GB and filled the system
+drive. Already installed? Re-apply live with `sysmon64.exe -c configs\sysmon.xml`.
+
+Cap the channel log (required). In `retention` / `autobackup` mode a full log keeps
+emitting archive files and can fill the system drive. Set circular overwrite with a
+fixed cap (500 MB here, adjust to your disk):
+
+```powershell
+wevtutil sl Microsoft-Windows-Sysmon/Operational /rt:false /ab:false /ms:524288000
+```
+
 The console usually runs unelevated and therefore cannot read the Sysmon channel. Append a
 user read ACE with the **full SDDL** (query your SID with `whoami /user`):
 
@@ -279,7 +292,8 @@ agent-detector policy list | policy test --command … Policy inventory and deci
 agent-detector hooks status|plan|install|uninstall|snippet
 agent-detector identity backfill|resolve <asset_id>  Legacy id → canonical entity
 agent-detector replay-evidence --scan-id N           Re-project stored observations, no re-collection
-agent-detector purge [--older-than-days N] [--all]   Retention cleanup
+agent-detector maintain [--vacuum] [--json]          Rollups + per-source cleanup + space reclaim
+agent-detector purge [--older-than-days N] [--all]   Behavior-event cleanup (batch, rollup-first)
 ```
 
 ## REST API
@@ -315,6 +329,8 @@ POST /internal/v1/hooks/decide                           Hook decision (internal
 - `components` / `component_relations` — component dependency graph
 - `agent_instances` / `agent_sessions` — runtime instances and hook sessions
 - `behavior_events` — unified events, `source` distinguishes channels
+- `behavior_rollups` — absolute hourly (30d) and daily (730d) counts that keep trends
+  readable after raw events expire
 - `security_policies` / `security_alerts` — policy overrides and alerts
 - `coverage_scopes` / `coverage_scope_*` / `removal_candidates` — coverage and absence candidates
 
@@ -322,6 +338,14 @@ Design rules:
 
 - Asset identity is independent of PID; instance identity includes start time (Windows reuses PIDs).
 - Events store metadata and redacted summaries only — no conversation, file contents or credentials.
+- Raw events are short-lived and aggregates are long-lived: per-source windows default to
+  sysmon/auditd/tetragon 7d, poll/netmon 30d, native_hook 90d; every delete is batched and
+  preceded by an hourly rollup. observations are cleaned by `retention_class`
+  (raw_short 30d / summary_long 180d / evidence_audit 365d), and each entity keeps its
+  newest 30 snapshots.
+- These windows cover this tool's database only. The Windows Sysmon channel `.evtx`
+  file is not included — cap it with circular overwrite via `wevtutil` when installing
+  Sysmon (see the installation notes above).
 - Every version carries a `version_source`; without a reliable source it is reported as `UNKNOWN`.
 
 ## Configuration
@@ -384,7 +408,7 @@ scripts/         install / uninstall / web build
 [Windows setup](docs/windows.md) · [hooks](docs/hooks.md) · [policy](docs/policy.md) ·
 [detection rules](docs/rules.md) · [network observation](docs/behavior.md) ·
 [syscall monitoring](docs/syscall-monitoring.md) · [eBPF / Tetragon](docs/ebpf-monitoring.md) ·
-[Docker discovery](docs/docker-discovery.md) · [web console contract](docs/web-console-contract.md)
+[Docker discovery](docs/docker-discovery.md) · [MCP scanning](docs/mcp-scanning.md) · [web console contract](docs/web-console-contract.md)
 
 ## Development & testing
 

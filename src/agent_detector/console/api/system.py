@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import platform
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -12,18 +13,24 @@ from agent_detector import __version__
 from agent_detector.console.api.agent_view import attach_protection
 from agent_detector.console.api.deps import Services, get_services
 from agent_detector.monitoring.collectors.host.sysmon import sysmon_available
-from agent_detector.core.config import (ALERT_RISK_LEVEL, BEHAVIOR_PATH_POLICY,
+from agent_detector.core.config import (BEHAVIOR_PATH_POLICY,
                                           BEHAVIOR_RETENTION_DAYS, DB_PATH, HOOK_FAILURE_MODE,
                                           HOOK_URL, SYSMON_CHANNEL, WEB_HOST, WEB_PORT)
 from agent_detector.discovery.sources.agents import load_agent_matrix
 from agent_detector.discovery.fingerprints.loader import load_rules
 from agent_detector.interception.hooks.installer import inspect_all
-from agent_detector.monitoring.services.retention import (get_retention_days,
-                                                           purge_behavior_events,
-                                                           set_retention_days)
+from agent_detector.monitoring.services.retention import (
+    database_stats, effective_source_policy, get_maintenance_status,
+    get_retention_days, get_retention_policy, run_maintenance,
+    set_retention_days, set_retention_sources)
+from agent_detector.monitoring.services.rollups import get_watermarks
 from agent_detector.storage import (AlertRepository, BehaviorEventRepository,
                                                  EntityRepository, ScanRepository)
 from agent_detector.storage.models import ComponentRow
+from agent_detector.storage.runtime_settings import (SettingError,
+                                                     describe_settings,
+                                                     get_setting, load_settings,
+                                                     save_settings)
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
 
@@ -199,19 +206,34 @@ def system_info(services: Services = Depends(_services)):
     matrix = load_agent_matrix()
     sysmon = sysmon_available(SYSMON_CHANNEL)
     assert services.hooks is not None
+    db_stats = database_stats(services.engine)
+    maintenance = get_maintenance_status(services.engine)
+    watermarks = get_watermarks(services.engine)
+    last_behavior = maintenance["last_run"].get("behavior_events")
     return {
         "version": __version__,
         "platform": {"system": platform.system(), "release": platform.release(),
                      "python": platform.python_version(), "node": platform.node()},
         "server": {"host": WEB_HOST, "port": WEB_PORT, "listen": f"{WEB_HOST}:{WEB_PORT}"},
-        "database": {"path": str(DB_PATH), "url": "sqlite"},
+        "database": {
+            "path": str(DB_PATH), "url": "sqlite",
+            "size_bytes": db_stats["size_bytes"],
+            "wal_size_bytes": db_stats["wal_size_bytes"],
+            "freelist_bytes": db_stats["freelist_bytes"],
+            "last_maintenance_at": maintenance["last_run"].get("finished_at"),
+            "last_purge_count": (last_behavior.get("removed", 0)
+                                 if isinstance(last_behavior, dict) else 0),
+            "rollup_hour_watermark": watermarks["hour"],
+        },
+        "maintenance": maintenance,
         "policy": services.hooks.policy_status(),
         "hooks": {"failure_mode": services.hooks.failure_mode, "url": HOOK_URL,
                   "installations": inspect_all()},
         "channels": {"sysmon": sysmon.to_dict(), "auditd_platform": platform.system()},
         "behavior": {"retention_days": get_retention_days(services.engine),
                      "path_policy": BEHAVIOR_PATH_POLICY,
-                     "alert_risk_level": ALERT_RISK_LEVEL,
+                     "alert_risk_level": get_setting(services.engine,
+                                                     "alerts.risk_level"),
                      "hook_failure_mode": HOOK_FAILURE_MODE},
         "detection_rules": {
             "client_rules": [{"id": rule.id, "name": rule.name,
@@ -235,19 +257,84 @@ def system_info(services: Services = Depends(_services)):
     }
 
 class RetentionUpdate(BaseModel):
-    retention_days: int = Field(ge=0, le=3650)
+    retention_days: int | None = Field(default=None, ge=0, le=3650)
+    sources: dict[str, int] | None = None
 
 
 @router.get("/settings/retention")
 def get_retention(services: Services = Depends(_services)):
-    """运行时保留窗口；``default_days`` 为 env 配置的出厂默认。"""
-    return {"retention_days": get_retention_days(services.engine),
-            "default_days": BEHAVIOR_RETENTION_DAYS}
+    """全局窗口、分来源生效值与出厂默认。"""
+    policy = get_retention_policy(services.engine)
+    return {"retention_days": policy.default_days,
+            "default_days": BEHAVIOR_RETENTION_DAYS,
+            "sources": effective_source_policy(services.engine, policy),
+            "source_defaults": dict(policy.factory_defaults)}
 
 
 @router.put("/settings/retention")
 def put_retention(update: RetentionUpdate, services: Services = Depends(_services)):
-    """保存保留窗口并立即按新窗口清理一次（0 = 停用保留策略）。"""
-    stored = set_retention_days(services.engine, update.retention_days)
-    purged = purge_behavior_events(services.engine, stored) if stored > 0 else 0
-    return {"retention_days": stored, "purged": purged}
+    """保存保留窗口，并立即执行一次无 VACUUM 的维护（0 = 停用删除）。"""
+    if update.retention_days is None and update.sources is None:
+        raise HTTPException(status_code=422, detail="retention_days 或 sources 至少提供一项")
+    if update.sources is not None:
+        for name, days in update.sources.items():
+            if not str(name).strip() or days < 0 or days > 3650:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"来源 {name!r} 的保留天数必须在 0..3650")
+    if update.retention_days is not None:
+        set_retention_days(services.engine, update.retention_days)
+    if update.sources is not None:
+        set_retention_sources(services.engine, update.sources)
+    result = run_maintenance(services.engine, allow_vacuum=False,
+                             trigger="settings")
+    policy = get_retention_policy(services.engine)
+    behavior = result.get("behavior_events")
+    rollup = result.get("rollup", {})
+    return {"retention_days": policy.default_days,
+            "sources": effective_source_policy(services.engine, policy),
+            "purged": (behavior.get("removed", 0)
+                       if isinstance(behavior, dict) else 0),
+            "rolled_up": int(rollup.get("hours", 0)) + int(rollup.get("days", 0)),
+            "maintenance": result}
+
+
+@router.post("/settings/maintenance")
+def run_maintenance_now(services: Services = Depends(_services)):
+    """立即执行聚合回填、按策略清理和空间回收（不做全量 VACUUM）。"""
+    return run_maintenance(services.engine, allow_vacuum=False, trigger="api")
+
+
+@router.get("/settings")
+def list_settings(services: Services = Depends(_services)):
+    """运行时设置：每个键的生效值、出厂默认与取值范围。"""
+    return {"items": describe_settings(load_settings(services.engine))}
+
+
+class SettingsUpdate(BaseModel):
+    values: dict[str, Any] = Field(min_length=1)
+
+
+@router.put("/settings")
+def put_settings(update: SettingsUpdate, services: Services = Depends(_services)):
+    """保存运行时设置，无需重启即生效。
+
+    netmon 的两项直接推给运行中的 monitor；本进程的决策与采集服务立即
+    重读，独立采集子进程在缓存 TTL 内跟上。观测窗口有变动时顺带执行一次
+    维护（与行为事件保留同一语义）。
+    """
+    try:
+        settings = save_settings(services.engine, update.values)
+    except SettingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if services.monitor is not None and any(
+            key.startswith("netmon.") for key in update.values):
+        services.monitor.configure(interval=settings["netmon.interval"],
+                                   suppress_seconds=settings["netmon.suppress_seconds"])
+    services.refresh_settings()
+    result: dict[str, Any] = {"items": describe_settings(settings)}
+    if any(key.startswith("observations.") for key in update.values):
+        result["maintenance"] = run_maintenance(services.engine,
+                                                allow_vacuum=False,
+                                                trigger="settings")
+    return result

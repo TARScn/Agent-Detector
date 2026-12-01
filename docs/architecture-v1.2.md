@@ -322,6 +322,8 @@ observation.fact_type = process_birth | process_exec | process_exit |
 retention_class = raw_short | summary_long | evidence_audit
 ```
 
+实现状态（2026-11）：`retention_class` 已由维护任务执行 —— `raw_short` 30 天、`summary_long` 180 天、`evidence_audit` 365 天；删除顺序固定为 `claim_evidence → observations → claims`。原始 `behavior_events` 的分来源窗口为 sysmon/auditd/tetragon 7 天、poll/netmon 30 天、native_hook 90 天；删除前先把整小时写入 `behavior_rollups`（小时 30 天、天 730 天），因此趋势图不依赖原始行长期存在。
+
 **幂等约束**：
 
 - `Observation`：唯一 `(source, source_event_uid)`；

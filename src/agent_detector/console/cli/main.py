@@ -151,6 +151,12 @@ def main(argv=None) -> int:
     purge.add_argument("--source", default=None)
     purge.add_argument("--all", action="store_true", help="删除该来源的全部事件（破坏性）")
 
+    maintain = commands.add_parser(
+        "maintain", help="回填聚合、按策略清理并回收数据库空间")
+    maintain.add_argument("--vacuum", action="store_true",
+                          help="允许全量 VACUUM（首次启用自动回收）")
+    maintain.add_argument("--json", action="store_true", help="输出原始 JSON")
+
     args = parser.parse_args(argv)
     engine = make_engine(args.db or DB_PATH)
     handlers = {
@@ -159,6 +165,7 @@ def main(argv=None) -> int:
         "replay": _replay, "channels": _channels, "audit-rules": _audit_rules,
         "tetragon": _tetragon,
         "policy": _policy, "hooks": _hooks, "purge": _purge,
+        "maintain": _maintain,
         "identity": _identity, "replay-evidence": _replay_evidence,
     }
     return handlers[args.command](args, engine)
@@ -385,6 +392,14 @@ def _channels(args, engine) -> int:
     sysmon = sysmon_available(SYSMON_CHANNEL)
     print(f"sysmon  : {'available' if sysmon.available else 'unavailable'} "
           f"({sysmon.reason or sysmon.channel})")
+    if sysmon.archiving:
+        print("          警告: 当前 Sysmon 配置仍含 FileDelete(23)，被删文件正被复制到 "
+              f"{', '.join(sysmon.archive_dirs) or '<盘符>:\\Sysmon'}")
+        print("          修复: sysmon64.exe -c configs\\sysmon.xml"
+              "（只用 FileDeleteDetected=26）")
+    elif sysmon.archive_dirs:
+        print(f"          提示: 发现 Sysmon 归档目录 {', '.join(sysmon.archive_dirs)}"
+              "（当前配置未启用事件 23；如已清理可忽略）")
     print(f"auditd  : {'available (Linux)' if platform.system() == 'Linux' else 'unavailable'}")
     tetra = tetragon_available()
     print(f"tetragon: {'available' if tetra.available else 'unavailable'} "
@@ -568,22 +583,67 @@ def _replay_evidence(args, engine) -> int:
 
 
 def _purge(args, engine) -> int:
-    from agent_detector.monitoring.services.retention import (clear_behavior_events,
-                                                   get_retention_days,
-                                                   purge_behavior_events)
+    from agent_detector.monitoring.services.retention import (
+        clear_behavior_events, get_retention_policy, purge_behavior_events,
+        purge_behavior_events_by_policy)
 
     if args.all:
         removed = clear_behavior_events(engine, source=args.source)
         print(f"deleted {removed} behavior event(s) ({args.source or 'all sources'})")
         return EXIT_OK
-    # No explicit window: honor the runtime override, env default as fallback.
-    days = (get_retention_days(engine) if args.older_than_days is None
-            else args.older_than_days)
-    if days <= 0:
-        print("retention disabled (0 days); nothing purged")
+    # Explicit CLI windows purge everything in range (no maintenance cap).
+    limit = 1_000_000_000
+    if args.older_than_days is not None:
+        days = args.older_than_days
+        if days <= 0:
+            print("retention disabled (0 days); nothing purged")
+            return EXIT_OK
+        removed = purge_behavior_events(engine, days, source=args.source,
+                                        max_rows=limit)
+        print(f"purged {removed} behavior event(s) older than {days} day(s)")
         return EXIT_OK
-    removed = purge_behavior_events(engine, days, source=args.source)
-    print(f"purged {removed} behavior event(s) older than {days} day(s)")
+    # No explicit window: apply the per-source policy (runtime overrides,
+    # factory defaults, then the global fallback).
+    policy = get_retention_policy(engine)
+    if args.source:
+        days = policy.effective(args.source)
+        if days <= 0:
+            print(f"retention disabled for source {args.source}; nothing purged")
+            return EXIT_OK
+        removed = purge_behavior_events(engine, days, source=args.source,
+                                        max_rows=limit)
+        print(f"purged {removed} behavior event(s) from {args.source} "
+              f"older than {days} day(s)")
+        return EXIT_OK
+    result = purge_behavior_events_by_policy(engine, policy, max_rows=limit)
+    print(f"purged {result['removed']} behavior event(s) per source policy: "
+          + ", ".join(f"{name}={days}d" for name, days in sorted(
+              (name, policy.effective(name)) for name in result["cutoffs"])))
+    return EXIT_OK
+
+
+def _maintain(args, engine) -> int:
+    from agent_detector.monitoring.services.retention import run_maintenance
+
+    result = run_maintenance(engine, allow_vacuum=args.vacuum, trigger="cli")
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return EXIT_OK
+    if result.get("skipped"):
+        print(f"maintenance skipped: {result['skipped']}")
+        return EXIT_OK
+    rollup = result.get("rollup", {})
+    events = result.get("behavior_events")
+    ledger = result.get("ledger", {})
+    space = result.get("space", {})
+    removed = events.get("removed") if isinstance(events, dict) else 0
+    print(f"rollup: {rollup.get('hours', 0)} hour(s), {rollup.get('days', 0)} day(s)")
+    print(f"behavior events removed: {removed}")
+    print(f"ledger removed: observations={ledger.get('observations', 0)}, "
+          f"claims={ledger.get('claims', 0)}")
+    print(f"database: {space.get('size_bytes', 0)} bytes, "
+          f"free pages={space.get('freelist_count', 0)}, "
+          f"vacuum={space.get('vacuum', 'none')}")
     return EXIT_OK
 
 

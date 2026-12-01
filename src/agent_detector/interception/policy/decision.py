@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from agent_detector.core.config import ALERT_RISK_LEVEL, HOOK_FAILURE_MODE
+from agent_detector.core.config import HOOK_FAILURE_MODE
 from agent_detector.monitoring.detection.correlation import resolve_instance_for_pid
 from agent_detector.core.enums import ExecutionStatus, HookEvent
 from agent_detector.core.models import PolicyVerdict, ToolCall
@@ -33,8 +33,9 @@ from agent_detector.interception.policy.engine import PolicyEngine, risk_at_leas
 from agent_detector.interception.policy.loader import load_policies
 from agent_detector.storage.models import utc_now_iso
 from agent_detector.storage import (AgentInventoryRepository, AlertRepository,
-                                                BehaviorEventRepository,
-                                                EntityRepository, PolicyRepository)
+                                    BehaviorEventRepository,
+                                    EntityRepository, PolicyRepository)
+from agent_detector.storage.runtime_settings import SettingCache, setting_in
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,8 @@ class HookDecisionService:
         self.engine = engine
         self.policy_dir = policy_dir
         self.failure_mode = failure_mode or HOOK_FAILURE_MODE
-        self.alert_risk = alert_risk or ALERT_RISK_LEVEL
+        self._alert_risk = alert_risk
+        self._settings = SettingCache()
         self._policy_engine: PolicyEngine | None = None
         self._load_errors: list[dict[str, str]] = []
         self._sources: list[str] = []
@@ -103,6 +105,22 @@ class HookDecisionService:
         self._policy_engine = PolicyEngine(loaded.ruleset, overrides=overrides,
                                            failure_mode=self.failure_mode)
         return self._policy_engine
+
+    def refresh_settings(self) -> None:
+        """Read the stored settings again on next use (the console calls
+        this after a save, instead of waiting out the cache TTL)."""
+        self._settings.refresh()
+
+    @property
+    def alert_risk(self) -> str:
+        """The stored setting as status views report it. The decision path
+        does not come through here: ``_record`` reads the bar on its own
+        session. An explicit constructor value (tests) still wins."""
+        return self._alert_risk or self._settings.get(self.engine, "alerts.risk_level")
+
+    @alert_risk.setter
+    def alert_risk(self, value: str) -> None:
+        self._alert_risk = value
 
     @property
     def policy(self) -> PolicyEngine:
@@ -165,6 +183,10 @@ class HookDecisionService:
             entities = EntityRepository(session)
             events = BehaviorEventRepository(session)
             alerts = AlertRepository(session)
+            # Read before anything is staged: same connection as the writes
+            # below, and an autoflush triggered by the read has nothing to do.
+            alert_risk = (self._alert_risk
+                          or setting_in(session, "alerts.risk_level"))
 
             agent = entities.find_by_agent_type(call.agent_type)
             outcome.entity_id = agent["entity_id"] if agent else None
@@ -208,8 +230,8 @@ class HookDecisionService:
                     session, outcome, operation=operation,
                     tool=call.tool_name, session_id=call.session_id,
                     protocol=protocol)
-                if outcome.verdict.blocked or risk_at_least(outcome.verdict.risk.value,
-                                                            self.alert_risk):
+                if outcome.verdict.blocked or risk_at_least(
+                        outcome.verdict.risk.value, alert_risk):
                     alerts.raise_alert(
                         title=f"{call.agent_label or call.agent_type} · {operation}",
                         reason=outcome.verdict.reason,
@@ -258,7 +280,8 @@ class HookDecisionService:
             scope_key="", fact_type="agent_execution",
             payload={"tool": tool or "", "operation": operation,
                      "session_id": session_id, "protocol": protocol},
-            observed_at=observed_at, collection_run_id=0)
+            observed_at=observed_at, collection_run_id=0,
+            retention_class="evidence_audit")
         valid_to = static_claim_valid_to()
         ledger.add_claim(
             subject_ref=entity_id, predicate="agent_capability",

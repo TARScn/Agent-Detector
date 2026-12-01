@@ -13,6 +13,7 @@ Agent Detector 自身的默认配置随包发布（沿用与检测规则相同�
 | LLM 情报名单 | `agent_detector/detection/rules/llm_apis.yaml` | 同上 |
 
 - [sysmon.xml](sysmon.xml)：Windows Sysmon 采集配置模板（进程创建 / 网络连接 / 文件创建与删除）。
+  删除事件只用 `FileDeleteDetected(26)`，不启用会复制被删文件的 `FileDelete(23)`。
   安装与合并步骤见文件头部注释与 [docs/windows.md](../docs/windows.md)。
 - 策略与行为规则的字段说明见 [docs/policy.md](../docs/policy.md) 与 [docs/rules.md](../docs/rules.md)。
 
