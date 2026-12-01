@@ -1,6 +1,6 @@
 """Runtime-adjustable operator settings, one ``app_settings`` row each.
 
-The env values in :mod:`agent_detector.core.config` are factory defaults only;
+The env values in :mod:`agent_detector.infra.config` are factory defaults only;
 a stored row wins, and saving the default removes the row again. Consumers
 read at use time instead of copying a value into a constructor: the writer is
 the console process while the detached collector keeps running, so a change
@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from agent_detector.core import config
+from agent_detector.infra import config
 from agent_detector.infra.db.tables import AppSettingRow, utc_now_iso
 
 logger = logging.getLogger(__name__)

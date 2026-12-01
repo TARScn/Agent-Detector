@@ -22,15 +22,15 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from agent_detector.infra.config import HOOK_FAILURE_MODE
-from agent_detector.monitoring.detection.correlation import resolve_instance_for_pid
+from agent_detector.application.queries.correlation import resolve_instance_for_pid
 from agent_detector.contracts.enums import ExecutionStatus, HookEvent
 from agent_detector.contracts.models import PolicyVerdict, ToolCall
-from agent_detector.interception.hooks.normalizer import (describe_event,
+from agent_detector.domains.interception.hooks.normalizer import (describe_event,
                                                           mcp_server_name,
                                                           normalize)
-from agent_detector.interception.hooks.registry import get_adapter
-from agent_detector.interception.policy.engine import PolicyEngine, risk_at_least
-from agent_detector.interception.policy.loader import load_policies
+from agent_detector.domains.interception.hooks.registry import get_adapter
+from agent_detector.domains.interception.policy.engine import PolicyEngine, risk_at_least
+from agent_detector.domains.interception.policy.loader import load_policies
 from agent_detector.infra.db.tables import utc_now_iso
 from agent_detector.infra.db.repositories import (AgentInventoryRepository, AlertRepository,
                                     BehaviorEventRepository,
@@ -268,7 +268,7 @@ class HookDecisionService:
         """E5 evidence: the Agent's own hook reported a tool call."""
         if not outcome.entity_id:
             return
-        from agent_detector.aggregation.evidence_ledger import (
+        from agent_detector.infra.db.repositories.evidence_ledger import (
             EvidenceLedger, static_claim_valid_to)
 
         entity_id = outcome.entity_id

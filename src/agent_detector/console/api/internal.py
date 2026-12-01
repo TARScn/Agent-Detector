@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request, Header, HTTPException, Request
 
 from agent_detector.console.api.deps import (Services, get_container)
 from agent_detector.console.api.schemas import HookDecideRequest
-from agent_detector.core.config import hook_token
+from agent_detector.application.queries.hook_security import hook_token
 
 router = APIRouter(prefix="/internal/v1", tags=["internal"])
 

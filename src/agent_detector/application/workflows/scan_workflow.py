@@ -32,10 +32,10 @@ class ScanWorkflow:
                  docker_enabled: bool = True, providers=None,
                  facts_provider=None, trace_path=None, trace_max_records=None):
         if detectors is None:
-            from agent_detector.discovery.scanner.build import build_detectors
+            from agent_detector.domains.discovery.scanner.build import build_detectors
             detectors = build_detectors()
         if framework_rules is None or client_rules is None:
-            from agent_detector.discovery.fingerprints.loader import load_rules
+            from agent_detector.domains.discovery.fingerprints.loader import load_rules
             loaded = load_rules()
             framework_rules = framework_rules or loaded.framework_rules
             client_rules = client_rules or loaded.client_rules
@@ -52,13 +52,14 @@ class ScanWorkflow:
         self._trace_max_records = trace_max_records
 
     def run(self, *, active: bool = False) -> dict:
-        from agent_detector.discovery.scanner.scan import (
-            _build_inventory, _entity_summary, _inventory_entry, _rule_digests,
+        from agent_detector.application.workflows.scan.runner import _build_inventory
+        from agent_detector.domains.discovery.stages import (
+            _entity_summary, _inventory_entry, _rule_digests,
             correlate_assets, merge_assets)
-        from agent_detector.aggregation.scan_evidence import write_scan_evidence
-        from agent_detector.aggregation.trace_evidence import write_controlled_trace
-        from agent_detector.coverage import build_scan_coverage
-        from agent_detector.discovery.scanner.identity_shadow import write_identity_shadow
+        from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+        from agent_detector.application.workflows.scan.trace import write_controlled_trace
+        from agent_detector.domains.coverage import build_scan_coverage
+        from agent_detector.application.workflows.scan.identity_shadow import write_identity_shadow
         from agent_detector.infra.docker.probe_cache import RepositoryStore
 
         registry = self._providers or default_providers(

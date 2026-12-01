@@ -31,14 +31,14 @@ sys.path.insert(0, str(ROOT / "scripts" / "mcp-verify"))
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from agent_detector.core.models import HostFacts  # noqa: E402
-from agent_detector.correlation.docker_ports import DockerPortResolver  # noqa: E402
-from agent_detector.discovery.scanner import scan as scan_service  # noqa: E402
-from agent_detector.discovery.scanner.scan import run_scan  # noqa: E402
-from agent_detector.storage.alert_repository import AlertRepository  # noqa: E402
-from agent_detector.storage.database import make_engine  # noqa: E402
-from agent_detector.storage.mcp_repository import McpConfigRefRepository  # noqa: E402
-from agent_detector.storage.models import (McpConfigRefRow,  # noqa: E402
+from agent_detector.contracts.models import HostFacts  # noqa: E402
+from agent_detector.domains.correlation.docker_ports import DockerPortResolver  # noqa: E402
+from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
+from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
+from agent_detector.infra.db.engine import make_engine  # noqa: E402
+from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository  # noqa: E402
+from agent_detector.infra.db.tables import (McpConfigRefRow,  # noqa: E402
                                            McpToolSnapshotRow)
 
 CANARY = "canary-linux-9999"

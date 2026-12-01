@@ -13,11 +13,11 @@ from agent_detector.contracts.facts import BehaviorFact
 from agent_detector.infra.config import (BEHAVIOR_AUDIT_LOG,
                                          SYSMON_CHANNEL, TETRA_LOG)
 from agent_detector.infra.fs.log_reader import TailReader
-from agent_detector.monitoring.collectors.ebpf.parser import parse_event_json
-from agent_detector.monitoring.collectors.ebpf.normalizer import (
+from agent_detector.domains.monitoring.collectors.ebpf.parser import parse_event_json
+from agent_detector.domains.monitoring.collectors.ebpf.normalizer import (
     fact_from_event as tetra_fact_from_event)
-from agent_detector.monitoring.collectors.host.poll import PollCollector
-from agent_detector.monitoring.collectors.host.sysmon import (
+from agent_detector.domains.monitoring.collectors.host.poll import PollCollector
+from agent_detector.domains.monitoring.collectors.host.sysmon import (
     ARCHIVING_EVENTS, SysmonReader, fact_from_event, sysmon_available)
 
 

@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import pytest
 
-from agent_detector.monitoring.services.ingest import (MODES,
+from agent_detector.application.runtime.ingest import (MODES,
                                                        BehaviorIngestError,
                                                        BehaviorIngestService,
                                                        default_mode)
-from agent_detector.storage.database import make_engine
+from agent_detector.infra.db.engine import make_engine
 
 
 def test_default_mode_is_a_known_channel():

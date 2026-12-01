@@ -15,12 +15,12 @@ from agent_detector.infra.docker.probe_cache import (
     ProbeCache,
     build_key,
 )
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.docker_probe_cache import (
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.repositories.docker_probe_cache import (
     DockerProbeCacheRepository,
     probe_cache_key,
 )
-from agent_detector.storage.models import DockerProbeCacheRow
+from agent_detector.infra.db.tables import DockerProbeCacheRow
 
 DIGEST = "sha256:" + "c" * 64
 

@@ -1,13 +1,13 @@
 """P2.1: host Node.js project resolution and dependency scanning."""
 import json
 
-from agent_detector.core.enums import AssetState
-from agent_detector.core.models import HostFacts, ProcessInfo
-from agent_detector.discovery.fingerprints.schema import FrameworkRule
-from agent_detector.discovery.sources.deps import (interest_names,
+from agent_detector.contracts.enums import AssetState
+from agent_detector.contracts.models import HostFacts, ProcessInfo
+from agent_detector.contracts.fingerprints import FrameworkRule
+from agent_detector.domains.discovery.sources.deps import (interest_names,
                                                    scan_project_dependencies)
-from agent_detector.discovery.sources.frameworks import detect_frameworks
-from agent_detector.discovery.scanner.resolver import resolve_projects
+from agent_detector.domains.discovery.sources.frameworks import detect_frameworks
+from agent_detector.domains.discovery.scanner.resolver import resolve_projects
 
 
 def _node_project(tmp_path):

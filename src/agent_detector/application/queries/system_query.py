@@ -4,17 +4,17 @@ from __future__ import annotations
 import platform
 
 from agent_detector import __version__
-from agent_detector.discovery.fingerprints.loader import load_rules
-from agent_detector.discovery.sources.agents import load_agent_matrix
+from agent_detector.domains.discovery.fingerprints.loader import load_rules
+from agent_detector.domains.discovery.sources.agents import load_agent_matrix
 from agent_detector.infra.config import (BEHAVIOR_PATH_POLICY, DB_PATH,
                                          HOOK_FAILURE_MODE, HOOK_URL,
                                          SYSMON_CHANNEL, WEB_HOST, WEB_PORT)
 from agent_detector.infra.db.runtime_settings import get_setting
-from agent_detector.interception.hooks.installer import inspect_all
-from agent_detector.monitoring.collectors.host.sysmon import sysmon_available
-from agent_detector.monitoring.services.retention import (
+from agent_detector.domains.interception.hooks.installer import inspect_all
+from agent_detector.domains.monitoring.collectors.host.sysmon import sysmon_available
+from agent_detector.application.runtime.retention import (
     database_stats, get_maintenance_status, get_retention_days)
-from agent_detector.monitoring.services.rollups import get_watermarks
+from agent_detector.application.runtime.rollups import get_watermarks
 
 
 def system_info(services) -> dict:

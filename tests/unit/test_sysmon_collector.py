@@ -12,8 +12,8 @@ from contextlib import contextmanager
 
 import pytest
 
-import agent_detector.monitoring.collectors.host.sysmon as sysmon_module
-from agent_detector.monitoring.collectors.host.sysmon import (SUPPORTED_EVENTS, SysmonEvent,
+import agent_detector.domains.monitoring.collectors.host.sysmon as sysmon_module
+from agent_detector.domains.monitoring.collectors.host.sysmon import (SUPPORTED_EVENTS, SysmonEvent,
                                               fact_from_event, parse_event_xml,
                                               split_command_line, sysmon_available)
 

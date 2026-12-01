@@ -18,7 +18,8 @@
 7. 路由与响应统一使用 `entity_id`；legacy `asset_id`/`app_id` 不再出现在用户可见字段。无法收敛到单一实体的历史身份进入 review case，不进入资产列表。
 8. 不新增 `/ui` 命名空间；在 `/api/v1` 上做加法。P0 不做全局搜索。
 9. SSE 必须带 `id:`、支持 `Last-Event-ID`，积压超限发 `gap` 事件。
-10. 新 React 控制台在功能对齐前不切 `/`；用 `CONSOLE_UI=legacy|next` 选择静态目录。
+10. 只保留 React 控制台；legacy 静态壳已删除，`CONSOLE_UI` 不再支持。
+11. 后端响应模型是 OpenAPI 的唯一来源：`python scripts/export_openapi.py` 导出 `openapi.json`，`frontend` 用 `npm run gen:api` 生成 `src/api/openapi-types.ts`。
 
 ---
 

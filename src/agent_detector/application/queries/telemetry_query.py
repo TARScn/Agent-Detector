@@ -5,8 +5,8 @@ import platform
 from datetime import datetime, timezone
 
 from agent_detector.infra.config import SYSMON_CHANNEL, TETRA_LOG
-from agent_detector.monitoring.collectors.ebpf.tetragon import tetragon_available
-from agent_detector.monitoring.collectors.host.sysmon import sysmon_available
+from agent_detector.domains.monitoring.collectors.ebpf.tetragon import tetragon_available
+from agent_detector.domains.monitoring.collectors.host.sysmon import sysmon_available
 
 
 def channel_availability() -> dict:

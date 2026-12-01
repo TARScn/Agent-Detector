@@ -17,13 +17,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from agent_detector.application.workflows.replay_workflow import replay_scan_evidence
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import (DetectedAsset, HostFacts, ProcessInfo,
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import (DetectedAsset, HostFacts, ProcessInfo,
                                         VersionInfo)
-from agent_detector.discovery.scanner import scan as scan_service
-from agent_detector.discovery.scanner.scan import run_scan
-from agent_detector.storage.identity_repository import IdentityRepository
-from agent_detector.storage.models import (ClaimRow, McpConfigRefRow,
+from agent_detector.domains.discovery import stages as scan_service
+from agent_detector.application.workflows.scan.runner import run_scan
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+from agent_detector.infra.db.tables import (ClaimRow, McpConfigRefRow,
                                            McpToolSnapshotRow, SecurityAlertRow)
 
 _META_VERSION = "io.modelcontextprotocol/protocolVersion"

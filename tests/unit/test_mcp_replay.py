@@ -5,9 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from agent_detector.application.workflows.replay_workflow import replay_scan_evidence
-from agent_detector.aggregation.scan_evidence import write_scan_evidence
-from agent_detector.discovery.probes.mcp_protocol import McpProbeResult
-from agent_detector.discovery.sources.mcp import McpConfigReference
+from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+from agent_detector.domains.discovery.probes.mcp_protocol import McpProbeResult
+from agent_detector.domains.discovery.sources.mcp import McpConfigReference
 from agent_detector.infra.db.engine import make_engine
 from agent_detector.infra.db.repositories.scan_repository import ScanRepository
 from agent_detector.infra.db.tables import McpConfigRefRow, McpToolSnapshotRow

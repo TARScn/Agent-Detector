@@ -10,7 +10,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.core.models import AgentInstance
+from agent_detector.contracts.models import AgentInstance
 from agent_detector.infra.db.tables import (AgentInstanceRow, AgentSessionRow,
                                            utc_now_iso)
 

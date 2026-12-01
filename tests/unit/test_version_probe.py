@@ -2,10 +2,10 @@
 fixed argv from rule data, no shell, version taken from the first regex match."""
 import sys
 
-from agent_detector.core.enums import EvidenceKind
-from agent_detector.core.models import HostFacts
-from agent_detector.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.discovery.fingerprints.schema import ClientRule
+from agent_detector.contracts.enums import EvidenceKind
+from agent_detector.contracts.models import HostFacts
+from agent_detector.domains.discovery.fingerprints.engine import ClientRuleDetector
+from agent_detector.contracts.fingerprints import ClientRule
 
 
 def make_rule(install_path: str, **version_step) -> ClientRule:

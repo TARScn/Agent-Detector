@@ -3,16 +3,16 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from agent_detector.core.config import BEHAVIOR_RETENTION_DAYS
-from agent_detector.monitoring.services.retention import (
+from agent_detector.infra.config import BEHAVIOR_RETENTION_DAYS
+from agent_detector.application.runtime.retention import (
     clamp_retention_days,
     get_retention_days,
     purge_behavior_events,
     set_retention_days,
 )
-from agent_detector.storage import BehaviorEventRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import BehaviorEventRow, utc_now_iso
+from agent_detector.infra.db.repositories import BehaviorEventRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import BehaviorEventRow, utc_now_iso
 
 
 def _insert_event(engine, **overrides) -> None:

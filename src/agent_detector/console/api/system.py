@@ -52,7 +52,8 @@ def run_maintenance_now(services: Services = Depends(_services)):
     return settings_workflow.run_maintenance_now(services)
 
 
-@router.get("/settings", response_model=SettingsResponse)
+@router.get("/settings", response_model=SettingsResponse,
+            response_model_exclude_none=True)
 def list_settings(services: Services = Depends(_services)):
     return settings_workflow.list_settings(services)
 
@@ -61,6 +62,7 @@ class SettingsUpdate(BaseModel):
     values: dict[str, Any] = Field(min_length=1)
 
 
-@router.put("/settings", response_model=SettingsResponse)
+@router.put("/settings", response_model=SettingsResponse,
+            response_model_exclude_none=True)
 def put_settings(update: SettingsUpdate, services: Services = Depends(_services)):
     return settings_workflow.save_runtime_settings(services, update.values)

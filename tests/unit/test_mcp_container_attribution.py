@@ -1,7 +1,7 @@
 """Container MCP attribution only when a published port closes the loop."""
 from __future__ import annotations
 
-from agent_detector.aggregation.mcp_attribution import (
+from agent_detector.application.workflows.scan.attribution import (
     container_entity_for_endpoint, endpoint_port)
 
 

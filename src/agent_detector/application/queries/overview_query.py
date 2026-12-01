@@ -10,7 +10,7 @@ from agent_detector.infra.db.repositories.behavior_event_repository import (
 from agent_detector.infra.db.repositories.entity_repository import EntityRepository
 from agent_detector.infra.db.repositories.scan_repository import ScanRepository
 from agent_detector.infra.db.tables import ComponentRow
-from agent_detector.monitoring.collectors.host.sysmon import sysmon_available
+from agent_detector.domains.monitoring.collectors.host.sysmon import sysmon_available
 from agent_detector.infra.config import SYSMON_CHANNEL
 
 
@@ -140,7 +140,7 @@ def _channels(services) -> list[dict]:
     behavior = services.behavior_status()
     monitor = services.monitor.status()
     sysmon = sysmon_available(SYSMON_CHANNEL)
-    from agent_detector.interception.hooks.installer import inspect_all
+    from agent_detector.domains.interception.hooks.installer import inspect_all
     hooks = inspect_all()
     installed = [item for item in hooks
                  if item["state"] in ("INSTALLED", "PARTIAL")]

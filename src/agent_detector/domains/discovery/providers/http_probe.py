@@ -12,7 +12,7 @@ class HttpProbeProvider:
     name = "http-probe"
 
     def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.discovery.probes.http import probe_facts
+        from agent_detector.domains.discovery.probes.http import probe_facts
         from agent_detector.infra.config import MAX_PROBES
 
         try:

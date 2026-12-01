@@ -8,7 +8,7 @@ class DockerProvider:
     name = "docker"
 
     def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.discovery.scanner.scan import _discover_docker
+        from agent_detector.domains.discovery.stages import _discover_docker
 
         bundles, assets, docker_ctx, stats = _discover_docker(
             list(ctx.framework_rules), list(ctx.client_rules), ctx.hostname,

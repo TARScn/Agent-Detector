@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from agent_detector.storage.models import (AgentInstanceRow, ClaimEvidenceRow,
+from agent_detector.infra.db.tables import (AgentInstanceRow, ClaimEvidenceRow,
                                            ClaimRow, ComponentRelationRow,
                                            ComponentRow, CoveragePredicateStatusRow,
                                            CoverageScopeRow, EndpointRow,
@@ -154,7 +154,7 @@ def test_claims_endpoint_is_support_only_and_links_observations(client, services
 def test_coverage_endpoint_returns_scope_status(client, services):
     _seed(services)
     with Session(services.engine) as session:
-        from agent_detector.storage.models import ScanTaskRow
+        from agent_detector.infra.db.tables import ScanTaskRow
         session.add(ScanTaskRow(id=7, mode="discovery", status="completed",
                                 started_at=utc_now_iso(),
                                 finished_at=utc_now_iso(), stats_json="{}"))
@@ -213,7 +213,7 @@ def test_asset_list_shows_candidates_and_hides_confirmed(client, services):
 def test_events_after_id_detail_stats_and_timeseries(client, services):
     _seed(services)
     with Session(services.engine) as session:
-        from agent_detector.storage.models import BehaviorEventRow
+        from agent_detector.infra.db.tables import BehaviorEventRow
         for index in range(3):
             session.add(BehaviorEventRow(
                 observed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -243,7 +243,7 @@ def test_events_after_id_detail_stats_and_timeseries(client, services):
 def test_sse_sends_ids_and_resumes_from_last_event_id(client, services):
     _seed(services)
     with Session(services.engine) as session:
-        from agent_detector.storage.models import BehaviorEventRow
+        from agent_detector.infra.db.tables import BehaviorEventRow
         for index in range(3):
             session.add(BehaviorEventRow(
                 observed_at=utc_now_iso(), source="poll", agent_label="sse",

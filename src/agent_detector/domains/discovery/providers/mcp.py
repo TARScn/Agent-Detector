@@ -12,7 +12,7 @@ class McpConfigProvider:
     name = "mcp-config"
 
     def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.discovery.scanner.scan import _discover_mcp_configs
+        from agent_detector.domains.discovery.stages import _discover_mcp_configs
 
         refs, stats = _discover_mcp_configs(ctx.home, list(ctx.bundles),
                                             ctx.facts)
@@ -25,14 +25,14 @@ class McpRuntimeProvider:
     name = "mcp-runtime"
 
     def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.discovery.sources.mcp_process import (
+        from agent_detector.domains.discovery.sources.mcp_process import (
             correlate_stdio_processes)
-        from agent_detector.discovery.probes.mcp_protocol import (
+        from agent_detector.domains.discovery.probes.mcp_protocol import (
             probe_mcp_endpoints)
         from agent_detector.infra.config import (MCP_PROBE_ALLOW_REMOTE,
                                                  MCP_PROBE_MAX_ENDPOINTS,
                                                  MCP_PROBE_TIMEOUT)
-        from agent_detector.core.enums import AssetType
+        from agent_detector.contracts.enums import AssetType
 
         refs = list(ctx.mcp_refs)
         agent_pids = {pid for asset in ctx.assets if asset.asset_type in (

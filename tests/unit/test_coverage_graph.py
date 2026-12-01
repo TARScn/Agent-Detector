@@ -5,7 +5,7 @@ current pure coverage model (no database, no scan orchestration).
 """
 from __future__ import annotations
 
-from agent_detector.coverage import (CoverageGraph, CoverageScope,
+from agent_detector.domains.coverage import (CoverageGraph, CoverageScope,
                                      CoverageStatus)
 
 COMPLETE = CoverageStatus.COMPLETE

@@ -27,8 +27,11 @@ def build_asset_id(hostname: str, agent_key: str, scope: str) -> str:
     return f"{agent_key}--{digest}"
 
 
-__all__ = ["slugify", "normalize_path", "build_asset_id",
-           "IDENTITY_VERSION", "canonical_json", "digest", "now_iso"]
+__all__ = [
+    "slugify", "normalize_path", "build_asset_id", "IDENTITY_VERSION",
+    "canonical_json", "digest", "now_iso", "EntityKind", "KeyType",
+    "HostAnchor", "HostIdentity", "EngineIdentity", "ProcessBirth",
+]
 
 
 # --- canonical serialization / hashing (moved from identity/canonical.py) ---
@@ -51,3 +54,97 @@ def digest(text: str, *, length: int = 24) -> str:
 
 def now_iso() -> str:
     return _datetime.now(_timezone.utc).isoformat(timespec="seconds")
+
+
+# --- identity DTOs shared with infra repositories ---------------------------
+from dataclasses import dataclass as _dataclass
+from enum import Enum as _Enum
+
+
+class EntityKind(str, _Enum):
+    PRODUCT_INSTALL = "PRODUCT_INSTALL"
+    SELF_BUILT_APPLICATION = "SELF_BUILT_APPLICATION"
+    COMPOSE_DEPLOYMENT = "COMPOSE_DEPLOYMENT"
+    CONTAINER_DEPLOYMENT = "CONTAINER_DEPLOYMENT"
+    SERVICE = "SERVICE"
+    ENVIRONMENT = "ENVIRONMENT"
+    UNKNOWN = "UNKNOWN"
+
+
+class KeyType(str, _Enum):
+    LEGACY_ASSET = "legacy_asset"
+    PRODUCT_INSTALL = "product_install"
+    APPLICATION = "application"
+    COMPOSE = "compose"
+    CONTAINER = "container"
+    SERVICE = "service"
+    ENVIRONMENT = "environment"
+
+
+@_dataclass(frozen=True)
+class HostAnchor:
+    claim_type: str
+    value_hash: str
+    source: str
+
+
+@_dataclass(frozen=True)
+class HostIdentity:
+    host_key: str
+    identity_version: int
+    identity_basis: str
+    installation_id: str
+    trust_state: str
+    detector_local: bool
+    first_seen: str
+    last_seen: str
+    identity_verified_at: str | None
+    anchors: tuple[HostAnchor, ...] = ()
+
+    @property
+    def scope_key(self) -> str:
+        return self.host_key
+
+
+@_dataclass(frozen=True)
+class EngineIdentity:
+    engine_key: str
+    engine_id_claim: str | None
+    endpoint_aliases: tuple[str, ...]
+    engine_host_key: str | None
+    binding_state: str
+
+    @property
+    def scope_key(self) -> str:
+        return self.engine_key
+
+
+@_dataclass(frozen=True)
+class ProcessBirth:
+    platform: str
+    scope_key: str
+    boot_identity: str
+    pid_namespace_key: str
+    pid: int
+    native_birth_value: str
+    clock_domain: str
+    resolution: str
+    canonical_start_ticks: int | None
+    source: str
+    verification_state: str
+    process_guid: str | None = None
+
+    @property
+    def instance_key(self) -> str:
+        payload = {
+            "v": 1,
+            "platform": self.platform,
+            "scope": self.scope_key,
+            "boot": self.boot_identity,
+            "pidns": self.pid_namespace_key,
+            "pid": self.pid,
+            "birth": self.native_birth_value,
+            "clock": self.clock_domain,
+            "process_guid": self.process_guid or "",
+        }
+        return "inst-" + digest(canonical_json(payload), length=24)

@@ -2,7 +2,7 @@
 and external rule directories override packaged rules by id."""
 import yaml
 
-from agent_detector.discovery.fingerprints.loader import load_rules
+from agent_detector.domains.discovery.fingerprints.loader import load_rules
 
 
 def test_packaged_rules_load_cleanly():

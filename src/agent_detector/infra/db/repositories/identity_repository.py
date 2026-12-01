@@ -13,10 +13,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from agent_detector.identity.engine import EngineIdentity
-from agent_detector.identity.entity import EntityKind, KeyType
-from agent_detector.identity.host import HostIdentity
-from agent_detector.identity.process import ProcessBirth
+from agent_detector.contracts.identity import (EngineIdentity, EntityKind,
+                                               HostIdentity, KeyType,
+                                               ProcessBirth)
 from agent_detector.infra.db.tables import (DockerEngineRow,
                                            EngineHostBindingRow,
                                            EntityAliasRow, EntityKeyRow,

@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.orm import Session
 
-from agent_detector.storage import (AgentInventoryRepository, AlertRepository,
+from agent_detector.infra.db.repositories import (AgentInventoryRepository, AlertRepository,
                                                  BehaviorEventRepository)
 
 TOKEN = "test-token"
@@ -111,8 +111,8 @@ def test_post_tool_use_records_a_result_not_a_decision(client, services):
 
 
 def test_mcp_hook_records_protocol_and_e5_claim(client, services):
-    from agent_detector.storage.identity_repository import IdentityRepository
-    from agent_detector.storage.models import (ClaimRow, EntityAttributeRow,
+    from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+    from agent_detector.infra.db.tables import (ClaimRow, EntityAttributeRow,
                                                EntityRow)
 
     with Session(services.engine) as session:

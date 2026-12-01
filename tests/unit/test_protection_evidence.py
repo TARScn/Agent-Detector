@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import (_observed_hook_state,
+from agent_detector.application.workflows.scan.evidence import (_observed_hook_state,
                                                       _snapshot_hook_state)
-from agent_detector.aggregation.evidence_ledger import EvidenceLedger
+from agent_detector.infra.db.repositories.evidence_ledger import EvidenceLedger
 from agent_detector.infra.db.engine import make_engine
 from agent_detector.infra.db.tables import BehaviorEventRow
 

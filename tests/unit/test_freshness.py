@@ -11,9 +11,9 @@ import json
 
 from sqlalchemy.orm import Session
 
-from agent_detector.storage import EntityRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (CoverageScopeRow, EntityAttributeRow,
+from agent_detector.infra.db.repositories import EntityRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (CoverageScopeRow, EntityAttributeRow,
                                            EntityRow, EntitySnapshotRow,
                                            utc_now_iso)
 

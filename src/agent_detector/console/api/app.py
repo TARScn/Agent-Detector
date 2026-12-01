@@ -127,7 +127,7 @@ def main() -> None:  # pragma: no cover - convenience entry point
     """``python -m agent_detector.console.api.app`` — dev server on loopback."""
     import uvicorn
 
-    from agent_detector.core.config import WEB_HOST, WEB_PORT
+    from agent_detector.application.container import WEB_HOST, WEB_PORT
 
     uvicorn.run(app, host=WEB_HOST, port=WEB_PORT)
 

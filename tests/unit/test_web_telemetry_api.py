@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.orm import Session
 
-from agent_detector.monitoring.services.ingest import BehaviorIngestError
-from agent_detector.storage.models import BehaviorEventRow
+from agent_detector.application.runtime.ingest import BehaviorIngestError
+from agent_detector.infra.db.tables import BehaviorEventRow
 
 
 class FakeBehaviorService:
@@ -63,7 +63,7 @@ def telemetry_client(services, monkeypatch):
     services.monitor._dns = SimpleNamespace(snapshot=lambda: {}, entry_count=0,
                                             running=False, failed=False,
                                             start=lambda: None, close=lambda: None)
-    monkeypatch.setattr("agent_detector.monitoring.services.monitor.collect_outbound", lambda: [])
+    monkeypatch.setattr("agent_detector.application.runtime.monitor.collect_outbound", lambda: [])
     # Hermetic by default: no real collector-status file on this machine may
     # leak into endpoint assertions (tests that need one patch it themselves).
     monkeypatch.setattr("agent_detector.application.container.load_collector_status",
@@ -212,7 +212,7 @@ def test_event_feed_filters_and_stats(telemetry_client, seeded):
 
 def test_event_feed_pages_backwards_with_a_cursor(telemetry_client, services):
     """The console feed walks history one page at a time (`before_id`)."""
-    from agent_detector.storage.models import BehaviorEventRow
+    from agent_detector.infra.db.tables import BehaviorEventRow
 
     with Session(services.engine) as session:
         for index in range(5):

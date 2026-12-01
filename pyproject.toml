@@ -28,9 +28,9 @@ where = ["src"]
 [tool.setuptools.package-data]
 "agent_detector.console.web" = ["next/index.html", "next/assets/*",
                                   "next/assets/**/*"]
-"agent_detector.discovery" = ["data/*.yaml", "data/fingerprints/*.yaml"]
-"agent_detector.interception" = ["data/*.yaml"]
-"agent_detector.monitoring" = ["data/*.yaml"]
+"agent_detector.domains.discovery" = ["data/*.yaml", "data/fingerprints/*.yaml"]
+"agent_detector.domains.interception" = ["data/*.yaml"]
+"agent_detector.domains.monitoring" = ["data/*.yaml"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]

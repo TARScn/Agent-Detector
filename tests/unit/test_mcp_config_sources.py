@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from agent_detector.discovery.sources.mcp import (legacy_servers, mcp_ref_id,
+from agent_detector.domains.discovery.sources.mcp import (legacy_servers, mcp_ref_id,
                                                   scan_mcp_configs,
                                                   scan_mcp_servers)
 
@@ -99,7 +99,7 @@ def test_claude_local_scope_projects(tmp_path):
     """`claude mcp add` default (local scope) lives under
     projects.<root>.mcpServers in ~/.claude.json — scanned as project refs
     with a virtual config path, and reloadable for stdio correlation."""
-    from agent_detector.discovery.sources.mcp import reload_stdio_command
+    from agent_detector.domains.discovery.sources.mcp import reload_stdio_command
     project = tmp_path / "work" / "demo"
     _write(tmp_path / ".claude.json", {
         "projects": {str(project): {"mcpServers": {
@@ -164,7 +164,7 @@ def test_opencode_v2_mcp_servers_and_sanitization(tmp_path):
 
 
 def test_opencode_project_config_and_launch_spec(tmp_path):
-    from agent_detector.discovery.sources.mcp import reload_stdio_launch_spec
+    from agent_detector.domains.discovery.sources.mcp import reload_stdio_launch_spec
     project = tmp_path / "proj"
     project.mkdir()
     (project / "opencode.jsonc").write_text(

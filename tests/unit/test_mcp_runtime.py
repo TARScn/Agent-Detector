@@ -11,24 +11,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import write_scan_evidence
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import (DetectedAsset, HostFacts, ProcessInfo,
+from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import (DetectedAsset, HostFacts, ProcessInfo,
                                         VersionInfo)
-from agent_detector.discovery.probes.mcp_protocol import (
+from agent_detector.domains.discovery.probes.mcp_protocol import (
     McpProbeResult, analyze_description, probe_mcp_endpoints,
     probe_result_for, sanitize_description, tool_hashes)
-from agent_detector.discovery.sources.mcp import (McpConfigReference,
+from agent_detector.domains.discovery.sources.mcp import (McpConfigReference,
                                                   mcp_ref_id,
                                                   reload_stdio_command,
                                                   reload_stdio_launch_spec,
                                                   scan_mcp_configs)
-from agent_detector.discovery.sources.mcp_process import correlate_stdio_processes
-from agent_detector.storage.alert_repository import AlertRepository
-from agent_detector.storage.component_repository import ComponentRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.identity_repository import IdentityRepository
-from agent_detector.storage.models import (BehaviorEventRow, McpConfigRefRow,
+from agent_detector.domains.discovery.sources.mcp_process import correlate_stdio_processes
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository
+from agent_detector.infra.db.repositories.component_repository import ComponentRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+from agent_detector.infra.db.tables import (BehaviorEventRow, McpConfigRefRow,
                                            McpToolSnapshotRow, SecurityAlertRow,
                                            utc_now_iso)
 

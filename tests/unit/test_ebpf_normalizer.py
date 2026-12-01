@@ -1,8 +1,8 @@
 """Tetragon normalizer: TetragonEvent -> BehaviorFact (pure, any platform)."""
 from pathlib import Path
 
-from agent_detector.core.facts import FACT_KINDS
-from agent_detector.monitoring.collectors.ebpf.normalizer import normalize_lines
+from agent_detector.contracts.facts import FACT_KINDS
+from agent_detector.domains.monitoring.collectors.ebpf.normalizer import normalize_lines
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "tetragon" / "sample.jsonl"
 LINES = FIXTURE.read_text(encoding="utf-8").splitlines()

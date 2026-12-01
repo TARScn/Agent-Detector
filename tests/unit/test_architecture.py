@@ -26,20 +26,7 @@ ROUTE_MODULES = {
 
 # Pair of (source file relative to src, forbidden import prefix).
 # Generated from the tree at Phase 0 and shrink-only from here on.
-LEGACY_ALLOWED: set[tuple[str, str]] = {
-    ("agent_detector/aggregation/scan_evidence.py", "agent_detector.discovery"),
-    ("agent_detector/aggregation/trace_evidence.py", "agent_detector.monitoring"),
-    ("agent_detector/discovery/probes/mcp_protocol.py", "agent_detector.identity"),
-    ("agent_detector/discovery/scanner/identity_shadow.py", "agent_detector.identity"),
-    ("agent_detector/discovery/scanner/inventory.py", "agent_detector.aggregation"),
-    ("agent_detector/discovery/scanner/inventory.py", "agent_detector.coverage"),
-    ("agent_detector/discovery/scanner/inventory.py", "agent_detector.interception"),
-    ("agent_detector/discovery/scanner/scan.py", "agent_detector.aggregation"),
-    ("agent_detector/discovery/scanner/scan.py", "agent_detector.coverage"),
-    ("agent_detector/discovery/scanner/scan.py", "agent_detector.monitoring"),
-    ("agent_detector/discovery/sources/mcp.py", "agent_detector.identity"),
-    ("agent_detector/infra/db/repositories/identity_repository.py", "agent_detector.identity"),
-}
+LEGACY_ALLOWED: set[tuple[str, str]] = set()
 
 
 def _imports(path: Path) -> list[tuple[str, int]]:
@@ -118,10 +105,10 @@ def _legacy_violations(path: Path, imports: list[tuple[str, int]]) -> set[tuple[
             add(f"agent_detector.{target}")
         if pkg == "monitoring" and sub == "collectors" and target == "monitoring" \
                 and ".detection" in name:
-            add("agent_detector.monitoring")
+            add("agent_detector.domains.monitoring")
         if "monitoring/collectors/ebpf" in source and \
-                name.startswith("agent_detector.monitoring.collectors.audit"):
-            add("agent_detector.monitoring.collectors.audit")
+                name.startswith("agent_detector.domains.monitoring.collectors.audit"):
+            add("agent_detector.domains.monitoring.collectors.audit")
         if pkg == "aggregation" and target in ("discovery", "monitoring"):
             add(f"agent_detector.{target}")
         if pkg == "interception" and target in ("aggregation", "monitoring"):

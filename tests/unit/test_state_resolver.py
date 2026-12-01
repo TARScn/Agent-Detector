@@ -9,19 +9,19 @@ import json
 
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.evidence_ledger import EvidenceLedger
-from agent_detector.aggregation.state_resolver import (ABSENT, ACTIVE,
+from agent_detector.infra.db.repositories.evidence_ledger import EvidenceLedger
+from agent_detector.application.workflows.scan.state_resolver import (ABSENT, ACTIVE,
                                                        ARCHIVED, FAILED,
                                                        NOT_CHECKED, PARTIAL,
                                                        PRESENT, UNKNOWN_PRESENCE,
                                                        VERIFIED, WATCH,
                                                        invalidate_on_absence,
                                                        resolve)
-from agent_detector.core.enums import AgentStatus
-from agent_detector.coverage import (CoverageGraph, CoverageScope,
+from agent_detector.contracts.enums import AgentStatus
+from agent_detector.domains.coverage import (CoverageGraph, CoverageScope,
                                      CoverageStatus)
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (EntityAttributeRow, EntityRow,
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (EntityAttributeRow, EntityRow,
                                            EntitySnapshotRow, utc_now_iso)
 
 CONFIGURED = AgentStatus.CONFIGURED.value

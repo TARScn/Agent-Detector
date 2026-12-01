@@ -9,7 +9,7 @@ from agent_detector.infra.db.runtime_settings import (SettingError,
                                                      describe_settings,
                                                      load_settings,
                                                      save_settings)
-from agent_detector.monitoring.services.retention import (
+from agent_detector.application.runtime.retention import (
     effective_source_policy, get_retention_policy, run_maintenance,
     set_retention_days, set_retention_sources)
 

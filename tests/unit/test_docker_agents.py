@@ -11,13 +11,13 @@ import time
 
 import pytest
 
-from agent_detector.discovery.fingerprints.loader import load_rules
-from agent_detector.discovery.fingerprints.schema import FrameworkRule
+from agent_detector.domains.discovery.fingerprints.loader import load_rules
+from agent_detector.contracts.fingerprints import FrameworkRule
 from agent_detector.infra.docker import client as dockerapi
-from agent_detector.discovery.sources import docker_agents
+from agent_detector.domains.discovery.sources import docker_agents
 from agent_detector.infra.docker.client import (ContainerBrief, DockerUnavailable,
                                                         TopProcess)
-from agent_detector.discovery.sources.docker_probe_cache import DictProbeCacheStore
+from agent_detector.domains.discovery.sources.docker_probe_cache import DictProbeCacheStore
 from test_dockerapi import FakeAPIClient, SleepingStream, make_tar
 
 LANGGRAPH_RULE = FrameworkRule.model_validate({

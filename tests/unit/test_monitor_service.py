@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from agent_detector.monitoring.services import monitor as monitor_module
-from agent_detector.monitoring.services.monitor import MonitorManager
-from agent_detector.storage.database import make_engine
+from agent_detector.application.runtime import monitor as monitor_module
+from agent_detector.application.runtime.monitor import MonitorManager
+from agent_detector.infra.db.engine import make_engine
 
 
 class _NoPorts:

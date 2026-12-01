@@ -20,15 +20,16 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 
 from agent_detector.infra.config import (COLLECTOR_STATUS_PATH, DB_PATH,
+                                        WEB_HOST, WEB_PORT,
                                         PROC_SNAPSHOT_PATH)
-from agent_detector.discovery.sources.agents import LoadedMatrix, load_agent_matrix
-from agent_detector.interception.policy.loader import load_policies
+from agent_detector.domains.discovery.sources.agents import LoadedMatrix, load_agent_matrix
+from agent_detector.domains.interception.policy.loader import load_policies
 from agent_detector.application.workflows.hook_decision_workflow import HookDecisionService
-from agent_detector.monitoring.services.collector_process import CollectorProcessManager
-from agent_detector.monitoring.services.collector_status import load_collector_status
-from agent_detector.monitoring.services.ingest import (BehaviorIngestError,
+from agent_detector.application.runtime.collector_process import CollectorProcessManager
+from agent_detector.application.runtime.collector_status import load_collector_status
+from agent_detector.application.runtime.ingest import (BehaviorIngestError,
                                                        BehaviorIngestService)
-from agent_detector.monitoring.services.monitor import MonitorManager
+from agent_detector.application.runtime.monitor import MonitorManager
 from agent_detector.infra.db.engine import make_engine
 from agent_detector.infra.db.tables import utc_now_iso
 
@@ -208,7 +209,7 @@ def create_default_container() -> AppContainer:
     """Production container: DB + detached collector manager."""
     from agent_detector.infra.config import COLLECTOR_STATUS_PATH, DB_PATH
     from agent_detector.infra.db.engine import make_engine
-    from agent_detector.monitoring.services.collector_process import (
+    from agent_detector.application.runtime.collector_process import (
         CollectorProcessManager)
 
     return AppContainer(
@@ -218,4 +219,4 @@ def create_default_container() -> AppContainer:
 
 
 __all__ = ["AppContainer", "ScanRun", "build_container",
-           "create_default_container"]
+           "create_default_container", "DB_PATH", "WEB_HOST", "WEB_PORT"]

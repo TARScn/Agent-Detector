@@ -7,18 +7,18 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.correlation import DockerPortResolver
-from agent_detector.core.config import (ALERT_RISK_LEVEL, BEHAVIOR_SUPPRESS_SECONDS,
+from agent_detector.domains.correlation import DockerPortResolver
+from agent_detector.infra.config import (ALERT_RISK_LEVEL, BEHAVIOR_SUPPRESS_SECONDS,
                                         MONITOR_INTERVAL, MONITOR_SUPPRESS_SECONDS,
                                         OBSERVATION_RETENTION_DAYS)
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.monitoring.services.ingest import BehaviorIngestService
-from agent_detector.monitoring.services.monitor import MonitorManager
-from agent_detector.monitoring.services.retention import purge_ledger
-from agent_detector.storage import AlertRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import AppSettingRow, ObservationRow
-from agent_detector.storage.runtime_settings import (SPECS, SettingCache,
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.application.runtime.ingest import BehaviorIngestService
+from agent_detector.application.runtime.monitor import MonitorManager
+from agent_detector.application.runtime.retention import purge_ledger
+from agent_detector.infra.db.repositories import AlertRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import AppSettingRow, ObservationRow
+from agent_detector.infra.db.runtime_settings import (SPECS, SettingCache,
                                                      SettingError, get_setting,
                                                      observation_key, save_settings)
 

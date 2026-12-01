@@ -1,7 +1,7 @@
 """Container re-confirmation verdict matrix (pure)."""
 from __future__ import annotations
 
-from agent_detector.coverage.reconfirm import (ABSENT, UNVERIFIED,
+from agent_detector.domains.coverage.reconfirm import (ABSENT, UNVERIFIED,
                                                reconfirm_container)
 
 

@@ -6,8 +6,8 @@ half of their channel.
 """
 import sys
 
-from agent_detector.monitoring.collectors.ebpf.reader import ReplayReader, TailReader
-from agent_detector.monitoring.collectors.ebpf.tetragon import (install_commands,
+from agent_detector.domains.monitoring.collectors.ebpf.reader import ReplayReader, TailReader
+from agent_detector.domains.monitoring.collectors.ebpf.tetragon import (install_commands,
                                                                 tetragon_available)
 
 

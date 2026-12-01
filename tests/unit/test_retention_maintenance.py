@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.monitoring.services.retention import (
+from agent_detector.application.runtime.retention import (
     get_retention_policy, purge_behavior_events,
     purge_behavior_events_by_policy, purge_ledger, prune_snapshots,
     run_maintenance, set_retention_days, set_retention_sources)
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (AppSettingRow, BehaviorEventRow,
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (AppSettingRow, BehaviorEventRow,
                                            BehaviorRollupRow, ClaimEvidenceRow,
                                            ClaimRow, ComponentRelationRow,
                                            EntitySnapshotRow, ObservationRow,

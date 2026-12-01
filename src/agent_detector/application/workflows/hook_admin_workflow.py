@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from agent_detector.application.queries.errors import InvalidQueryError
-from agent_detector.interception.hooks.installer import (config_snippet,
+from agent_detector.domains.interception.hooks.installer import (config_snippet,
                                                          events_for,
                                                          inspect_all,
                                                          install, plan,
                                                          uninstall)
-from agent_detector.interception.hooks.registry import ADAPTERS
+from agent_detector.domains.interception.hooks.registry import ADAPTERS
 
 
 def list_hooks(services) -> dict:

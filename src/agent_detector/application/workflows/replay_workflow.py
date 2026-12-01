@@ -13,12 +13,12 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import write_scan_evidence
-from agent_detector.core.enums import AssetState, AssetType, VersionSource
-from agent_detector.core.models import DetectedAsset, VersionInfo
-from agent_detector.discovery.probes.mcp_protocol import McpProbeResult
-from agent_detector.discovery.sources.mcp import McpConfigReference, mcp_ref_id
-from agent_detector.discovery.sources.mcp_process import StdioCorrelation
+from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
+from agent_detector.contracts.models import DetectedAsset, VersionInfo
+from agent_detector.domains.discovery.probes.mcp_protocol import McpProbeResult
+from agent_detector.domains.discovery.sources.mcp import McpConfigReference, mcp_ref_id
+from agent_detector.domains.discovery.sources.mcp_process import StdioCorrelation
 from agent_detector.infra.db.tables import McpConfigRefRow, ObservationRow
 
 

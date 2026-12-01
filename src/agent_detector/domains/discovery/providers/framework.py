@@ -8,7 +8,7 @@ class FrameworkProvider:
     name = "frameworks"
 
     def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.discovery.scanner.scan import _discover_self_built
+        from agent_detector.domains.discovery.stages import _discover_self_built
 
         bundles, stats = _discover_self_built(ctx.facts,
                                              list(ctx.framework_rules))

@@ -1,9 +1,9 @@
-from agent_detector.monitoring.detection.attribution import AgentAttributor
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.core.enums import AssetType
-from agent_detector.core.models import ProcessInfo
-from agent_detector.discovery.fingerprints.schema import ClientRule, ProcessSpec
-from agent_detector.core.identity import build_asset_id, normalize_path
+from agent_detector.domains.monitoring.detection.attribution import AgentAttributor
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.contracts.enums import AssetType
+from agent_detector.contracts.models import ProcessInfo
+from agent_detector.contracts.fingerprints import ClientRule, ProcessSpec
+from agent_detector.contracts.identity import build_asset_id, normalize_path
 
 
 def offline_graph(*processes):

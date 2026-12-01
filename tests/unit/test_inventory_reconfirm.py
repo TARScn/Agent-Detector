@@ -10,15 +10,15 @@ import json
 import pytest
 from sqlalchemy.orm import Session
 
-from agent_detector.coverage import (CoverageGraph, CoverageScope,
+from agent_detector.domains.coverage import (CoverageGraph, CoverageScope,
                                      CoverageStatus)
-from agent_detector.coverage.reconfirm import (ABSENT, PRESENT,
+from agent_detector.domains.coverage.reconfirm import (ABSENT, PRESENT,
                                                UNVERIFIED,
                                                reconfirm_application,
                                                reconfirm_paths)
-from agent_detector.discovery.scanner.inventory import InventoryBuilder
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (EntityAttributeRow, EntityLocationRow,
+from agent_detector.application.workflows.scan.inventory import InventoryBuilder
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (EntityAttributeRow, EntityLocationRow,
                                            EntityRow, utc_now_iso)
 
 

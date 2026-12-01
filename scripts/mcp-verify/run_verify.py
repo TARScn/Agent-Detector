@@ -25,17 +25,17 @@ from sqlalchemy.orm import Session  # noqa: E402
 from agent_detector.application.workflows.replay_workflow import replay_scan_evidence  # noqa: E402
 from agent_detector.console.api.app import create_app  # noqa: E402
 from agent_detector.application.container import AppContainer as Services  # noqa: E402
-from agent_detector.core.enums import AssetState, AssetType  # noqa: E402
-from agent_detector.core.models import (DetectedAsset, HostFacts,  # noqa: E402
+from agent_detector.contracts.enums import AssetState, AssetType  # noqa: E402
+from agent_detector.contracts.models import (DetectedAsset, HostFacts,  # noqa: E402
                                         ProcessInfo, VersionInfo)
-from agent_detector.discovery.scanner import scan as scan_service  # noqa: E402
-from agent_detector.discovery.scanner.scan import run_scan  # noqa: E402
-from agent_detector.discovery.sources.mcp import scan_mcp_configs  # noqa: E402
-from agent_detector.storage.alert_repository import AlertRepository  # noqa: E402
-from agent_detector.storage.database import make_engine  # noqa: E402
-from agent_detector.storage.identity_repository import IdentityRepository  # noqa: E402
-from agent_detector.storage.mcp_repository import McpConfigRefRepository  # noqa: E402
-from agent_detector.storage.models import (McpConfigRefRow,  # noqa: E402
+from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
+from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
+from agent_detector.domains.discovery.sources.mcp import scan_mcp_configs  # noqa: E402
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
+from agent_detector.infra.db.engine import make_engine  # noqa: E402
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository  # noqa: E402
+from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository  # noqa: E402
+from agent_detector.infra.db.tables import (McpConfigRefRow,  # noqa: E402
                                            McpToolSnapshotRow, SecurityAlertRow,
                                            utc_now_iso)
 
@@ -479,12 +479,12 @@ def main() -> int:
     }
     gaps = [
         "Shadow/undeclared MCP is not discovered (config-driven scan).",
-        "Container MCP endpoint is not attributed to the container entity; "
-        "DockerPortResolver is only used by netmon today.",
-        "Probe failure overwrites protocol/server_info; last-known + "
-        "'未复核' is not implemented.",
-        "replay_scan_evidence does not recreate MCP refs/probe snapshots; "
-        "it replays the asset/claim ledger only.",
+        "Container MCP attribution closes only when a published port maps to "
+        "a container; configs inside containers are not scanned.",
+        "MCP last-known is preserved (probe_verification=UNVERIFIED); the "
+        "console still shows the last verified protocol/server.",
+        "Replay restores MCP refs, probe state and tool snapshots; the "
+        "durable last-known fields come from the stored probe observation.",
         "observations/claims grow per scan by design; only refs/snapshots/"
         "alerts are idempotent.",
         "Frontend shows tool count/poison badges, not sanitized descriptions.",

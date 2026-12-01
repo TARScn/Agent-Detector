@@ -5,12 +5,13 @@ and legacy result keys are gone).
 """
 from __future__ import annotations
 
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import DetectedAsset, HostFacts, VersionInfo
-from agent_detector.discovery.scanner import scan as scan_service
-from agent_detector.discovery.scanner.scan import correlate_assets, merge_assets
-from agent_detector.storage import EntityRepository
-from agent_detector.storage.database import make_engine
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import DetectedAsset, HostFacts, VersionInfo
+from agent_detector.domains.discovery import stages as scan_service
+from agent_detector.application.workflows.scan.runner import run_scan
+from agent_detector.domains.discovery.stages import correlate_assets, merge_assets
+from agent_detector.infra.db.repositories import EntityRepository
+from agent_detector.infra.db.engine import make_engine
 
 
 class _GoodDetector:
@@ -45,7 +46,7 @@ def test_run_scan_isolates_a_failing_detector(tmp_path, monkeypatch):
     monkeypatch.setattr(scan_service, "CONTROLLED_TRACE_PATH", "")
     engine = make_engine(tmp_path / "db.sqlite3")
 
-    result = scan_service.run_scan(
+    result = run_scan(
         engine, detectors=[_GoodDetector(_asset()), _BrokenDetector()],
         docker_enabled=False)
 
@@ -63,7 +64,7 @@ def test_scan_stats_use_entity_id_and_keep_the_contract_keys(tmp_path, monkeypat
     monkeypatch.setattr(scan_service, "CONTROLLED_TRACE_PATH", "")
     engine = make_engine(tmp_path / "db.sqlite3")
 
-    result = scan_service.run_scan(engine, detectors=[_GoodDetector(_asset())],
+    result = run_scan(engine, detectors=[_GoodDetector(_asset())],
                                    docker_enabled=False)
 
     for key in ("scan_id", "mode", "status", "detections", "coverage",
