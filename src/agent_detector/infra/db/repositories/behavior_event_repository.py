@@ -4,6 +4,7 @@ import uuid
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from agent_detector.contracts.enums import AttributionState
 from agent_detector.infra.db.tables import (AppSettingRow, BehaviorEventRow,
                                            BehaviorRollupRow, EntityAliasRow)
 
@@ -163,7 +164,7 @@ class BehaviorEventRepository:
             actor_entity_id=entity_id,
             actor_instance_id=instance_id,
             attribution_method="verified_session",
-            attribution_state="verified",
+            attribution_state=AttributionState.VERIFIED.value,
             source_event_uid=source_event_uid,
             flow_id=f"hook-{session_id or 'nosession'}",
             upstream_host="", protocol=protocol, event_type=event_type,

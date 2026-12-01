@@ -34,6 +34,15 @@ class McpConfigRefRow(Base):
     probe_status: Mapped[str] = mapped_column(String(24), default="")
     protocol_version: Mapped[str] = mapped_column(String(32), default="")
     server_info: Mapped[str] = mapped_column(String(200), default="")
+    # Last successfully verified identity: never cleared by a failed probe, so
+    # the console can keep the last known protocol/server and mark it unverified.
+    last_verified_protocol_version: Mapped[str] = mapped_column(
+        String(32), default="")
+    last_verified_server_info: Mapped[str] = mapped_column(
+        String(200), default="")
+    last_verified_at: Mapped[str | None] = mapped_column(String(48))
+    probe_verification: Mapped[str] = mapped_column(String(16),
+                                                     default="UNVERIFIED")
     probe_detail: Mapped[str] = mapped_column(String(400), default="")
     last_probe_at: Mapped[str | None] = mapped_column(String(48))
     first_seen: Mapped[str] = mapped_column(String(48), default=utc_now_iso)

@@ -38,6 +38,8 @@ from agent_detector.monitoring.detection.process_graph import ProcessGraph
 from agent_detector.monitoring.services.retention import run_maintenance
 from agent_detector.monitoring.services.rollups import backfill_rollups
 from agent_detector.monitoring.collectors.host.poll import PollCollector
+from agent_detector.domains.monitoring.collectors.registry import (
+    COLLECTOR_SPECS, CollectorUnavailable)
 from agent_detector.monitoring.collectors.host.sysmon import (ARCHIVING_EVENTS,
                                               DEFAULT_CHANNEL as SYSMON_DEFAULT_CHANNEL,
                                               SysmonReader, fact_from_event,
@@ -75,6 +77,7 @@ logger = logging.getLogger(__name__)
 MODES = ("sysmon", "auditd", "poll", "tetragon", "replay")
 _SUPPRESSION_CACHE_LIMIT = 4000
 _EVIDENCE_ARGV_LIMIT = 400
+from agent_detector.contracts.enums import AttributionState
 
 
 class BehaviorIngestError(RuntimeError):
@@ -113,8 +116,7 @@ class BehaviorIngestService:
         if log_path:
             self.log_path = Path(log_path)
         else:
-            self.log_path = Path(TETRA_LOG if self.mode == "tetragon"
-                                 else BEHAVIOR_AUDIT_LOG)
+            self.log_path = Path(COLLECTOR_SPECS[self.mode].default_log)
         self.sysmon_channel = SYSMON_CHANNEL
         self.keys = tuple(keys) if keys else BEHAVIOR_AUDIT_KEYS
         self._ignore_procs = frozenset(BEHAVIOR_IGNORE_PROCS)
@@ -199,8 +201,7 @@ class BehaviorIngestService:
     def source(self) -> str:
         if self._source_override:
             return self._source_override
-        return {"poll": "poll", "sysmon": "sysmon",
-                "tetragon": "tetragon"}.get(self.mode, "auditd")
+        return COLLECTOR_SPECS[self.mode].source
 
     def status(self) -> dict:
         try:
@@ -261,8 +262,7 @@ class BehaviorIngestService:
                 if not log_path:
                     # mode can switch after __init__ (start(mode=...)); the
                     # default log file must follow the new mode.
-                    self.log_path = Path(TETRA_LOG if self.mode == "tetragon"
-                                         else BEHAVIOR_AUDIT_LOG)
+                    self.log_path = Path(COLLECTOR_SPECS[self.mode].default_log)
             if log_path:
                 self.log_path = Path(log_path)
             if from_start is not None:
@@ -308,81 +308,32 @@ class BehaviorIngestService:
             self._reader.close()
 
     def _preflight_switch(self, mode: str, log_path) -> None:
-        """Read-only readiness probe used before stopping the active channel.
-
-        Must raise a helpful error without creating readers or threads: the
-        channel that is currently running survives a failed switch.
-        """
-        if mode in ("replay", "poll"):
-            return
-        if mode == "sysmon":
-            probe = sysmon_available(self.sysmon_channel)
-            if not probe.available:
-                raise BehaviorIngestError(
-                    f"Sysmon 通道不可用：{probe.reason or '未安装'}")
-            return
-        path = Path(log_path) if log_path else (
-            TETRA_LOG if mode == "tetragon" else BEHAVIOR_AUDIT_LOG)
+        """Read-only readiness probe used before stopping the active channel."""
+        spec = COLLECTOR_SPECS[mode]
+        path = Path(log_path) if log_path else spec.default_log
         try:
-            with path.open("r", encoding="utf-8", errors="replace"):
-                pass
-        except OSError as exc:
+            spec.preflight(self, log_path)
+        except CollectorUnavailable as exc:
+            if mode == "sysmon":
+                raise BehaviorIngestError(
+                    f"Sysmon 通道不可用：{exc}") from exc
             if mode == "tetragon":
                 raise BehaviorIngestError(self._tetra_hint(exc, path)) from exc
             raise BehaviorIngestError(self._log_hint(exc, path)) from exc
 
     def _ensure_ready(self) -> None:
-        """Cheap readiness: open the channel, raise on failure. Deliberately
-        free of the process-registry seed — that sweep takes seconds and lives
-        in :meth:`_bootstrap` on the collector side. Resource creation is
-        gated on no stop being in effect: an inline run_once (CLI / detached
-        runner / tests) opens the channel directly, while a straggler worker
-        thread that overshot stop()'s join timeout must not reopen the
-        dropped channel."""
-        gate_open = not self._stop.is_set()
-        if self.mode == "replay":
-            return
-        if self.mode == "sysmon":
-            if self._sysmon is None and gate_open:
-                self._sysmon = SysmonReader(self.sysmon_channel,
-                                            start_from_oldest=self._from_start)
-                try:
-                    self._sysmon.start()
-                except RuntimeError as exc:
-                    self._sysmon = None
-                    raise BehaviorIngestError(
-                        f"Sysmon 通道不可用：{exc}。请先安装 Sysmon 并按 "
-                        f"configs/sysmon.xml 启用所需事件（Event ID 3 默认关闭）。") from exc
-            return
-        if self.mode == "poll":
-            if self._poll is None and gate_open:
-                if self._process_lookup is None:
-                    self._poll = PollCollector(self._snapshot_provider)
-                else:
-                    self._poll = PollCollector(self._snapshot_provider,
-                                               lookup=self._process_lookup)
-                self._poll.prime()
-            return
-        if self.mode == "tetragon":
-            if self._reader is None and gate_open:
-                try:
-                    with self.log_path.open("r", encoding="utf-8", errors="replace"):
-                        pass
-                except OSError as exc:
-                    raise BehaviorIngestError(self._tetra_hint(exc)) from exc
-                self._reader = TailReader(self.log_path, from_start=self._from_start)
-                self._last_record_monotonic = time.monotonic()
-                self._last_event_epoch = time.time()
-            return
-        if self._reader is None and gate_open:
-            try:
-                with self.log_path.open("r", encoding="utf-8", errors="replace"):
-                    pass
-            except OSError as exc:
-                raise BehaviorIngestError(self._log_hint(exc)) from exc
-            self._reader = TailReader(self.log_path, from_start=self._from_start)
-            self._last_record_monotonic = time.monotonic()
-            self._last_event_epoch = time.time()
+        """Cheap readiness: open the channel, raise on failure."""
+        spec = COLLECTOR_SPECS[self.mode]
+        try:
+            spec.open(self)
+        except CollectorUnavailable as exc:
+            if self.mode == "sysmon":
+                raise BehaviorIngestError(
+                    f"Sysmon 通道不可用：{exc}。请先安装 Sysmon 并按 "
+                    f"configs/sysmon.xml 启用所需事件（Event ID 3 默认关闭）。") from exc
+            if self.mode == "tetragon":
+                raise BehaviorIngestError(self._tetra_hint(exc)) from exc
+            raise BehaviorIngestError(self._log_hint(exc)) from exc
 
     def _log_hint(self, exc: OSError, path: Path | None = None) -> str:
         target = path or self.log_path
@@ -428,7 +379,8 @@ class BehaviorIngestService:
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 logger.exception("behavior ingest batch failed")
             elapsed = time.monotonic() - began
-            wait = max(0.2, self.interval - elapsed) if self.mode == "poll" else 0.5
+            wait = (max(0.2, self.interval - elapsed)
+                    if COLLECTOR_SPECS[self.mode].mode == "poll" else 0.5)
             self._stop.wait(wait)
 
     def run_once(self) -> list[dict]:
@@ -563,42 +515,7 @@ class BehaviorIngestService:
 
     # ---------------------------------------------------------------- collect
     def _collect_facts(self) -> list[BehaviorFact]:
-        if self.mode == "poll":
-            return self._poll.poll() if self._poll is not None else []
-        if self.mode == "sysmon":
-            if self._sysmon is None:
-                return []
-            facts: list[BehaviorFact] = []
-            for event in self._sysmon.poll():
-                self.records_read += 1
-                if event.event_id in ARCHIVING_EVENTS:
-                    self._warn_archiving_config()
-                fact = fact_from_event(event)
-                if fact is not None:
-                    facts.append(fact)
-            return facts
-        if self.mode == "tetragon":
-            if self._reader is None:
-                return []
-            facts: list[BehaviorFact] = []
-            for line in self._reader.poll():
-                self.records_read += 1
-                event = tetra_parse_event_json(line)
-                if event is None:
-                    continue
-                fact = tetra_fact_from_event(event)
-                if fact is not None:
-                    facts.append(fact)
-            return facts
-        if self.mode == "replay" or self._reader is None:
-            return []
-        facts: list[BehaviorFact] = []
-        keys = set(self.keys)
-        for line in self._reader.poll():
-            self.records_read += 1
-            for event in self._parser.feed(line):
-                facts.extend(self._facts_from(event, keys))
-        return facts
+        return COLLECTOR_SPECS[self.mode].read(self)
 
     def _warn_archiving_config(self) -> None:
         """Sysmon event 23 copies every deleted file to <volume>:\\Sysmon."""
@@ -828,10 +745,10 @@ class BehaviorIngestService:
     @staticmethod
     def _attribution_state(method: str) -> str:
         if method == "container_membership":
-            return "verified"
+            return AttributionState.VERIFIED.value
         if method == "unattributed":
-            return "unattributed"
-        return "candidate"
+            return AttributionState.UNATTRIBUTED.value
+        return AttributionState.CANDIDATE.value
 
     def _to_row(self, fact: BehaviorFact, derived: DerivedBehavior,
                 attribution: Attribution, target: str | None,

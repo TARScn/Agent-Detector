@@ -33,6 +33,7 @@ from agent_detector.storage import EndpointRepository
 from agent_detector.storage.runtime_settings import get_setting
 
 logger = logging.getLogger(__name__)
+from agent_detector.contracts.enums import AttributionState
 
 
 class MonitorError(RuntimeError):
@@ -153,11 +154,14 @@ class MonitorManager:
                             and birth.instance_key in known_births)
             if actor:
                 method = "verified_instance" if verified else "pid_snapshot"
-                state = "verified" if verified else "candidate"
+                state = (AttributionState.VERIFIED.value if verified
+                             else AttributionState.CANDIDATE.value)
             elif observation.target_asset_id:
-                method, state = "target_scan_listen_port", "target_only"
+                method, state = ("target_scan_listen_port",
+                             AttributionState.TARGET_ONLY.value)
             else:
-                method, state = "unattributed", "unattributed"
+                method, state = ("unattributed",
+                             AttributionState.UNATTRIBUTED.value)
             observation = replace(
                 observation,
                 actor_asset_id=actor,

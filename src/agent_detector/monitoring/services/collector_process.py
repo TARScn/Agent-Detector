@@ -140,20 +140,14 @@ class CollectorProcessManager:
     def _preflight(self, mode: str, log_path) -> None:
         """Same contract as the in-process ingest: a broken channel is a 409
         before anything is spawned or stopped."""
-        if mode in ("replay", "poll"):
-            return
-        if mode == "sysmon":
-            probe = sysmon_available(SYSMON_CHANNEL)
-            if not probe.available:
-                raise BehaviorIngestError(
-                    f"Sysmon 通道不可用：{probe.reason or '未安装'}")
-            return
-        path = Path(log_path) if log_path else (
-            TETRA_LOG if mode == "tetragon" else BEHAVIOR_AUDIT_LOG)
+        from agent_detector.domains.monitoring.collectors.registry import (
+            COLLECTOR_SPECS, CollectorUnavailable)
+
+        spec = COLLECTOR_SPECS[mode]
+        path = Path(log_path) if log_path else Path(spec.default_log)
         try:
-            with path.open("r", encoding="utf-8", errors="replace"):
-                pass
-        except OSError as exc:
+            spec.preflight(None, log_path)
+        except CollectorUnavailable as exc:
             target = "Tetragon export" if mode == "tetragon" else "audit log"
             raise BehaviorIngestError(f"cannot read {target} {path}: {exc}") from exc
 

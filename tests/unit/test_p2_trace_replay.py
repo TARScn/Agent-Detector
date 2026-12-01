@@ -4,7 +4,7 @@ import json
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.replay import replay_scan_evidence
+from agent_detector.application.workflows.replay_workflow import replay_scan_evidence
 from agent_detector.core.enums import AssetState, AssetType
 from agent_detector.core.models import DetectedAsset, HostFacts, VersionInfo
 from agent_detector.discovery.scanner import scan as scan_service

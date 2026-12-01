@@ -34,6 +34,7 @@ from agent_detector.aggregation.state_resolver import (ABSENT, FAILED,
                                                        ScopeRef, entity_context,
                                                        product_scope_refs)
 from agent_detector.coverage import (UNVERIFIED as R_UNVERIFIED,
+                                     reconfirm_container,
                                      reconfirm_application, reconfirm_paths)
 from agent_detector.core.models import (AgentInstance, AgentInventoryItem, DetectedAsset,
                                           HostFacts, ProjectInfo)
@@ -389,33 +390,22 @@ class InventoryBuilder:
                               else NOT_CHECKED),
                 required=required, reason_code="scope_incomplete")
             return
-        if not container_id:
-            self._observe_unverified(
-                attr, "容器标识未记录，无法复核", verification=NOT_CHECKED,
-                required=required, reason_code="scope_not_run")
-            return
-        if container_id not in containers_seen:
-            self._observe(attr, presence=ABSENT, predicate="container_presence",
-                          reason="容器已不在完整枚举中",
-                          required=required, entity_kind="CONTAINER_DEPLOYMENT")
-            return
-        if container_id not in candidates_seen:
-            self._observe_unverified(
-                attr, "容器仍在，但本轮未深扫", verification=NOT_CHECKED,
-                required=required, reason_code="scope_not_run")
-            return
         deep_status = (self._coverage.predicate_status(
             "container_deep_scan", container_id, "component_presence")
             if self._coverage is not None else None)
-        if deep_status is not None and deep_status.value == "COMPLETE":
-            self._observe(attr, presence=ABSENT, predicate="component_presence",
-                          reason="容器深扫完成，但未再发现该资产",
-                          required=required, entity_kind="CONTAINER_DEPLOYMENT")
-        else:
+        verdict = reconfirm_container(
+            container_id, engine_complete=engine_complete,
+            containers_seen=containers_seen, candidates_seen=candidates_seen,
+            deep_scan_status=deep_status)
+        if verdict.absent:
+            self._observe(attr, presence=ABSENT, predicate="container_presence",
+                          reason=verdict.reason, required=required,
+                          entity_kind="CONTAINER_DEPLOYMENT")
+            return
+        if verdict.verdict == R_UNVERIFIED:
             self._observe_unverified(
-                attr, f"容器深扫不完整：{deep_status.value if deep_status else 'NOT_RUN'}",
-                verification=NOT_CHECKED, required=required,
-                reason_code="scope_incomplete")
+                attr, verdict.reason, verification=NOT_CHECKED,
+                required=required, reason_code="scope_incomplete")
 
     def _observe_application(self, attr: EntityAttributeRow, location,
                              *, frameworks_failed: bool, rule_matches) -> None:

@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from agent_detector.aggregation.replay import replay_scan_evidence  # noqa: E402
+from agent_detector.application.workflows.replay_workflow import replay_scan_evidence  # noqa: E402
 from agent_detector.console.api.app import create_app  # noqa: E402
 from agent_detector.console.api.deps import Services, set_services  # noqa: E402
 from agent_detector.core.enums import AssetState, AssetType  # noqa: E402

@@ -12,6 +12,7 @@ import socket
 from dataclasses import dataclass
 
 import psutil
+from agent_detector.contracts.enums import AttributionState
 
 
 def _clean(text: str) -> str:
@@ -44,7 +45,7 @@ class NetObservation:
     actor_asset_id: str | None = None
     actor_process_key: str | None = None
     attribution_method: str = "unattributed"
-    attribution_state: str = "unattributed"
+    attribution_state: str = AttributionState.UNATTRIBUTED.value
 
 
 def collect_outbound() -> list[ConnInfo]:
@@ -133,7 +134,7 @@ def match_llm_call(conn: ConnInfo, rules,
                                         "target:scan_listen_port"),
                               target_asset_id=model_ports[conn.remote_port],
                               attribution_method="scan_listen_port",
-                              attribution_state="candidate")
+                              attribution_state=AttributionState.CANDIDATE.value)
     for host, origin in dns_hosts.get(conn.remote_ip, ()):
         if host in rules.known_llm_hosts:
             source = "dns_cache" if origin == "cache" else "proactive_resolve"

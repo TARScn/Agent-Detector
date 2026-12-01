@@ -439,8 +439,21 @@ def _identify_container(client, brief: ContainerBrief, top: list[TopProcess], *,
         _strip_running_claims(bundles, framework_rules)
     _apply_image_tag_version(bundles, brief.image)
 
+    published_ports = {}
+    for container_port, bindings in ((info.get("NetworkSettings") or {})
+                                     .get("Ports") or {}).items():
+        try:
+            internal = int(str(container_port).split("/")[0])
+        except (TypeError, ValueError):
+            continue
+        for binding in bindings or []:
+            try:
+                published_ports[int(binding.get("HostPort"))] = internal
+            except (TypeError, ValueError):
+                continue
     evidence = _container_evidence(brief, reasons, running, started_at)
     link = {"container_id": brief.container_id, "short_id": brief.short_id,
+            "published_ports": published_ports,
             "image": brief.image, "state": brief.state,
             "started_at": started_at, "command": brief.command,
             "compose_project": (brief.labels or {}).get(

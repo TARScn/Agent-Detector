@@ -37,6 +37,14 @@ def telemetry_status(services) -> dict:
     tetragon = tetragon_available(TETRA_LOG)
     mode = behavior.get("mode")
     service_running = bool(behavior.get("running"))
+    def _healthy(channel_id: str) -> bool:
+        if behavior.get("last_error"):
+            return False
+        if channel_id in ("auditd", "tetragon") and behavior.get(
+                "log_readable") is False:
+            return False
+        return True
+
     last_event_at = _epoch_iso(behavior.get("last_event_at"))
     # native_hook is deliberately absent: hook install state lives in
     # GET /api/v1/hooks (采集页 Hook 安装区), not in the channel list.
@@ -46,7 +54,7 @@ def telemetry_status(services) -> dict:
                  "Windows 行为事件" if sysmon.available else "未安装 Sysmon",
                  last_event_at, behavior.get("status_age_seconds"),
                  active_mode=mode, control="behavior",
-                 service_running=service_running),
+                 service_running=service_running, healthy=_healthy("sysmon")),
         _channel("tetragon", "Tetragon (eBPF)", tetragon.available,
                  service_running and mode == "tetragon", "Linux",
                  "进程/网络/文件事件" if tetragon.available else "仅 Linux",
@@ -55,19 +63,19 @@ def telemetry_status(services) -> dict:
                  if tetragon.last_write_age_seconds is not None
                  else behavior.get("status_age_seconds"),
                  active_mode=mode, control="behavior",
-                 service_running=service_running),
+                 service_running=service_running, healthy=_healthy("tetragon")),
         _channel("auditd", "auditd", _audit_available(),
                  service_running and mode == "auditd", "Linux",
                  "进程/文件/网络事件 · 需 root" if _audit_available()
                  else "仅 Linux · 需 root",
                  last_event_at, behavior.get("status_age_seconds"),
                  active_mode=mode, control="behavior",
-                 service_running=service_running),
+                 service_running=service_running, healthy=_healthy("auditd")),
         _channel("poll", "进程采样", True,
                  service_running and mode == "poll", "all",
                  "进程执行级 · 免管理员", last_event_at,
                  behavior.get("status_age_seconds"), active_mode=mode,
-                 control="behavior", service_running=service_running),
+                 control="behavior", service_running=service_running, healthy=_healthy("poll")),
         _channel("netmon", "出站连接观察", True,
                  bool(monitor.get("running")), "all",
                  "零合作 · 连接级证据", None, None, control="monitor"),
@@ -87,17 +95,23 @@ def _channel(channel_id: str, name: str, available: bool, running: bool,
              status_age_seconds: float | None,
              active_mode: str | None = None,
              control: str | None = None,
-             service_running: bool = False) -> dict:
+             service_running: bool = False,
+             healthy: bool = True) -> dict:
     if not available:
         state = "UNAVAILABLE"
+    elif running and not healthy:
+        state = "DOWN"
     elif running:
         state = "RUNNING"
     elif control == "behavior" and channel_id in ("sysmon", "tetragon",
                                                   "auditd", "poll"):
         # Behavior channels are mutually exclusive: an available channel that
-        # is not the active one is standby, and the whole group is stopped
-        # while the ingest service itself is down.
-        state = "STANDBY" if service_running else "STOPPED"
+        # is not the active one is standby. The active channel is DOWN when the
+        # service runs but its log/reader reported an error.
+        if service_running and channel_id == active_mode and not healthy:
+            state = "DOWN"
+        else:
+            state = "STANDBY" if service_running else "STOPPED"
     else:
         state = "DOWN" if service_running and channel_id == active_mode \
             else "STOPPED"

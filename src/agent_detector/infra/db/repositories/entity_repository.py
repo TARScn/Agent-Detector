@@ -12,21 +12,13 @@ from collections import defaultdict
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from agent_detector.contracts.freshness import (
+    degrade_snapshot, evaluate_snapshot_freshness)
+from agent_detector.contracts.state import SnapshotDTO
 from agent_detector.infra.db.tables import (AgentInstanceRow, AgentSessionRow,
                                            ComponentRelationRow, CoverageScopeRow,
                                            EntityAttributeRow, EntityLocationRow,
                                            EntityRow, EntitySnapshotRow)
-
-
-def _normalize_status_basis(value: dict) -> dict:
-    """Legacy databases stored ``false`` for "no evidence"; keep it tri-state."""
-    if not value:
-        return {}
-    result = dict(value)
-    for key in ("installed", "configured", "running"):
-        if result.get(key) is False and not result.get("basis_version"):
-            result[key] = None
-    return result
 
 
 def _json(value: str | None, default):
@@ -36,20 +28,23 @@ def _json(value: str | None, default):
         return default
 
 
-def _durable_from_snapshot(snapshot: EntitySnapshotRow) -> str:
-    """Recover the durable part of a snapshot written before V1.3.
-
-    RUNNING is never durable: it describes one observation window. Keep the
-    strongest static status the basis proves.
-    """
-    basis = _json(snapshot.status_basis_json, {})
-    if not isinstance(basis, dict):
-        basis = {}
-    if basis.get("configured") is True or snapshot.agent_status == "CONFIGURED":
-        return "CONFIGURED"
-    if basis.get("installed") is True or snapshot.agent_status == "INSTALLED":
-        return "INSTALLED"
-    return "UNKNOWN"
+def _snapshot_dto(row: EntitySnapshotRow | None) -> SnapshotDTO | None:
+    if row is None:
+        return None
+    return SnapshotDTO(
+        entity_id=row.entity_id, generation_id=row.generation_id,
+        agent_status=row.agent_status,
+        status_basis=_json(row.status_basis_json, {}),
+        capability_tags=tuple(_json(row.capability_tags_json, [])),
+        hook_state=row.hook_state, removal_verdict=row.removal_verdict,
+        coverage_summary=_json(row.coverage_summary_json, {}),
+        presence=row.presence, verification=row.verification,
+        lifecycle=row.lifecycle, reason_code=row.reason_code,
+        last_known_status=row.last_known_status,
+        owner_scope_type=row.owner_scope_type,
+        owner_scope_key=row.owner_scope_key,
+        verified_scopes=tuple(_json(row.verified_scopes_json, [])),
+        projected_at=row.projected_at)
 
 
 class EntityRepository:
@@ -95,15 +90,8 @@ class EntityRepository:
     def _is_current(snapshot: EntitySnapshotRow | None,
                     latest_generation: int | None,
                     scope_runs: dict[tuple[str, str], int]) -> bool:
-        if snapshot is None:
-            return False
-        owner = (snapshot.owner_scope_type, snapshot.owner_scope_key)
-        if owner[0] and owner[1]:
-            latest_run = scope_runs.get(owner)
-            if latest_run is not None:
-                return snapshot.generation_id >= latest_run
-        return (latest_generation is None
-                or snapshot.generation_id == latest_generation)
+        return evaluate_snapshot_freshness(
+            _snapshot_dto(snapshot), latest_generation, scope_runs)
 
     def _counts(self) -> tuple[dict[str, int], dict[str, int],
                                dict[str, int]]:
@@ -136,57 +124,14 @@ class EntityRepository:
              include_location: bool = False) -> dict:
         scope_runs = scope_runs or {}
         current = self._is_current(snapshot, latest_generation, scope_runs)
-        presence = snapshot.presence if snapshot is not None else "UNKNOWN"
-        verification = snapshot.verification if snapshot is not None else "STALE"
-        lifecycle = snapshot.lifecycle if snapshot is not None else "ACTIVE"
-        if snapshot is not None and lifecycle == "ACTIVE":
-            # Pre-v3 rows have no lifecycle column: the old removal verdict
-            # still carries the same meaning, so honour it.
-            if snapshot.removal_verdict == "CONFIRMED":
-                lifecycle = "ARCHIVED"
-            elif snapshot.removal_verdict == "CANDIDATE":
-                lifecycle = "WATCH"
-        reason_code = (snapshot.reason_code if snapshot is not None else "") or ""
-        last_known = "UNKNOWN"
-        if snapshot is not None:
-            last_known = snapshot.last_known_status or "UNKNOWN"
-            if last_known == "UNKNOWN":
-                # Pre-v3 rows have no durable column; recover it from the basis.
-                last_known = _durable_from_snapshot(snapshot)
-        if snapshot is not None and current:
-            agent_status = snapshot.agent_status
-            status_basis = _normalize_status_basis(
-                _json(snapshot.status_basis_json, {}))
-        elif snapshot is not None:
-            # Keep the last durable status but mark it as not re-verified.
-            # RUNNING is never durable: it describes one observation window.
-            agent_status = (last_known if last_known in ("CONFIGURED",
-                                                         "INSTALLED")
-                            else "UNKNOWN")
-            verification = "STALE"
-            status_basis = {
-                "basis_version": 3, "installed": None, "configured": None,
-                "running": None, "claim_ids": {}, "conflicts": [],
-                "stale": True,
-                "last_generation_id": snapshot.generation_id,
-                "last_known_status": last_known,
-                "verification": "STALE",
-                "presence": presence,
-                "lifecycle": lifecycle,
-                "reason_code": "stale_snapshot",
-                "reason": "该资产在最近一次扫描中没有被覆盖",
-                "verified": False,
-            }
-        else:
-            agent_status = None
-            status_basis = {}
-        if (agent_status == "RUNNING"
-                and verification not in ("VERIFIED", "PARTIAL")):
-            # RUNNING never survives a run that did not verify it (old rows
-            # without verification metadata land here as STALE).
-            agent_status = (last_known if last_known in ("CONFIGURED",
-                                                         "INSTALLED")
-                            else "UNKNOWN")
+        view = degrade_snapshot(_snapshot_dto(snapshot), current=current)
+        agent_status = view.agent_status
+        presence = view.presence
+        verification = view.verification
+        lifecycle = view.lifecycle
+        reason_code = view.reason_code
+        last_known = view.last_known_status
+        status_basis = view.status_basis
         row = {
             "entity_id": attr.entity_id,
             "entity_kind": entity.entity_kind if entity else "UNKNOWN",

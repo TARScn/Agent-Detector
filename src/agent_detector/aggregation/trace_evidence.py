@@ -22,6 +22,7 @@ from agent_detector.storage import AgentInventoryRepository
 from agent_detector.storage.identity_repository import IdentityRepository
 from agent_detector.storage.models import BehaviorEventRow, EntityAttributeRow
 from agent_detector.storage.models import BehaviorEventRow, utc_now_iso
+from agent_detector.contracts.enums import AttributionState
 
 
 def write_controlled_trace(session, *, scan_id: int,
@@ -101,7 +102,8 @@ def write_controlled_trace(session, *, scan_id: int,
             actor_process_key=process_key,
             scope_key=host_key or None,
             attribution_method=source,
-            attribution_state=("verified" if actor_entity else "unattributed"),
+            attribution_state=(AttributionState.VERIFIED.value if actor_entity
+                               else AttributionState.UNATTRIBUTED.value),
             source_event_uid=source_uid,
             flow_id=f"{source}-{source_uid}"[:64],
             upstream_host=target or "",

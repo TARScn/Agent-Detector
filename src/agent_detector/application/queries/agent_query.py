@@ -121,8 +121,17 @@ def mcp_for_entity(session: Session, entity_id: str) -> dict:
                 "scope": row.scope, "enabled": row.enabled,
                 "run_status": row.run_status or "unknown",
                 "probe_status": row.probe_status or "unknown",
-                "protocol_version": row.protocol_version or "",
-                "server_info": row.server_info or "",
+                "probe_verification": row.probe_verification or "UNVERIFIED",
+                "protocol_version": (row.protocol_version
+                                     or row.last_verified_protocol_version
+                                     or ""),
+                "server_info": (row.server_info
+                                or row.last_verified_server_info or ""),
+                "last_verified_protocol_version":
+                    row.last_verified_protocol_version or "",
+                "last_verified_server_info":
+                    row.last_verified_server_info or "",
+                "last_verified_at": row.last_verified_at,
                 "probe_detail": row.probe_detail or "",
                 "tools": tools,
             })

@@ -38,8 +38,6 @@ LEGACY_ALLOWED: set[tuple[str, str]] = {
     ("agent_detector/discovery/scanner/scan.py", "agent_detector.coverage"),
     ("agent_detector/discovery/scanner/scan.py", "agent_detector.monitoring"),
     ("agent_detector/discovery/sources/mcp.py", "agent_detector.identity"),
-    ("agent_detector/interception/policy/decision.py", "agent_detector.aggregation"),
-    ("agent_detector/interception/policy/decision.py", "agent_detector.monitoring"),
     ("agent_detector/infra/db/repositories/identity_repository.py", "agent_detector.identity"),
 }
 

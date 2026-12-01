@@ -566,7 +566,7 @@ def _identity(args, engine) -> int:
 
 
 def _replay_evidence(args, engine) -> int:
-    from agent_detector.aggregation.replay import replay_scan_evidence
+    from agent_detector.application.workflows.replay_workflow import replay_scan_evidence
 
     with Session(engine) as session:
         target = args.target_scan_id

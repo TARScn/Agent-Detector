@@ -109,6 +109,14 @@ _ADDITIVE_COLUMNS.setdefault("entity_snapshots", {}).update({
     "verified_scopes_json": "TEXT DEFAULT '[]'",
 })
 
+# V0.3.1: keep the last verified MCP identity beside this round's probe.
+_ADDITIVE_COLUMNS.setdefault("mcp_config_refs", {}).update({
+    "last_verified_protocol_version": "VARCHAR(32) DEFAULT ''",
+    "last_verified_server_info": "VARCHAR(200) DEFAULT ''",
+    "last_verified_at": "VARCHAR(48)",
+    "probe_verification": "VARCHAR(16) DEFAULT 'UNVERIFIED'",
+})
+
 _ADDITIVE_INDEXES = (
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_behavior_source_event "
     "ON behavior_events(source, source_event_uid)",

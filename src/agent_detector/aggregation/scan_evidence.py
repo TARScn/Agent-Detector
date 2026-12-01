@@ -170,7 +170,8 @@ def _write_mcp_refs(session, refs: list, host_key: str,
                     inventory_by_asset: dict, entity_by_asset: dict[str, str],
                     stats: dict, ledger: EvidenceLedger | None = None,
                     scan_id: int = 0, runs: list = (),
-                    probes: list = ()) -> None:
+                    probes: list = (), docker_context: dict | None = None
+                    ) -> None:
     """Upsert the scan stage's MCP config references, then fold in the
     runtime layers: stdio process correlations, protocol probe results,
     capability snapshots, and the candidate→confirmed upgrades.
@@ -206,6 +207,12 @@ def _write_mcp_refs(session, refs: list, host_key: str,
             enabled=ref.enabled, config_digest=ref.config_digest)
         if entity_id:
             entity_by_ref[ref_id] = entity_id
+        if ledger is not None:
+            ledger.record_observation(
+                source="mcp", source_event_uid=f"mcp-ref:{scan_id}:{ref_id}",
+                scope_key=host_key, fact_type="mcp.config_ref",
+                payload=ref.to_dict(), observed_at=utc_now_iso(),
+                collection_run_id=scan_id, retention_class="summary_long")
 
     confirmed_by_name = _mcp_invoked_server_names(session)
     probes_verified = 0
@@ -219,6 +226,15 @@ def _write_mcp_refs(session, refs: list, host_key: str,
                     and item.ref.name == ref.name), None)
         if run is not None:
             repository.set_run_status(ref_id, run.status, list(run.pids))
+            if ledger is not None:
+                ledger.record_observation(
+                    source="mcp",
+                    source_event_uid=f"mcp-run:{scan_id}:{ref_id}",
+                    scope_key=host_key, fact_type="mcp.stdio_run",
+                    payload={"ref": ref.to_dict(), "status": run.status,
+                             "pids": list(run.pids)},
+                    observed_at=utc_now_iso(), collection_run_id=scan_id,
+                    retention_class="summary_long")
             if run.status == "correlated" and entity_id and ledger is not None:
                 _write_mcp_claim(ledger, scan_id=scan_id, entity_id=entity_id,
                                  predicate="process_correlated",
@@ -231,7 +247,8 @@ def _write_mcp_refs(session, refs: list, host_key: str,
             repository.set_probe_result(
                 ref_id, probe_status=probe.status,
                 protocol_version=probe.protocol_version,
-                server_info=probe.server_info, detail=probe.detail)
+                server_info=probe.server_info, detail=probe.detail,
+                verified=True)
             _write_mcp_tool_snapshots(session, ref_id, ref, entity_id,
                                       probe.tools, probe.protocol_version)
             probes_verified += 1
@@ -245,13 +262,53 @@ def _write_mcp_refs(session, refs: list, host_key: str,
                         method="mcp_protocol_probe")
                 _confirm_mcp_relation(components, entity_id, ref.name, claim_id)
         elif probe is not None:
-            # honest failure/skip states stay on the row; nothing is confirmed.
-            # Version/server identity are cleared so a stale verified value
-            # cannot masquerade as the current protocol.
+            # Honest failure/skip state for this round; the last verified
+            # identity stays available and is marked UNVERIFIED.
             repository.set_probe_result(ref_id, probe_status=probe.status,
-                                        detail=probe.detail)
+                                        detail=probe.detail, verified=False)
             if probe.status == "skipped":
                 probes_skipped += 1
+        else:
+            # Not probed this round (stdio, disabled, no endpoint): keep the
+            # durable last-known identity, mark this round unverified.
+            repository.set_probe_result(ref_id, probe_status="not_attempted",
+                                        detail="本轮未探测", verified=False)
+        if ledger is not None:
+            from agent_detector.infra.db.tables import McpConfigRefRow
+            row = session.get(McpConfigRefRow, ref_id)
+            ledger.record_observation(
+                source="mcp", source_event_uid=f"mcp-probe:{scan_id}:{ref_id}",
+                scope_key=host_key, fact_type="mcp.probe",
+                payload={
+                    "ref": ref.to_dict(),
+                    "status": (probe.status if probe is not None
+                               else "not_attempted"),
+                    "protocol_version": (probe.protocol_version
+                                         if probe is not None else ""),
+                    "server_info": (probe.server_info
+                                    if probe is not None else ""),
+                    "detail": (probe.detail if probe is not None else ""),
+                    "tools": list(probe.tools) if probe is not None else [],
+                    "last_verified_protocol_version":
+                        (row.last_verified_protocol_version if row else ""),
+                    "last_verified_server_info":
+                        (row.last_verified_server_info if row else ""),
+                    "last_verified_at": row.last_verified_at if row else None,
+                },
+                observed_at=utc_now_iso(), collection_run_id=scan_id,
+                retention_class="summary_long")
+        # Container attribution: a loopback endpoint whose published port
+        # maps to a container proves the server runs there. No mapping means
+        # no verdict (never guess from a name).
+        if ref.transport != "stdio" and ref.endpoint:
+            from agent_detector.aggregation.mcp_attribution import (
+                container_entity_for_endpoint)
+            container_entity = container_entity_for_endpoint(
+                ref.endpoint, docker_context or {}, inventory_by_asset,
+                entity_by_asset)
+            if container_entity:
+                _confirm_mcp_relation(components, container_entity,
+                                      ref.name, None)
         # E5 join: real mcp.call events confirm the declared component even
         # without a probe (stdio servers). No new claim — the E5 event claims
         # already exist upstream (trace_evidence / hook decision).
@@ -543,15 +600,60 @@ def _write_presence_claim(ledger: EvidenceLedger, *, scan_id: int,
         observation_id=observation_id)
 
 
-def _snapshot_hook_state(entity_hook: dict[str, set[str]],
+def _snapshot_hook_state(session, entity_hook: dict[str, set[str]],
                          ledger: EvidenceLedger, entity_id: str) -> str:
+    observed = _observed_hook_state(session, entity_id)
+    if observed == "ENFORCEMENT_VERIFIED":
+        return observed
     states = entity_hook.get(entity_id)
     if states:
         hook_state = next((state for state in _HOOK_ORDER if state in states),
                           HookState.UNKNOWN.value)
-        return _SNAPSHOT_HOOK_STATE.get(hook_state, "UNKNOWN")
+        configured = _SNAPSHOT_HOOK_STATE.get(hook_state, "UNKNOWN")
+        if configured in ("CONFIGURED", "PARTIAL", "CONFLICT"):
+            return configured
+        if observed == "HOOK_OBSERVED":
+            return observed
+        return configured
+    if observed == "HOOK_OBSERVED":
+        return observed
     previous = ledger.latest_snapshot(entity_id)
     return previous.hook_state if previous is not None else "UNKNOWN"
+
+
+_HOOK_EVIDENCE_WINDOW_HOURS = 24
+
+
+def _observed_hook_state(session, entity_id: str) -> str | None:
+    """Promote the hook state from real native_hook events.
+
+    ``CONFIGURED`` only proves a file entry. A block that actually happened is
+    ``ENFORCEMENT_VERIFIED``; any other observed tool call is
+    ``HOOK_OBSERVED``. Only recent events count — an old block must not claim
+    current protection forever.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import or_, select
+
+    from agent_detector.infra.db.tables import BehaviorEventRow
+
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(hours=_HOOK_EVIDENCE_WINDOW_HOURS)).isoformat(
+                  timespec="seconds")
+    row = session.scalars(
+        select(BehaviorEventRow).where(
+            BehaviorEventRow.source == "native_hook",
+            BehaviorEventRow.observed_at >= cutoff,
+            or_(BehaviorEventRow.actor_entity_id == entity_id,
+                BehaviorEventRow.asset_id == entity_id),
+        ).order_by(BehaviorEventRow.observed_at.desc()).limit(1)).first()
+    if row is None:
+        return None
+    if (row.execution_status == "blocked_by_hook"
+            and row.decision in ("deny", "error")):
+        return "ENFORCEMENT_VERIFIED"
+    return "HOOK_OBSERVED"
 
 
 def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
@@ -565,6 +667,8 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
                         mcp_refs: list | None = None,
                         mcp_runs: list = (),
                         mcp_probes: list = (),
+                        docker_context: dict | None = None,
+                        mcp_host_key: str | None = None,
                         ) -> dict:
     ledger = EvidenceLedger(session)
     identities = IdentityRepository(session)
@@ -766,9 +870,11 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
             components.close_stale(
                 entity_id, active_components.get(entity_id, set()))
 
-    _write_mcp_refs(session, mcp_refs or [], host_key, inventory_by_asset,
+    _write_mcp_refs(session, mcp_refs or [], mcp_host_key or host_key,
+                    inventory_by_asset,
                     entity_by_asset, stats, ledger=ledger, scan_id=scan_id,
-                    runs=mcp_runs, probes=mcp_probes)
+                    runs=mcp_runs, probes=mcp_probes,
+                    docker_context=docker_context)
 
     _write_canonical_inventory(session, assets, inventory, entity_by_asset,
                                stats)
@@ -852,7 +958,7 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
     resolved: dict[str, object] = {}
     for entity_id in sorted(project_inputs):
         spec = project_inputs[entity_id]
-        snapshot_hook = _snapshot_hook_state(entity_hook, ledger, entity_id)
+        snapshot_hook = _snapshot_hook_state(session, entity_hook, ledger, entity_id)
         state = resolve(
             session, entity_id=entity_id, generation_id=scan_id,
             context=entity_context(session, entity_id), coverage=coverage,

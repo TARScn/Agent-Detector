@@ -21,21 +21,21 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from agent_detector.core.config import HOOK_FAILURE_MODE
+from agent_detector.infra.config import HOOK_FAILURE_MODE
 from agent_detector.monitoring.detection.correlation import resolve_instance_for_pid
-from agent_detector.core.enums import ExecutionStatus, HookEvent
-from agent_detector.core.models import PolicyVerdict, ToolCall
+from agent_detector.contracts.enums import ExecutionStatus, HookEvent
+from agent_detector.contracts.models import PolicyVerdict, ToolCall
 from agent_detector.interception.hooks.normalizer import (describe_event,
                                                           mcp_server_name,
                                                           normalize)
 from agent_detector.interception.hooks.registry import get_adapter
 from agent_detector.interception.policy.engine import PolicyEngine, risk_at_least
 from agent_detector.interception.policy.loader import load_policies
-from agent_detector.storage.models import utc_now_iso
-from agent_detector.storage import (AgentInventoryRepository, AlertRepository,
+from agent_detector.infra.db.tables import utc_now_iso
+from agent_detector.infra.db.repositories import (AgentInventoryRepository, AlertRepository,
                                     BehaviorEventRepository,
                                     EntityRepository, PolicyRepository)
-from agent_detector.storage.runtime_settings import SettingCache, setting_in
+from agent_detector.infra.db.runtime_settings import SettingCache, setting_in
 
 logger = logging.getLogger(__name__)
 

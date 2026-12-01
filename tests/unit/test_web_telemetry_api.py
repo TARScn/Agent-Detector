@@ -18,11 +18,13 @@ class FakeBehaviorService:
     def __init__(self):
         self.running = False
         self.mode = "auditd"
+        self.log_readable = False
         self.started = []
 
     def status(self):
         return {"running": self.running, "mode": self.mode,
-                "log_path": "/var/log/audit/audit.log", "log_readable": False,
+                "log_path": "/var/log/audit/audit.log",
+                "log_readable": self.log_readable,
                 "keys": ["agent_detector_exec"], "interval": 2.0,
                 "suppress_seconds": 300, "path_policy": "full", "store_argv": False,
                 "include_unattributed": False, "retention_days": 30, "started_at": None,
@@ -42,6 +44,7 @@ class FakeBehaviorService:
         # exclusive, starting one silently stops the previous one.
         self.started.append((mode, log_path, from_start))
         self.running = True
+        self.log_readable = self.mode in ("auditd", "tetragon")
         return self.status()
 
     def stop(self):

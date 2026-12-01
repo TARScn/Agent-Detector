@@ -51,20 +51,27 @@ class McpConfigRefRepository:
 
     def set_probe_result(self, ref_id: str, *, probe_status: str,
                          protocol_version: str = "", server_info: str = "",
-                         detail: str = "") -> None:
-        """Overwrite the probe state.
+                         detail: str = "", verified: bool = False) -> None:
+        """Record this round's probe, preserving the last verified identity.
 
-        Failed/skipped probes pass empty version/server identity, so a stale
-        ``verified`` value cannot masquerade as the current protocol.
+        The current ``protocol_version``/``server_info`` always describe this
+        round (empty when it failed); ``last_verified_*`` is durable and is
+        only updated by a successful verification.
         """
         row = self._session.get(McpConfigRefRow, ref_id)
         if row is None:
             return
+        now = utc_now_iso()
         row.probe_status = probe_status
         row.protocol_version = protocol_version
         row.server_info = server_info
         row.probe_detail = (detail or "")[:400]
-        row.last_probe_at = utc_now_iso()
+        row.last_probe_at = now
+        row.probe_verification = "VERIFIED" if verified else "UNVERIFIED"
+        if verified:
+            row.last_verified_protocol_version = protocol_version
+            row.last_verified_server_info = server_info
+            row.last_verified_at = now
 
     def list_tools(self, ref_id: str) -> list[McpToolSnapshotRow]:
         return list(self._session.scalars(
