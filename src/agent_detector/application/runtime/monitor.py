@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from agent_detector.domains.correlation import DockerPortResolver
 from agent_detector.domains.identity import (HostIdentityStore, ProcessBirth,
                                      build_process_birth)
-from agent_detector.domains.monitoring.collectors.host.dns_cache import DnsCache
+from agent_detector.infra.process.dns_cache import DnsCache
 from agent_detector.domains.monitoring.collectors.host.netflow import (NetObservation, collect_outbound, match_llm_call,
                                             resolve_known_hosts, resolve_process_names)
 from agent_detector.domains.monitoring.detection.llm_intel import load_rules

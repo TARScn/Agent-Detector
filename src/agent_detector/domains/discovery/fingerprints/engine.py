@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from agent_detector.domains.discovery.sources.filesystem import inspect_path, read_package_version
+from agent_detector.infra.fs.metadata import inspect_path, read_package_version
 from agent_detector.contracts.security import redact
 from agent_detector.contracts.enums import AssetState, EvidenceKind
 from agent_detector.contracts.models import (DetectedAsset, Evidence, HostFacts, ProcessInfo,

@@ -15,7 +15,7 @@ from typing import Callable, Iterable
 
 from agent_detector.contracts.facts import BehaviorFact
 from agent_detector.infra.process.live import live_process
-from agent_detector.domains.monitoring.collectors.host.process import collect_processes
+from agent_detector.infra.process.inspector import collect_processes
 from agent_detector.contracts.models import ProcessInfo
 
 Snapshot = Callable[[], Iterable[ProcessInfo]]

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_detector.console.api.agent_view import attach_protection, protection_view
+from agent_detector.application.queries.protection import attach_protection, protection_view
 
 
 def test_enforcement_verified_is_the_only_protected_path():

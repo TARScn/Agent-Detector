@@ -56,7 +56,7 @@ from agent_detector.domains.discovery.sources.deps import (components_from_lock_
 from agent_detector.infra.docker.client import (ContainerBrief, DockerStalled,
                                                         DockerUnavailable, TopProcess)
 from agent_detector.domains.discovery.sources.frameworks import ApplicationBundle, detect_frameworks
-from agent_detector.domains.discovery.sources.docker_probe_cache import (
+from agent_detector.infra.docker.probe_cache import (
     ProbeCache,
     ProbeCacheStore,
 )

@@ -133,7 +133,7 @@ def test_packaged_rules_all_declare_llm_sources():
 
 def test_real_machine_inventory_includes_endpoints():
     """实机冒烟：本机 Codex/OpenCode 应能读出智谱端点（无网络请求）。"""
-    from agent_detector.domains.monitoring.collectors.host.process import collect_host_facts
+    from agent_detector.infra.process.inspector import collect_host_facts
     from agent_detector.domains.discovery.scanner.build import build_detectors
     from agent_detector.application.workflows.scan.inventory import InventoryBuilder
 

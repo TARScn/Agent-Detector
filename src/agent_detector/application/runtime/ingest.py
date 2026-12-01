@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from agent_detector.domains.monitoring.detection.attribution import AgentAttributor, Attribution
 from agent_detector.domains.monitoring.collectors.audit.normalizer import BehaviorFact, normalize_event
 from agent_detector.domains.monitoring.collectors.audit.parser import AuditEvent, AuditLogParser
-from agent_detector.domains.monitoring.collectors.audit.reader import ReplayReader, TailReader
+from agent_detector.infra.fs.log_reader import ReplayReader, TailReader
 from agent_detector.domains.monitoring.collectors.ebpf.normalizer import fact_from_event as tetra_fact_from_event
 from agent_detector.domains.monitoring.collectors.ebpf.parser import parse_event_json as tetra_parse_event_json
 from agent_detector.domains.monitoring.collectors.ebpf.tetragon import tetragon_available
@@ -58,8 +58,8 @@ from agent_detector.infra.config import (BEHAVIOR_AUDIT_KEYS,
                                           TETRA_LOG)
 from agent_detector.contracts.security import redact
 from agent_detector.domains.identity import HostIdentityStore, build_process_birth
-from agent_detector.domains.monitoring.collectors.host.process import collect_processes
-from agent_detector.domains.monitoring.collectors.host.registry_snapshot import write_process_snapshot
+from agent_detector.infra.process.inspector import collect_processes
+from agent_detector.infra.process.registry_snapshot import write_process_snapshot
 from agent_detector.application.runtime.collector_status import write_collector_status
 from agent_detector.contracts.enums import RiskLevel
 from agent_detector.contracts.models import ProcessInfo

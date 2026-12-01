@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from agent_detector.domains.discovery.sources import dockerapi
+from agent_detector.infra.docker import client as dockerapi
 from agent_detector.infra.docker.client import (TopProcess, path_denied,
                                                         read_allowed)
 

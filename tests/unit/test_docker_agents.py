@@ -17,7 +17,7 @@ from agent_detector.infra.docker import client as dockerapi
 from agent_detector.domains.discovery.sources import docker_agents
 from agent_detector.infra.docker.client import (ContainerBrief, DockerUnavailable,
                                                         TopProcess)
-from agent_detector.domains.discovery.sources.docker_probe_cache import DictProbeCacheStore
+from agent_detector.infra.docker.probe_cache import DictProbeCacheStore
 from test_dockerapi import FakeAPIClient, SleepingStream, make_tar
 
 LANGGRAPH_RULE = FrameworkRule.model_validate({
