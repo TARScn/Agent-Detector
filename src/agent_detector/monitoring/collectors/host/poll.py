@@ -14,7 +14,7 @@ import time
 from typing import Callable, Iterable
 
 from agent_detector.core.facts import BehaviorFact
-from agent_detector.monitoring.detection.process_graph import live_process
+from agent_detector.infra.process.live import live_process
 from agent_detector.monitoring.collectors.host.process import collect_processes
 from agent_detector.core.models import ProcessInfo
 

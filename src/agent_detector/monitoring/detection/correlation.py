@@ -21,7 +21,8 @@ import logging
 from sqlalchemy.orm import Session
 
 from agent_detector.monitoring.detection.attribution import AgentAttributor, Attribution
-from agent_detector.monitoring.detection.process_graph import ProcNode, ProcessGraph, live_process
+from agent_detector.infra.process.live import live_process
+from agent_detector.monitoring.detection.process_graph import ProcNode, ProcessGraph
 from agent_detector.storage import AgentInventoryRepository
 
 logger = logging.getLogger(__name__)

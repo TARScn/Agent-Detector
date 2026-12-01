@@ -34,9 +34,7 @@ _REQUIREMENT_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _PACKAGED_SDKS = resource_files("agent_detector.discovery").joinpath("data/llm_sdks.yaml")
 
 
-def normalize_name(name: str) -> str:
-    """PEP 503 package-name normalization so rule names and metadata agree."""
-    return re.sub(r"[-_.]+", "-", name).strip().lower()
+from agent_detector.contracts.names import normalize_name
 
 
 def load_llm_sdks(data_file: Path | None = None) -> frozenset[str]:

@@ -9,8 +9,8 @@ import base64
 
 from sqlalchemy.orm import Session
 
-from agent_detector.discovery.sources import dockerapi
-from agent_detector.discovery.sources.docker_probe_cache import (
+from agent_detector.infra.docker import client as dockerapi
+from agent_detector.infra.docker.probe_cache import (
     DictProbeCacheStore,
     ProbeCache,
     build_key,

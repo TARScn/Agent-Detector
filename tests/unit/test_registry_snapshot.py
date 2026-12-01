@@ -5,8 +5,8 @@ import json
 import pytest
 
 from agent_detector.core.models import ProcessInfo
-from agent_detector.monitoring.collectors.host import process as host_process
-from agent_detector.monitoring.collectors.host.registry_snapshot import (
+from agent_detector.infra.process import inspector as host_process
+from agent_detector.infra.process.registry_snapshot import (
     load_process_snapshot, write_process_snapshot)
 
 PROCS = [
@@ -197,7 +197,7 @@ def test_cmdline_is_redacted_and_capped_in_the_file(tmp_path):
 
 
 def test_cgroup_container_id_extraction(tmp_path):
-    from agent_detector.monitoring.collectors.host.process import (
+    from agent_detector.infra.process.inspector import (
         _cgroup_container_id, _container_of)
 
     full = "c" * 64

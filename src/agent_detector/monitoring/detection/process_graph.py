@@ -23,9 +23,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
-import psutil
-
-from agent_detector.core.models import ProcessInfo
+from agent_detector.contracts.models import ProcessInfo
+from agent_detector.infra.process.live import live_process
 
 _MAX_NODES = 4096
 # Kernel-ns (Tetragon) vs jiffies-derived (psutil) clock skew, seconds. Two
@@ -53,21 +52,6 @@ def _same_instance(a: float | None, b: float | None) -> bool | None:
     if a is None or b is None:
         return None
     return abs(a - b) <= _START_TIME_TOL
-
-
-def live_process(pid: int) -> ProcessInfo | None:
-    """Best-effort single-pid lookup through psutil (cross-platform)."""
-    try:
-        proc = psutil.Process(pid)
-        with proc.oneshot():
-            name = proc.name()
-            cmdline = tuple(proc.cmdline())
-            create_time = proc.create_time()
-            ppid = proc.ppid()
-    except (psutil.Error, OSError):
-        return None
-    return ProcessInfo(pid=pid, name=name, cmdline=cmdline,
-                       create_time=create_time, ppid=ppid)
 
 
 def _node_from(proc: ProcessInfo) -> ProcNode:

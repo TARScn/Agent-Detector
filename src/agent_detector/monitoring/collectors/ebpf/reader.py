@@ -1,11 +1,9 @@
 """Readers for the Tetragon JSON export file.
 
 The export is a plain growing JSON-lines file with size-based rotation, so the
-audit channel's tail/replay mechanics apply unchanged: EOF-following with
-inode-based rotation detection (TailReader) and one-shot full reads
-(ReplayReader). They are re-exported here to keep the eBPF package self-named
-without duplicating the implementation.
+shared tail/replay mechanics apply unchanged. Import them from ``infra.fs`` so
+the collector layer does not depend on the audit package.
 """
-from agent_detector.monitoring.collectors.audit.reader import ReplayReader, TailReader
+from agent_detector.infra.fs.log_reader import ReplayReader, TailReader
 
 __all__ = ["ReplayReader", "TailReader"]

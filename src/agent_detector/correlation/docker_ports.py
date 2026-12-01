@@ -77,7 +77,7 @@ class DockerPortResolver:
 
     @staticmethod
     def _load_from_docker() -> list[DockerPortBinding]:
-        from agent_detector.discovery.sources import dockerapi
+        from agent_detector.infra.docker import client as dockerapi
         # Monitoring must not stall a whole observation window behind a slow daemon.
         client = dockerapi.build_client(min(3.0, DOCKER_TIMEOUT_S))
         bindings: list[DockerPortBinding] = []

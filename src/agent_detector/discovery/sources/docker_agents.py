@@ -45,7 +45,7 @@ from agent_detector.core.identity import build_asset_id
 from agent_detector.core.models import (ComponentInfo, DetectedAsset, Evidence, ProcessInfo,
                                         ProjectInfo, VersionInfo)
 from agent_detector.core.security import redact
-from agent_detector.discovery.sources import dockerapi
+from agent_detector.infra.docker import client as dockerapi
 from agent_detector.discovery.sources.deps import (components_from_lock_text,
                                                    components_from_package_json_text,
                                                    components_from_pyproject_text,
@@ -53,7 +53,7 @@ from agent_detector.discovery.sources.deps import (components_from_lock_text,
                                                    interest_names,
                                                    metadata_component,
                                                    normalize_name)
-from agent_detector.discovery.sources.dockerapi import (ContainerBrief, DockerStalled,
+from agent_detector.infra.docker.client import (ContainerBrief, DockerStalled,
                                                         DockerUnavailable, TopProcess)
 from agent_detector.discovery.sources.frameworks import ApplicationBundle, detect_frameworks
 from agent_detector.discovery.sources.docker_probe_cache import (
