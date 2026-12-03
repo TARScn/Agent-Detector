@@ -1,1 +1,1 @@
-"""Scan pipeline: orchestration, detector registry, project resolution, inventory."""
+"""Detector protocol and project resolution (framework discovery)."""

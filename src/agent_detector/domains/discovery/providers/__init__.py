@@ -18,21 +18,27 @@ class ProviderRegistry:
         return [provider.collect(ctx) for provider in self._providers]
 
 
-def default_providers(*, detectors=None, active: bool = False,
+def default_providers(*, detectors=None, manifests=None, active: bool = False,
                       docker_enabled: bool = True) -> ProviderRegistry:
     from agent_detector.domains.discovery.providers.detector import DetectorProvider
     from agent_detector.domains.discovery.providers.docker import DockerProvider
     from agent_detector.domains.discovery.providers.framework import FrameworkProvider
     from agent_detector.domains.discovery.providers.http_probe import HttpProbeProvider
-    from agent_detector.domains.discovery.providers.mcp import (McpConfigProvider,
-                                                               McpRuntimeProvider)
+    from agent_detector.domains.discovery.providers.manifest import ManifestProvider
+    from agent_detector.domains.discovery.providers.mcp import McpRuntimeProvider
+    from agent_detector.domains.discovery.providers.workspace_mcp import (
+        WorkspaceMcpProvider)
 
-    providers = [FrameworkProvider(), DockerProvider()]
+    providers = []
+    if manifests:
+        providers.append(ManifestProvider(manifests))
     if detectors is not None:
-        providers.insert(0, DetectorProvider(detectors))
+        providers.append(DetectorProvider(detectors))
+    providers.extend([FrameworkProvider(), DockerProvider()])
     if active:
         providers.append(HttpProbeProvider())
-    providers.extend([McpConfigProvider(), McpRuntimeProvider()])
+    providers.append(WorkspaceMcpProvider())
+    providers.append(McpRuntimeProvider())
     return ProviderRegistry(providers)
 
 

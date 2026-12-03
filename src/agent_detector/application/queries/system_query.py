@@ -5,6 +5,7 @@ import platform
 
 from agent_detector import __version__
 from agent_detector.domains.discovery.fingerprints.loader import load_rules
+from agent_detector.domains.discovery.manifest.loader import load_manifests
 from agent_detector.domains.discovery.sources.agents import load_agent_matrix
 from agent_detector.infra.config import (BEHAVIOR_PATH_POLICY, DB_PATH,
                                          HOOK_FAILURE_MODE, HOOK_URL,
@@ -20,6 +21,7 @@ from agent_detector.application.runtime.rollups import get_watermarks
 def system_info(services) -> dict:
     """控制台设置页需要的全部环境信息（只读）。"""
     loaded = load_rules()
+    manifests = load_manifests()
     matrix = load_agent_matrix()
     sysmon = sysmon_available(SYSMON_CHANNEL)
     assert services.hooks is not None
@@ -53,11 +55,19 @@ def system_info(services) -> dict:
                                                      "alerts.risk_level"),
                      "hook_failure_mode": HOOK_FAILURE_MODE},
         "detection_rules": {
-            "client_rules": [{"id": rule.id, "name": rule.name,
-                              "asset_type": rule.asset_type.value,
-                              "revision": rule.revision} for rule in loaded.client_rules],
+            "manifests": [{"id": manifest.id,
+                           "asset_key": manifest.detection_key,
+                           "name": manifest.name,
+                           "asset_type": manifest.asset_type.value,
+                           "revision": manifest.revision,
+                           "aliases": list(manifest.aliases),
+                           "steps": len(manifest.identity_steps)
+                           + len(manifest.version_steps)
+                           + len(manifest.enrichers)}
+                          for manifest in manifests.manifests],
+            "client_rules": [],  # removed with the legacy engine
             "framework_rules": len(loaded.framework_rules),
-            "errors": loaded.errors,
+            "errors": [*loaded.errors, *manifests.errors],
         },
         "agent_matrix": {
             "source": matrix.source, "errors": matrix.errors,

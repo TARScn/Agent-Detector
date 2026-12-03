@@ -19,16 +19,20 @@ def run_scan(engine, active: bool = False,
              home: Path | None = None,
              matrix: LoadedMatrix | None = None,
              framework_rules: list | None = None,
-             client_rules: list | None = None,
+             manifests: list | None = None,
              docker_enabled: bool = True,
              facts_provider=None) -> dict:
     """Compatibility entry point: the provider workflow owns the pipeline."""
     from agent_detector.application.workflows.scan_workflow import ScanWorkflow
     from agent_detector.domains.discovery import stages
 
+    if manifests is None and detectors is None:
+        from agent_detector.domains.discovery.manifest.loader import load_manifests
+        manifests = load_manifests().manifests
+
     return ScanWorkflow(
         engine, detectors=detectors, home=home, matrix=matrix,
-        framework_rules=framework_rules, client_rules=client_rules,
+        framework_rules=framework_rules, manifests=manifests,
         docker_enabled=docker_enabled,
         facts_provider=facts_provider or stages.collect_host_facts,
         trace_path=stages.CONTROLLED_TRACE_PATH,
@@ -41,16 +45,20 @@ def _build_inventory(session: Session, merged: list[DetectedAsset],
                      app_links: dict[str, dict] | None = None,
                      failed_detectors: set[str] | None = None,
                      docker_context: dict | None = None,
-                     coverage=None, mcp_refs: list | None = None
+                     coverage=None, mcp_refs: list | None = None,
+                     enrichments: list | None = None,
+                     manifests: list | None = None
                      ) -> tuple[list[dict], list[str], list[dict]]:
     """Agent-level view of the same scan; a failure here never voids the scan."""
     try:
-        builder = InventoryBuilder(home=home, matrix=matrix)
+        builder = InventoryBuilder(home=home, matrix=matrix,
+                                   manifests=manifests)
         items = builder.apply_scan(session, merged, facts, app_links=app_links,
                                    failed_detectors=failed_detectors or set(),
                                    docker_context=docker_context,
                                    coverage=coverage,
-                                   mcp_refs=mcp_refs)
+                                   mcp_refs=mcp_refs,
+                                   enrichments=enrichments)
         return items, builder.warnings, builder.observations
     except Exception as exc:
         logger.exception("agent inventory build failed")

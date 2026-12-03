@@ -28,28 +28,26 @@ logger = logging.getLogger(__name__)
 
 class ScanWorkflow:
     def __init__(self, engine, *, detectors=None, home=None, matrix=None,
-                 framework_rules=None, client_rules=None,
+                 framework_rules=None, manifests=None,
                  docker_enabled: bool = True, providers=None,
-                 facts_provider=None, trace_path=None, trace_max_records=None):
-        if detectors is None:
-            from agent_detector.domains.discovery.scanner.build import build_detectors
-            detectors = build_detectors()
-        if framework_rules is None or client_rules is None:
+                 facts_provider=None, trace_path=None, trace_max_records=None,
+                 tool_runtime=None, hook_inspector=None):
+        if framework_rules is None:
             from agent_detector.domains.discovery.fingerprints.loader import load_rules
-            loaded = load_rules()
-            framework_rules = framework_rules or loaded.framework_rules
-            client_rules = client_rules or loaded.client_rules
+            framework_rules = load_rules().framework_rules
         self.engine = engine
-        self.detectors = list(detectors)
+        self.detectors = None if detectors is None else list(detectors)
         self.home = home
         self.matrix = matrix
         self.framework_rules = list(framework_rules)
-        self.client_rules = list(client_rules)
+        self.manifests = list(manifests or ())
         self.docker_enabled = docker_enabled
         self._providers = providers
         self._facts_provider = facts_provider
         self._trace_path = trace_path
         self._trace_max_records = trace_max_records
+        self._tool_runtime = tool_runtime
+        self._hook_inspector = hook_inspector
 
     def run(self, *, active: bool = False) -> dict:
         from agent_detector.application.workflows.scan.runner import _build_inventory
@@ -62,8 +60,10 @@ class ScanWorkflow:
         from agent_detector.application.workflows.scan.identity_shadow import write_identity_shadow
         from agent_detector.infra.docker.probe_cache import RepositoryStore
 
+        if self.detectors is None:
+            self.detectors = []
         registry = self._providers or default_providers(
-            detectors=self.detectors, active=active,
+            detectors=self.detectors, manifests=self.manifests, active=active,
             docker_enabled=self.docker_enabled)
 
         with Session(self.engine) as session:
@@ -81,26 +81,64 @@ class ScanWorkflow:
                 cache_store = RepositoryStore(
                     DockerProbeCacheRepository(session))
 
+            tool_runtime = self._tool_runtime
+            resolved_hook_inspector = self._hook_inspector
+            if tool_runtime is None:
+                from agent_detector.domains.discovery.tools.runtime import ToolRuntime
+                docker_session = None
+                if self.docker_enabled and DOCKER_ENABLED:
+                    from agent_detector.infra.docker.session import DockerScanSession
+                    docker_session = DockerScanSession(cache_store=cache_store)
+                if resolved_hook_inspector is None:
+                    from agent_detector.application.workflows.scan.hook_inspector import (
+                        HookInspectorAdapter)
+                    resolved_hook_inspector = HookInspectorAdapter()
+                tool_runtime = ToolRuntime(
+                    hostname=facts.hostname, facts=facts, home=self.home,
+                    active=active, docker_session=docker_session,
+                    hook_inspector=resolved_hook_inspector)
+            elif resolved_hook_inspector is None and hasattr(tool_runtime,
+                                                             "hook_inspector"):
+                resolved_hook_inspector = tool_runtime.hook_inspector()
+
             ctx = ScanContext(
                 hostname=facts.hostname, home=self.home, active=active,
                 docker_enabled=self.docker_enabled, facts=facts,
                 matrix=self.matrix,
                 framework_rules=tuple(self.framework_rules),
-                client_rules=tuple(self.client_rules),
+                manifests=tuple(self.manifests),
                 docker_scope_key=docker_scope_key, session=session,
-                cache_store=cache_store)
+                cache_store=cache_store, tool_runtime=tool_runtime,
+                hook_inspector=resolved_hook_inspector)
             contributions = []
             assets = []
             bundles = []
             mcp_refs: list = []
+            stdio_hints: list = []
+            enrichments: list = []
+            docker_links: dict = {}
+            containers_seen: set = set()
+            candidates_seen: set = set()
+            projects_seen: set = set()
+            detector_statuses: dict[str, str] = {}
             for provider in registry.providers():
                 ctx = replace(ctx, assets=tuple(assets), bundles=tuple(bundles),
-                              mcp_refs=tuple(mcp_refs))
+                              mcp_refs=tuple(mcp_refs),
+                              stdio_hints=tuple(stdio_hints),
+                              enrichments=tuple(enrichments),
+                              docker_links=dict(docker_links))
                 contribution = provider.collect(ctx)
                 contributions.append(contribution)
                 assets.extend(contribution.assets)
                 bundles.extend(contribution.bundles)
                 mcp_refs.extend(contribution.mcp_refs)
+                stdio_hints.extend(contribution.stdio_hints)
+                enrichments.extend(contribution.enrichments)
+                docker_links.update(contribution.docker_links)
+                containers_seen |= set(contribution.containers_seen)
+                candidates_seen |= set(contribution.candidates_seen)
+                projects_seen |= set(contribution.projects_seen)
+                detector_statuses.update(contribution.detector_statuses)
 
             errors = [error for contribution in contributions
                       for error in contribution.errors]
@@ -115,7 +153,18 @@ class ScanWorkflow:
             project_stats = _stats(contributions, "frameworks")
             docker_stats = _stats(contributions, "docker")
             docker_ctx = _docker_context(contributions)
-            mcp_stats = _stats(contributions, "mcp-config")
+            docker_ctx["links"] = {**(docker_ctx.get("links") or {}),
+                                   **docker_links}
+            docker_ctx["containers_seen"] = (
+                set(docker_ctx.get("containers_seen") or ()) | containers_seen)
+            docker_ctx["candidates_seen"] = (
+                set(docker_ctx.get("candidates_seen") or ()) | candidates_seen)
+            docker_ctx["projects_seen"] = (
+                set(docker_ctx.get("projects_seen") or ()) | projects_seen)
+            if docker_links or containers_seen:
+                # The manifest channel proved the daemon answered this round.
+                docker_ctx["failed"] = False
+            mcp_stats = _mcp_stats(contributions)
 
             failed_detectors = {error["detector"] for error in errors}
             if project_stats.get("error"):
@@ -137,7 +186,10 @@ class ScanWorkflow:
                         processes_count=len(facts.processes),
                         process_source=facts.process_source,
                         detector_names=[detector.name
-                                        for detector in self.detectors],
+                                        for detector in self.detectors]
+                        + [manifest.detection_key
+                           for manifest in self.manifests],
+                        detector_statuses=detector_statuses,
                         failed_detectors=failed_detectors,
                         project_stats=project_stats,
                         docker_stats=docker_stats,
@@ -170,7 +222,9 @@ class ScanWorkflow:
                     failed_detectors=failed_detectors,
                     docker_context=docker_ctx,
                     coverage=coverage,
-                    mcp_refs=mcp_refs))
+                    mcp_refs=mcp_refs,
+                    enrichments=enrichments,
+                    manifests=self.manifests))
             identity_shadow = write_identity_shadow(session, self.engine,
                                                     merged, facts)
             if identity_shadow.get("error"):
@@ -194,7 +248,7 @@ class ScanWorkflow:
                                     "events": 0, "runtime": 0, "protocol": 0,
                                     "claims": 0, "unattributed": 0,
                                     "error": str(exc)}
-            rule_digests = _rule_digests(self.framework_rules, self.client_rules)
+            rule_digests = _rule_digests(self.framework_rules, self.manifests)
             try:
                 evidence_stats = write_scan_evidence(
                     session, scan_id=scan_id, assets=merged,
@@ -279,6 +333,35 @@ def _docker_context(contributions) -> dict:
             "projects_seen": set(), "links": {}, "error": "disabled"}
 
 
+def _mcp_stats(contributions) -> dict:
+    """Merge MCP diagnostics/stats across manifest, workspace and legacy stages."""
+    refs = 0
+    stdio = 0
+    network = 0
+    roots = 0
+    unreadable = 0
+    diagnostics: dict[str, str] = {}
+    error: str | None = None
+    for contribution in contributions:
+        if contribution.provider not in ("manifests", "mcp-workspace",
+                                         "mcp-config"):
+            continue
+        refs += len(contribution.mcp_refs)
+        stdio += sum(1 for ref in contribution.mcp_refs
+                     if ref.transport == "stdio")
+        network += sum(1 for ref in contribution.mcp_refs
+                       if ref.transport not in ("stdio", "unknown"))
+        stats = contribution.stats or {}
+        roots = max(roots, int(stats.get("roots") or 0))
+        unreadable += int(stats.get("files_unreadable") or 0)
+        diagnostics.update(stats.get("diagnostics") or {})
+        if stats.get("error"):
+            error = str(stats["error"])
+    return {"refs": refs, "stdio": stdio, "network": network, "roots": roots,
+            "files_unreadable": unreadable, "diagnostics": diagnostics,
+            **({"error": error} if error else {})}
+
+
 def run_scan_now(services, *, active: bool = False, docker: bool = True) -> dict:
     """Run one scan under the process-wide lock; return the API summary."""
     from sqlalchemy import func, select
@@ -293,7 +376,10 @@ def run_scan_now(services, *, active: bool = False, docker: bool = True) -> dict
     services.scan_run.started_at = utc_now_iso()
     services.scan_run.mode = mode
     try:
+        from agent_detector.domains.discovery.manifest.loader import load_manifests
+        manifests = load_manifests().manifests
         result = ScanWorkflow(services.engine, matrix=services.matrix,
+                              manifests=manifests,
                               docker_enabled=docker).run(active=active)
         with services.session() as session:
             entities = EntityRepository(session).list_agents()

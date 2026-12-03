@@ -28,13 +28,10 @@ from agent_detector.infra.config import (CONTROLLED_TRACE_MAX_RECORDS,
                                         MCP_PROBE_MAX_ENDPOINTS,
                                         MCP_PROBE_TIMEOUT)
 from agent_detector.domains.discovery.sources.agents import LoadedMatrix
-from agent_detector.domains.discovery.scanner.build import build_detectors
 from agent_detector.domains.discovery.sources.deps import interest_names, scan_project_dependencies
 from agent_detector.domains.discovery.sources.frameworks import ApplicationBundle, detect_frameworks
-from agent_detector.domains.discovery.scanner.registry import Detector
 from agent_detector.domains.discovery.scanner.resolver import resolve_projects, runtime_of
 from agent_detector.domains.discovery.sources.docker_agents import scan_docker_agents
-from agent_detector.domains.discovery.sources.mcp import McpConfigReference, scan_mcp_configs
 from agent_detector.contracts.models import DetectedAsset, HostFacts
 from agent_detector.domains.discovery.probes.http import probe_facts
 from agent_detector.domains.discovery.probes.mcp_protocol import probe_mcp_endpoints
@@ -82,9 +79,9 @@ def _discover_self_built(facts: HostFacts,
                     "error": str(exc)}
 
 
-def _discover_docker(framework_rules: list, client_rules: list, hostname: str, *,
+def _discover_docker(framework_rules: list, hostname: str, *,
                      enabled: bool = True, cache_store=None,
-                     engine_key: str = "local"
+                     engine_key: str = "local", client=None, snapshot=None
                      ) -> tuple[list[ApplicationBundle], list[DetectedAsset],
                                dict, dict]:
     """Docker channel stage, isolated like ``_discover_self_built``.
@@ -107,7 +104,7 @@ def _discover_docker(framework_rules: list, client_rules: list, hostname: str, *
                                                          "stores": 0}}
     try:
         outcome = scan_docker_agents(framework_rules, hostname,
-                                     client_rules=client_rules,
+                                     client=client, snapshot=snapshot,
                                      probe_cache_store=cache_store,
                                      engine_key=engine_key)
     except Exception as exc:  # isolated like a failing detector
@@ -126,45 +123,6 @@ def _discover_docker(framework_rules: list, client_rules: list, hostname: str, *
                "degraded": int(outcome.stats.get("degraded") or 0),
                "error": outcome.stats.get("error")}
     return outcome.bundles, outcome.assets, context, outcome.stats
-
-
-def _discover_mcp_configs(home: Path | None, bundles: list,
-                          facts: HostFacts) -> tuple[list[McpConfigReference], dict]:
-    """MCP config discovery as its own isolated stage (like the docker one).
-
-    User-scope configs come from the home directory; project-scope configs
-    from every project root the self-built stage resolved plus local process
-    working directories. ``scan_mcp_configs`` already degrades per file, so a
-    single broken config never fails the stage; the guard only trips when the
-    stage itself crashes. The returned references carry no command/args/env —
-    names, transport and sanitized endpoints only (contract C10).
-    """
-    try:
-        roots: set[str] = set()
-        for bundle in bundles:
-            root = getattr(getattr(bundle, "project", None), "root", "")
-            if root:
-                roots.add(str(root))
-        for proc in facts.processes:
-            if proc.cwd and not proc.container_id:
-                roots.add(proc.cwd)
-        diagnostics: dict[str, str] = {}
-        refs = scan_mcp_configs(home, project_roots=sorted(roots),
-                                diagnostics=diagnostics)
-        stats = {"refs": len(refs),
-                 "roots": len(roots),
-                 "stdio": sum(1 for ref in refs if ref.transport == "stdio"),
-                 "network": sum(1 for ref in refs
-                                if ref.transport not in ("stdio", "unknown")),
-                 "files_unreadable": sum(1 for state in diagnostics.values()
-                                         if state == "unreadable"),
-                 "diagnostics": diagnostics}
-        return refs, stats
-    except Exception as exc:  # isolated like a failing detector
-        logger.warning("mcp config discovery failed: %s", exc)
-        return [], {"refs": 0, "roots": 0, "stdio": 0, "network": 0,
-                    "files_unreadable": 0, "diagnostics": {},
-                    "error": str(exc)}
 
 
 def merge_assets(assets: list[DetectedAsset]) -> list[DetectedAsset]:
@@ -231,15 +189,20 @@ def correlate_assets(assets: list[DetectedAsset]) -> list[DetectedAsset]:
 
 
 def _rule_digests(*rule_groups) -> dict[str, str]:
-    """Content digest per rule id; provenance for every claim."""
+    """Content digest per rule id; provenance for every claim.
+
+    Manifests key by ``detection_key`` (the legacy asset/detector key), so a
+    migrated product's claim provenance stays on the same rule id.
+    """
     digests: dict[str, str] = {}
     for rules in rule_groups:
         for rule in rules or ():
+            key = getattr(rule, "detection_key", None) or getattr(rule, "id", "")
             try:
                 payload = rule.model_dump_json()
             except AttributeError:
                 payload = str(rule)
-            digests[rule.id] = hashlib.sha256(
+            digests[key] = hashlib.sha256(
                 payload.encode("utf-8")).hexdigest()[:48]
     return digests
 

@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 
 from agent_detector.contracts.models import ProcessInfo
-from agent_detector.contracts.fingerprints import ClientRule, ProcessSpec
+from agent_detector.contracts.fingerprints import ProcessSpec
 
 
 @dataclass(frozen=True)
@@ -60,11 +60,5 @@ def match_process_spec(spec: ProcessSpec | None, proc: ProcessInfo,
     return None
 
 
-def match_client_process(rule: ClientRule, proc: ProcessInfo,
-                         excludes: tuple[re.Pattern, ...] | None = None) -> str | None:
-    """Legacy client-rule entry point (removed with the old engine)."""
-    return match_process_spec(rule.process, proc, excludes)
-
-
 __all__ = ["ProcessFingerprint", "process_text", "compile_excludes",
-           "match_process_spec", "match_client_process"]
+           "match_process_spec"]

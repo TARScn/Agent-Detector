@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from agent_detector.domains.discovery.fingerprints.loader import load_rules
+from agent_detector.domains.discovery.manifest.loader import load_manifests
 from agent_detector.contracts.fingerprints import FrameworkRule
 from agent_detector.infra.docker import client as dockerapi
 from agent_detector.domains.discovery.sources import docker_agents
@@ -30,7 +30,11 @@ LANGCHAIN_RULE = FrameworkRule.model_validate({
     "dependencies": {"any": ["langchain", "langchain-core", "@langchain/core"]},
 })
 
-CLIENT_RULES = list(load_rules().client_rules)
+# Docker-capable manifests drive the generic container-client loop.
+CONTAINER_PRODUCTS = [
+    manifest.container_product
+    for manifest in load_manifests().manifests
+    if manifest.container is not None]
 
 HINTS = docker_agents.load_docker_hints()
 CID = "abcdef123456" + "0" * 52
@@ -205,7 +209,7 @@ def test_openclaw_container_client_identified():
     client = FakeAPIClient(containers=[listing], archives=archives, tops=tops,
                            inspects=inspects)
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE, LANGGRAPH_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE, LANGGRAPH_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=client, hints=HINTS)
     (asset,) = outcome.assets
     # detector = rule.id（通用容器 client 机制），不再是通道标记 "docker"
@@ -265,7 +269,7 @@ def n8n_container_client(*, state="running"):
 
 def test_n8n_container_platform_plus_langchain_assets():
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=n8n_container_client(), hints=HINTS)
     assert outcome.stats["candidates"] == 1  # 镜像词 n8n（静态 + 规则合并）
     # 平台资产：包元数据给版本，改名后的进程给 RUNNING
@@ -291,7 +295,7 @@ def test_n8n_container_platform_plus_langchain_assets():
 
 def test_n8n_stopped_container_keeps_platform_without_running():
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=n8n_container_client(state="exited"), hints=HINTS)
     (platform,) = outcome.assets
     assert "RUNNING" not in state_values(platform)
@@ -363,7 +367,7 @@ def dify_client(*, compose=True, state="running", names=None):
 
 def test_dify_compose_containers_merge_into_one_asset():
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE, LANGGRAPH_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE, LANGGRAPH_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=dify_client(), hints=HINTS)
     assert outcome.stats["candidates"] == 5  # 镜像词 dify：五个容器全进深扫
     assert outcome.bundles == []  # pyproject 无框架兴趣名：不造框架资产
@@ -391,7 +395,7 @@ def test_dify_web_container_stays_out_of_the_asset():
     """web（Next.js）无 /app/api 证据、进程无独有 token：只作候选不参与资产。
     仅剩一个成员时无需归并，保持每容器资产。"""
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=dify_client(names={"docker-api-1", "docker-web-1"}), hints=HINTS)
     assert outcome.stats["candidates"] == 2  # web 也过了镜像词筛选
     (asset,) = outcome.assets
@@ -403,7 +407,7 @@ def test_dify_web_container_stays_out_of_the_asset():
 def test_dify_without_compose_labels_stays_per_container():
     """无 compose 标签（非 compose 部署）→ 不归并，每容器一资产。"""
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=dify_client(compose=False), hints=HINTS)
     assert len(outcome.assets) == 4
     assert all(a.detector == "dify" for a in outcome.assets)
@@ -414,7 +418,7 @@ def test_dify_without_compose_labels_stays_per_container():
 def test_single_container_compose_product_keeps_container_scope():
     """单容器 compose 项目：合并结果与原资产等价，保留每容器 asset_id。"""
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=dify_client(names={"docker-api-1"}), hints=HINTS)
     (asset,) = outcome.assets
     assert asset.asset_id == docker_agents.build_asset_id(
@@ -423,7 +427,7 @@ def test_single_container_compose_product_keeps_container_scope():
 
 def test_dify_stopped_stack_keeps_states_without_running():
     outcome = docker_agents.scan_docker_agents(
-        [LANGCHAIN_RULE], "h", client_rules=CLIENT_RULES,
+        [LANGCHAIN_RULE], "h", container_products=CONTAINER_PRODUCTS,
         client=dify_client(state="exited"), hints=HINTS)
     (asset,) = outcome.assets
     assert state_values(asset) == {"INSTALLED", "CONFIGURED"}

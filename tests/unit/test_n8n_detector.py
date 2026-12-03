@@ -1,8 +1,7 @@
-"""n8n 宿主 client_rule：npm 全局安装 + 数据目录 + 进程命令行（跨 OS 布局）。
+"""n8n 宿主发现：npm 全局安装 + 数据目录 + 进程命令行（跨 OS 布局）。
 
-宿主布局（Windows %APPDATA%\\npm\\node_modules、Linux /usr/local|usr/lib、
-npm root -g 兜底）由 engine.npm_global_roots 承担；本文件用注入的
-npm_global_root 验证规则本身的行为。
+包根探测由 ToolRuntime.npm_roots 承担；本文件用注入的 npm_global_root
+验证 Manifest 本身的行为。
 """
 from __future__ import annotations
 
@@ -10,20 +9,17 @@ import json
 
 from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
 from agent_detector.contracts.models import HostFacts, ProcessInfo
-from agent_detector.domains.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.domains.discovery.fingerprints.loader import load_rules
-from agent_detector.domains.discovery.sources.agents import load_agent_matrix
+from manifest_support import ManifestDetector, manifest_for
 
 
-def n8n_rule():
-    return next(rule for rule in load_rules().client_rules if rule.id == "n8n")
+def n8n_manifest():
+    return manifest_for("n8n")
 
 
 def detector_for(home):
     # 显式 npm root + 关闭活探测，测试与真机状态隔离
-    return ClientRuleDetector(n8n_rule(), home=home,
-                              npm_global_root=home / "npm-root" / "node_modules",
-                              run_npm_lookup=False)
+    return ManifestDetector(n8n_manifest(), home,
+                            npm_global_root=home / "npm-root" / "node_modules")
 
 
 def build_home(tmp_path, *, version="2.44.7", package=True, data_dir=True):
@@ -88,7 +84,9 @@ def test_clean_home_claims_nothing(tmp_path):
     assert detector_for(home).detect(facts(proc)) == []
 
 
-def test_matrix_entry_and_no_hook_adapter():
-    entry = load_agent_matrix().for_type("n8n")
-    assert entry is not None and entry.name == "n8n"
-    assert entry.discovery == "P1" and entry.protect == "PLANNED"
+def test_manifest_entry_and_no_hook_adapter():
+    manifest = n8n_manifest()
+    assert manifest.name == "n8n"
+    assert manifest.asset_type is AssetType.AGENT_PLATFORM
+    assert manifest.capabilities["discovery"] == "P1"
+    assert manifest.capabilities["protect"] == "PLANNED"

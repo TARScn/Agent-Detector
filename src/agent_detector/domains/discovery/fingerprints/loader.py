@@ -1,10 +1,9 @@
-"""Loads declarative rule files for the detection engine.
+"""Loads self-built framework rules.
 
-Rule sources, in order: the YAML files packaged under data/fingerprints/,
-then AGENT_DETECTOR_RULES_DIR (or an explicit extra_dir). A client rule in a
-later directory with the same id replaces the packaged one. A broken file is
-recorded as an error and skipped — it never brings the scanner down (plan
-section 8.1).
+Named products live in Agent Manifests (``data/manifests`` and
+``AGENT_DETECTOR_MANIFESTS_DIR``); this loader only owns the dependency-driven
+``framework_rule`` data. A broken file is recorded as an error and skipped —
+it never brings the scanner down (plan section 8.1).
 """
 import logging
 import os
@@ -15,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from agent_detector.contracts.fingerprints import ClientRule, FrameworkRule
+from agent_detector.contracts.fingerprints import FrameworkRule
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,6 @@ class RuleError:
 
 @dataclass
 class LoadedRules:
-    client_rules: list[ClientRule] = field(default_factory=list)
     framework_rules: list[FrameworkRule] = field(default_factory=list)
     errors: list[RuleError] = field(default_factory=list)
 
@@ -47,7 +45,6 @@ def load_rules(extra_dir: Path | str | None = None) -> LoadedRules:
     if extra_dir:
         sources.append(Path(extra_dir))
 
-    client: dict[str, ClientRule] = {}
     frameworks: dict[str, FrameworkRule] = {}
     errors: list[RuleError] = []
     for source in sources:
@@ -58,21 +55,23 @@ def load_rules(extra_dir: Path | str | None = None) -> LoadedRules:
                 continue
             try:
                 kind = data.get("kind")
-                if kind == "client_rule":
-                    rule = ClientRule.model_validate(data)
-                    client[rule.id] = rule
-                elif kind == "framework_rule":
+                if kind == "framework_rule":
                     rule = FrameworkRule.model_validate(data)
                     frameworks[rule.id] = rule
+                elif kind == "client_rule":
+                    # Removed in Stage 3; keep the failure visible instead of
+                    # silently ignoring an operator's override directory.
+                    errors.append(RuleError(
+                        str(file),
+                        "client_rule is no longer supported; use an "
+                        "Agent Manifest"))
                 else:
                     errors.append(RuleError(str(file), f"unknown kind {kind!r}"))
             except Exception as exc:
                 errors.append(RuleError(str(file), str(exc)))
     for error in errors:
         logger.warning("rule file skipped: %s: %s", error.file, error.error)
-    return LoadedRules(client_rules=list(client.values()),
-                       framework_rules=list(frameworks.values()),
-                       errors=errors)
+    return LoadedRules(framework_rules=list(frameworks.values()), errors=errors)
 
 
 def _yaml_files(rules_dir) -> list:

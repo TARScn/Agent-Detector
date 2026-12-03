@@ -63,7 +63,8 @@ from agent_detector.infra.process.registry_snapshot import write_process_snapsho
 from agent_detector.application.runtime.collector_status import write_collector_status
 from agent_detector.contracts.enums import RiskLevel
 from agent_detector.contracts.models import ProcessInfo
-from agent_detector.domains.discovery.fingerprints.loader import load_rules
+from agent_detector.domains.discovery.manifest.loader import (
+    load_manifests, process_fingerprints)
 from sqlalchemy import select
 
 from agent_detector.infra.db.tables import (AgentInstanceRow, BehaviorEventRow,
@@ -133,9 +134,9 @@ class BehaviorIngestService:
         self.graph = graph or ProcessGraph()
         loaded = load_behavior_rules(rules_dir)
         self.loaded_rules = loaded
-        fingerprint_rules = load_rules()
-        self._client_rules = fingerprint_rules.client_rules
-        self._rule_errors = list(loaded.errors) + list(fingerprint_rules.errors)
+        loaded_manifests = load_manifests()
+        self._fingerprints = process_fingerprints(loaded_manifests.manifests)
+        self._rule_errors = list(loaded.errors) + list(loaded_manifests.errors)
 
         self._parser = AuditLogParser()
         self._reader: TailReader | None = None
@@ -644,7 +645,7 @@ class BehaviorIngestService:
             logger.exception("asset attribution lookup failed")
         return AgentAttributor(hostname=platform.node() or "localhost", graph=self.graph,
                                pid_map=pid_map, known_asset_ids=known,
-                               client_rules=self._client_rules,
+                               fingerprints=self._fingerprints,
                                home=Path.home(),
                                container_map=container_map)
 

@@ -31,6 +31,7 @@ def build_scan_coverage(*, processes_count: int, process_source: str,
                         max_projects: int,
                         max_containers: int,
                         docker_scope_key: str = "local",
+                        detector_statuses: dict[str, str] | None = None,
                         mcp_stats: dict | None = None,
                         mcp_probe_statuses: dict[str, str] | None = None,
                         mcp_probe_active: bool = False
@@ -38,6 +39,8 @@ def build_scan_coverage(*, processes_count: int, process_source: str,
     """Assemble host, product-rule, project, Docker, container and MCP scopes."""
     graph = CoverageGraph()
     failed = _normalized_failed(failed_detectors)
+    explicit = {name: status.upper()
+                for name, status in (detector_statuses or {}).items()}
 
     graph.add(CoverageScope(
         scope_type="host_process_enumeration", scope_key="host",
@@ -49,6 +52,11 @@ def build_scan_coverage(*, processes_count: int, process_source: str,
         status = (CoverageStatus.FAILED
                   if name in failed or name.replace("-", "_") in failed
                   else _COMPLETE)
+        marked = explicit.get(name) or explicit.get(name.replace("-", "_"))
+        if marked == "PARTIAL":
+            status = CoverageStatus.PARTIAL
+        elif marked == "FAILED":
+            status = CoverageStatus.FAILED
         graph.add(CoverageScope(
             scope_type="product_rule", scope_key=name,
             source="fingerprints", own_status=status,

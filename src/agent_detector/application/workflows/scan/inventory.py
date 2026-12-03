@@ -23,10 +23,9 @@ from sqlalchemy.orm import Session
 from agent_detector.domains.discovery.sources.agents import LoadedMatrix, load_agent_matrix
 from agent_detector.domains.discovery.sources.deps import interest_names
 from agent_detector.domains.discovery.fingerprints.loader import load_rules
-from agent_detector.domains.discovery.sources.llm_config import endpoints_for
-from agent_detector.domains.discovery.sources.mcp import for_agent as mcp_for_agent
-from agent_detector.domains.discovery.sources.mcp import McpConfigReference, legacy_servers
-from agent_detector.domains.discovery.sources.mcp import scan_mcp_configs
+from agent_detector.domains.discovery.sources.mcp import (McpConfigReference,
+                                                  for_agent as mcp_for_agent,
+                                                  legacy_servers)
 from agent_detector.contracts.enums import (AssetState, AssetType, HookState, ProtectionStatus,
                                          VersionSource)
 from agent_detector.application.workflows.scan.state_resolver import (ABSENT, FAILED,
@@ -83,20 +82,20 @@ class InventoryBuilder:
 
     def __init__(self, *, home: Path | None = None, matrix: LoadedMatrix | None = None,
                  telemetry_sources: tuple[str, ...] = ("netmon",),
-                 client_rules: list | None = None,
+                 manifests: list | None = None,
                  framework_ids: set[str] | None = None,
                  framework_rules: list | None = None):
         self.home = Path(home) if home else Path.home()
         self.matrix = matrix or load_agent_matrix()
         self.telemetry_sources = telemetry_sources
-        if client_rules is None:
+        self._manifest_by_key = {
+            manifest.detection_key: manifest
+            for manifest in (manifests or ())}
+        if framework_rules is None:
             loaded = load_rules()
-            client_rules = loaded.client_rules
             if framework_ids is None:
                 framework_ids = {rule.id for rule in loaded.framework_rules}
-            if framework_rules is None:
-                framework_rules = loaded.framework_rules
-        self._rule_by_id = {rule.id: rule for rule in client_rules}
+            framework_rules = loaded.framework_rules
         self._framework_ids = framework_ids or set()
         self._framework_rules = {rule.id: rule for rule in (framework_rules or [])}
         deps = {name for rule in self._framework_rules.values()
@@ -104,6 +103,7 @@ class InventoryBuilder:
         self._verification_interest = interest_names(deps)
         self.mcp_refs: list[McpConfigReference] = []
         self.mcp_servers: list = []
+        self._enrichments: dict = {}
         self.warnings: list[str] = []
         # Evidence only: presence observations for entities that did not show
         # up in this scan. The scan coordinator writes them as claims; the
@@ -115,14 +115,16 @@ class InventoryBuilder:
         self._coverage = None
 
     def refresh_mcp(self, refs: list[McpConfigReference] | None = None) -> None:
-        """Adopt the scan stage's config references, or scan the home ourselves.
+        """Adopt the scan stage's config references.
 
-        The scan coordinator passes the full user+project reference list; a
-        broken config must not break a scan, so every failure degrades to a
-        warning with the legacy view emptied.
+        The scan coordinator passes the full user+project reference list
+        collected by the manifest and workspace providers; a broken config
+        must not break a scan, so every failure degrades to a warning with the
+        legacy view emptied. Standalone callers without a provider pipeline
+        pass an explicit list (tests) or get an empty view.
         """
         try:
-            self.mcp_refs = list(refs) if refs is not None else scan_mcp_configs(self.home)
+            self.mcp_refs = list(refs or ())
             self.mcp_servers = legacy_servers(self.mcp_refs)
         except Exception as exc:  # a broken MCP config must not break a scan
             self.mcp_refs = []
@@ -135,7 +137,8 @@ class InventoryBuilder:
                    failed_detectors: tuple[str, ...] | set[str] = (),
                    docker_context: dict | None = None,
                    coverage=None,
-                   mcp_refs: list[McpConfigReference] | None = None) -> list[dict]:
+                   mcp_refs: list[McpConfigReference] | None = None,
+                   enrichments: list | None = None) -> list[dict]:
         """Upsert Agent assets/instances for one scan; returns the asset dicts.
 
         ``app_links`` maps a self-built framework asset id to its application
@@ -154,6 +157,7 @@ class InventoryBuilder:
         self.observations = []
         self.unverified = {}
         self._coverage = coverage
+        self._enrichments = {item.asset_id: item for item in (enrichments or ())}
         self.refresh_mcp(mcp_refs)
         processes = {proc.pid: proc for proc in facts.processes}
         app_links = app_links or {}
@@ -171,12 +175,16 @@ class InventoryBuilder:
                             and asset.detector in self._framework_ids)
             if not (is_client or is_platform or is_framework):
                 continue
-            entry = self.matrix.for_type(self._agent_key(asset))
-            agent_type = entry.id if entry else self._agent_key(asset)
+            manifest = self._manifest_by_key.get(asset.detector or "")
+            entry = (None if manifest is not None
+                     else self.matrix.for_type(self._agent_key(asset)))
+            agent_type = (manifest.id if manifest is not None
+                          else entry.id if entry else self._agent_key(asset))
             link = app_links.get(asset.asset_id) if is_framework else None
             container = container_links.get(asset.asset_id)
             item = self._inventory_item(asset, agent_type, entry, link=link,
-                                        container=container)
+                                        container=container,
+                                        manifest=manifest)
             # Canonical attributes/locations are written by write_scan_evidence
             # after identity shadow; this builder only constructs instances.
             seen_asset_ids.add(asset.asset_id)
@@ -533,19 +541,31 @@ class InventoryBuilder:
 
     def _inventory_item(self, asset: DetectedAsset, agent_type: str, entry,
                         *, link: dict | None = None,
-                        container: dict | None = None) -> AgentInventoryItem:
-        adapter = get_adapter(agent_type)
+                        container: dict | None = None,
+                        manifest=None) -> AgentInventoryItem:
+        adapter = get_adapter(manifest.hook_adapter if manifest is not None
+                              else agent_type)
+        enrichment = self._enrichments.get(asset.asset_id)
         hook_state = HookState.UNSUPPORTED
         notes: list[str] = []
-        if adapter is not None:
+        if enrichment is not None and enrichment.hook_state:
+            try:
+                hook_state = HookState(enrichment.hook_state)
+            except ValueError:
+                hook_state = HookState.UNKNOWN
+            notes.extend(enrichment.hook_notes)
+        elif adapter is not None:
             installation = inspect_hook(adapter, self.home if self.home != Path.home() else None)
             hook_state = installation.state
             notes.extend(installation.notes)
-        elif entry is not None and entry.hook is None:
+        elif (manifest is not None and manifest.hook_adapter is None) \
+                or (entry is not None and entry.hook is None):
             notes.append("前置拦截未适配：仅被动监测（不会阻断）")
-        elif entry is None:
+        elif manifest is None and entry is None:
             notes.append("未适配的 Agent：能力不做保证")
-        if entry is not None:
+        if manifest is not None:
+            notes.extend(manifest.notes)
+        elif entry is not None:
             notes.extend(entry.notes)
         if container:
             # compose 归并资产：主容器只是代表，备注交代整个部署的规模
@@ -555,21 +575,31 @@ class InventoryBuilder:
             extra = f"，共 {len(members)} 个容器" if len(members) > 1 else ""
             notes.insert(0, f"容器资产：{container.get('image', '')}"
                             f"（{container.get('state', '')}{scope}{extra}）")
-        capabilities = entry.capabilities() if entry else {
-            "discovery": "P2", "monitor": "P2", "protect": "PLANNED"}
-        rule = self._rule_by_id.get(asset.detector or "")
-        llm_endpoints = [endpoint.to_dict() for endpoint in
-                         endpoints_for(rule, home=self.home)] if rule else []
+        if manifest is not None:
+            capabilities = dict(manifest.capabilities) or {
+                "discovery": "P2", "monitor": "P2", "protect": "PLANNED"}
+        else:
+            capabilities = entry.capabilities() if entry else {
+                "discovery": "P2", "monitor": "P2", "protect": "PLANNED"}
+        if enrichment is not None and enrichment.llm_endpoints:
+            llm_endpoints = [dict(endpoint)
+                             for endpoint in enrichment.llm_endpoints]
+        else:
+            llm_endpoints = []
         # Self-built framework asset: name carries the project so several
         # LangChain projects stay distinguishable in one list.
-        name = entry.name if entry else asset.name
+        if manifest is not None:
+            name = manifest.name
+        else:
+            name = entry.name if entry else asset.name
         if link:
             name = f"{name} · {link.get('app_name', '')}".rstrip(" ·")
             notes.insert(0, "自建框架资产：由项目依赖元数据识别（非进程名匹配）")
         return AgentInventoryItem(
             asset_id=asset.asset_id, agent_type=agent_type,
             name=name,
-            vendor=entry.vendor if entry else "",
+            vendor=(manifest.vendor if manifest is not None
+                    else entry.vendor if entry else ""),
             version=asset.version, states=tuple(sorted(asset.states, key=str)),
             confidence=asset.confidence,
             protection=protection_for(hook_state, asset.states,

@@ -23,7 +23,7 @@ from agent_detector.infra.db.tables import (EntityAttributeRow, EntityLocationRo
 
 
 def _builder() -> InventoryBuilder:
-    return InventoryBuilder(client_rules=[], framework_ids=set(),
+    return InventoryBuilder(manifests=[], framework_ids=set(),
                             framework_rules=[])
 
 

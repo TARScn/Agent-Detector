@@ -44,7 +44,6 @@ from agent_detector.contracts.enums import AssetState, AssetType, EvidenceKind, 
 from agent_detector.contracts.identity import build_asset_id
 from agent_detector.contracts.models import (ComponentInfo, DetectedAsset, Evidence, ProcessInfo,
                                         ProjectInfo, VersionInfo)
-from agent_detector.contracts.manifest import ContainerProduct
 from agent_detector.contracts.security import redact
 from agent_detector.infra.docker import client as dockerapi
 from agent_detector.domains.discovery.sources.deps import (components_from_lock_text,
@@ -128,7 +127,6 @@ def load_docker_hints(data_file: Path | str | None = None) -> dict[str, set[str]
 
 def scan_docker_agents(framework_rules: list, hostname: str, *,
                        container_products: tuple = (),
-                       client_rules: list | tuple = (),
                        client=None,
                        snapshot=None,
                        hints: dict[str, set[str]] | None = None,
@@ -163,16 +161,6 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
     conclude absence.
     """
     outcome = DockerScanOutcome()
-    if client_rules:
-        # Transitional bridge: the legacy engine still passes ClientRule
-        # objects; the manifest path passes ContainerProduct directly.
-        container_products = tuple(container_products) + tuple(
-            ContainerProduct(id=rule.id, name=rule.name,
-                             asset_type=rule.asset_type,
-                             confidence=rule.confidence,
-                             container=rule.container)
-            for rule in client_rules
-            if getattr(rule, "container", None) is not None)
     if client is None:
         try:
             client = dockerapi.build_client(DOCKER_TIMEOUT_S)

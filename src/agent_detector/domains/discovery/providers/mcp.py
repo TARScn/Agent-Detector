@@ -1,4 +1,4 @@
-"""MCP config and runtime/protocol providers."""
+"""MCP runtime/protocol provider (stdio correlation + HTTP probing)."""
 from __future__ import annotations
 
 import logging
@@ -6,19 +6,6 @@ import logging
 from agent_detector.contracts.discovery import DiscoveryContribution
 
 logger = logging.getLogger(__name__)
-
-
-class McpConfigProvider:
-    name = "mcp-config"
-
-    def collect(self, ctx) -> DiscoveryContribution:
-        from agent_detector.domains.discovery.stages import _discover_mcp_configs
-
-        refs, stats = _discover_mcp_configs(ctx.home, list(ctx.bundles),
-                                            ctx.facts)
-        return DiscoveryContribution(
-            provider=self.name, mcp_refs=refs, stats=stats,
-            failed=bool(stats.get("error")))
 
 
 class McpRuntimeProvider:
@@ -38,8 +25,9 @@ class McpRuntimeProvider:
         agent_pids = {pid for asset in ctx.assets if asset.asset_type in (
             AssetType.AGENT_CLIENT, AssetType.AGENT_PLATFORM)
             for pid in asset.running_pids}
+        hints = list(getattr(ctx, "stdio_hints", ()) or ())
         runs = correlate_stdio_processes(refs, ctx.facts, agent_pids,
-                                         home=ctx.home)
+                                         home=ctx.home, hints=hints)
         probes = []
         errors = []
         if ctx.active and MCP_PROBE_MAX_ENDPOINTS > 0:
@@ -58,3 +46,6 @@ class McpRuntimeProvider:
                    "probes_verified": sum(1 for probe in probes
                                           if probe.status == "verified")},
             failed=bool(errors))
+
+
+__all__ = ["McpRuntimeProvider"]

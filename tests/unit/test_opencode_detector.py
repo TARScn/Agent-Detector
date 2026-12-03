@@ -1,15 +1,14 @@
-"""OpenCode detection tests: rule loaded from the packaged YAML, run against
-a fabricated home directory. Proves the YAML rule drives the engine."""
+"""OpenCode detection tests: the packaged manifest runs against a fabricated
+home directory. Proves the YAML manifest (not code) drives detection."""
 import json
 
-from agent_detector.domains.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.domains.discovery.fingerprints.loader import load_rules
 from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
 from agent_detector.contracts.models import HostFacts, ProcessInfo
+from manifest_support import ManifestDetector, manifest_for
 
 
-def opencode_rule():
-    return next(r for r in load_rules().client_rules if r.id == "opencode")
+def opencode_manifest():
+    return manifest_for("opencode")
 
 
 def make_facts(processes=(), hostname="host-a"):
@@ -47,9 +46,8 @@ def build_home(tmp_path, npm=None, installer=False, data_dir=False,
 
 def detector_for(home):
     # Explicit npm root + no lookup keeps tests away from the real machine state.
-    return ClientRuleDetector(opencode_rule(), home=home,
-                              npm_global_root=home / "npm-root" / "node_modules",
-                              run_npm_lookup=False)
+    return ManifestDetector(opencode_manifest(), home,
+                            npm_global_root=home / "npm-root" / "node_modules")
 
 
 def test_full_install_with_running_process(tmp_path):
@@ -137,15 +135,11 @@ def test_asset_id_is_stable_across_scans(tmp_path):
     assert first[0].asset_id.startswith("opencode--")
 
 
-def test_agent_matrix_maps_opencode_rule_to_opencode_entry():
-    """规则 id 必须命中 agents.yaml 的 opencode 条目；该产品无 Hook 适配器，
-    能力矩阵应如实标注 protect=PLANNED（仅发现与监测）。"""
-    from agent_detector.domains.discovery.sources.agents import load_agent_matrix
+def test_manifest_declares_opencode_without_hook():
+    """OpenCode 无 Hook 适配器，能力矩阵应如实标注 protect=PLANNED。"""
     from agent_detector.domains.interception.hooks.registry import get_adapter
 
-    matrix = load_agent_matrix()
-    entry = matrix.for_type(opencode_rule().id)
-    assert entry is not None
-    assert entry.id == "opencode"
-    assert entry.capabilities()["protect"] == "PLANNED"
-    assert get_adapter(opencode_rule().id) is None
+    manifest = opencode_manifest()
+    assert manifest.capabilities["protect"] == "PLANNED"
+    assert manifest.hook_adapter is None
+    assert get_adapter(manifest.detection_key) is None

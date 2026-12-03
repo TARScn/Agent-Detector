@@ -21,6 +21,7 @@ from agent_detector.contracts.enums import AssetState, AssetType
 from agent_detector.contracts.models import (DetectedAsset, HostFacts, ProcessInfo,
                                         VersionInfo)
 from agent_detector.domains.discovery import stages as scan_service
+from agent_detector.domains.discovery.manifest.loader import load_manifests
 from agent_detector.application.workflows.scan.runner import run_scan
 from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
 from agent_detector.infra.db.tables import (ClaimRow, McpConfigRefRow,
@@ -163,9 +164,11 @@ def test_local_scan_flow_double_scan_and_process_death(
         monkeypatch.setattr(scan_service, "collect_host_facts", lambda: live)
 
         first = run_scan(engine, active=True, home=home,
-                         docker_enabled=False, detectors=[_Detector()])
+                         docker_enabled=False, detectors=[],
+                         manifests=load_manifests().manifests)
         with Session(engine) as session:
-            entity = IdentityRepository(session).resolve_alias("claude--1")
+            entity = next(item["entity_id"] for item in first["entity_inventory"]
+                          if item["agent_type"] == "claude_code")
             assert entity
             refs = session.scalars(select(McpConfigRefRow)).all()
             assert len(refs) == 3
@@ -198,7 +201,8 @@ def test_local_scan_flow_double_scan_and_process_death(
 
         # Second scan: refs, snapshots and the finding alert are idempotent.
         run_scan(engine, active=True, home=home,
-                 docker_enabled=False, detectors=[_Detector()])
+                 docker_enabled=False, detectors=[],
+                 manifests=load_manifests().manifests)
         with Session(engine) as session:
             assert _count(session, McpConfigRefRow) == 3
             assert _count(session, McpToolSnapshotRow) == 2
@@ -208,7 +212,8 @@ def test_local_scan_flow_double_scan_and_process_death(
         gone = _facts(_proc(100, "claude.exe"))
         monkeypatch.setattr(scan_service, "collect_host_facts", lambda: gone)
         third = run_scan(engine, active=True, home=home,
-                         docker_enabled=False, detectors=[_Detector()])
+                         docker_enabled=False, detectors=[],
+                         manifests=load_manifests().manifests)
         with Session(engine) as session:
             stdio = session.scalars(select(McpConfigRefRow).where(
                 McpConfigRefRow.server_name == "stdio-fs")).one()

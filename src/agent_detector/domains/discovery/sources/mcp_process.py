@@ -25,8 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from agent_detector.contracts.models import HostFacts
-from agent_detector.domains.discovery.sources.mcp import (McpConfigReference,
-                                                  reload_stdio_launch_spec)
+from agent_detector.domains.discovery.sources.mcp import McpConfigReference
 
 # Ancestor walk depth: client → shell → interpreter → server fits easily.
 _MAX_ANCESTORS = 8
@@ -51,23 +50,29 @@ class StdioCorrelation:
 
 def correlate_stdio_processes(refs: list[McpConfigReference], facts: HostFacts,
                               agent_pids: set[int],
-                              home=None) -> list[StdioCorrelation]:
-    """Correlate every stdio reference against the process snapshot."""
+                              home=None, hints=()) -> list[StdioCorrelation]:
+    """Correlate every stdio reference against the process snapshot.
+
+    ``hints`` are the in-memory launch facts produced by
+    structured_mcp_extract in the same scan; every stdio ref is expected to
+    carry one (a ref without a hint is unreadable this round and reports
+    ``not_running``).
+    """
     results: list[StdioCorrelation] = []
     stdio_refs = [ref for ref in refs if ref.transport == "stdio"][:_MAX_REFS]
     if not stdio_refs:
         return results
 
+    hint_by_key = {hint.ref_key: hint for hint in (hints or ())}
     processes = {proc.pid: proc for proc in facts.processes}
     index = _ProcessIndex(processes)
     for ref in stdio_refs:
-        spec = reload_stdio_launch_spec(ref, home=home)
-        if spec is None:
-            # Entry vanished or unreadable between the two config reads.
+        hint = hint_by_key.get((ref.client, ref.config_path, ref.name))
+        if hint is None:
             results.append(StdioCorrelation(ref=ref, status="not_running"))
             continue
-        command = _base_name(spec.command)
-        candidates = index.candidates(command, spec.tokens)
+        command = _base_name(hint.command)
+        candidates = index.candidates(command, hint.tokens)
         if not candidates:
             results.append(StdioCorrelation(ref=ref, status="not_running"))
             continue

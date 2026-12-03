@@ -26,7 +26,7 @@ class _FakeProvider:
 def test_registry_provider_runs_without_workflow_changes(tmp_path):
     engine = make_engine(tmp_path / "db.sqlite3")
     workflow = ScanWorkflow(
-        engine, detectors=[], framework_rules=[], client_rules=[],
+        engine, detectors=[], framework_rules=[],
         docker_enabled=False, facts_provider=lambda: HostFacts("host", (), ()),
         providers=ProviderRegistry([_FakeProvider()]))
 

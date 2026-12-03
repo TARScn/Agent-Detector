@@ -1,15 +1,14 @@
-"""ZCode detection tests: rule loaded from the packaged YAML, run against
-a fabricated home directory. Proves the YAML rule drives the engine."""
+"""ZCode detection tests: the packaged manifest runs against a fabricated home
+directory. Proves the YAML manifest (not code) drives detection."""
 import json
 
-from agent_detector.domains.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.domains.discovery.fingerprints.loader import load_rules
 from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
 from agent_detector.contracts.models import HostFacts, ProcessInfo
+from manifest_support import ManifestDetector, manifest_for
 
 
-def zcode_rule():
-    return next(r for r in load_rules().client_rules if r.id == "zcode")
+def zcode_manifest():
+    return manifest_for("zcode")
 
 
 def make_facts(processes=(), hostname="host-a"):
@@ -41,9 +40,9 @@ def build_home(tmp_path, desktop=False, data_dir=False, config=None,
 
 
 def detector_for(home):
-    # No npm root involvement: the rule has no npm_packages probes, so the
-    # detector never consults the real machine's npm state.
-    return ClientRuleDetector(zcode_rule(), home=home, run_npm_lookup=False)
+    # No npm root involvement: the manifest has no npm_packages probes, so the
+    # runner never consults the real machine's npm state.
+    return ManifestDetector(zcode_manifest(), home)
 
 
 def desktop_main(pid=100):
@@ -209,15 +208,11 @@ def test_asset_id_is_stable_across_scans(tmp_path):
     assert first[0].asset_id.startswith("zcode--")
 
 
-def test_agent_matrix_maps_zcode_rule_to_zcode_entry():
-    """规则 id 必须命中 agents.yaml 的 zcode 条目；Hook 适配器未验证，
-    能力矩阵应如实标注 protect=UNVERIFIED。"""
-    from agent_detector.domains.discovery.sources.agents import load_agent_matrix
+def test_manifest_carries_zcode_capabilities():
+    """能力矩阵迁移到 Manifest；Hook 适配器未验证，保护状态如实标注。"""
     from agent_detector.domains.interception.hooks.registry import get_adapter
 
-    matrix = load_agent_matrix()
-    entry = matrix.for_type(zcode_rule().id)
-    assert entry is not None
-    assert entry.id == "zcode"
-    assert entry.capabilities()["protect"] == "UNVERIFIED"
-    assert get_adapter(zcode_rule().id) is None
+    manifest = zcode_manifest()
+    assert manifest.capabilities["protect"] == "UNVERIFIED"
+    assert manifest.hook_adapter is None
+    assert get_adapter(manifest.detection_key) is None

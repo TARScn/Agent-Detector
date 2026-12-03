@@ -13,8 +13,8 @@ from typing import Sequence
 
 from agent_detector.domains.monitoring.detection.process_graph import ProcNode, ProcessGraph
 from agent_detector.contracts.models import ProcessInfo
-from agent_detector.contracts.fingerprints_match import match_client_process
-from agent_detector.contracts.fingerprints import ClientRule
+from agent_detector.contracts.fingerprints_match import (ProcessFingerprint,
+                                                         match_process_spec)
 from agent_detector.contracts.identity import build_asset_id, normalize_path
 
 
@@ -28,14 +28,15 @@ class Attribution:
 
 class AgentAttributor:
     def __init__(self, *, hostname: str, graph: ProcessGraph, pid_map: dict[int, str],
-                 known_asset_ids: set[str], client_rules: Sequence[ClientRule] = (),
+                 known_asset_ids: set[str],
+                 fingerprints: Sequence[ProcessFingerprint] = (),
                  home: Path | None = None, max_depth: int = 12,
                  container_map: dict[str, tuple[str, str]] | None = None):
         self.hostname = hostname
         self.graph = graph
         self.pid_map = pid_map
         self.known_asset_ids = known_asset_ids
-        self.client_rules = tuple(client_rules)
+        self.fingerprints = tuple(fingerprints)
         self.home = home
         self.max_depth = max_depth
         # container hex-ID prefix -> (asset_id, agent name), from the Docker
@@ -78,16 +79,16 @@ class AgentAttributor:
     def _fingerprint(self, node: ProcNode) -> Attribution | None:
         proc = ProcessInfo(pid=node.pid, name=node.name, cmdline=tuple(node.cmdline),
                            create_time=node.create_time, ppid=node.ppid)
-        for rule in self.client_rules:
-            reason = match_client_process(rule, proc)
+        for fingerprint in self.fingerprints:
+            reason = match_process_spec(fingerprint.spec, proc)
             if reason:
                 candidate = None
                 if self.home is not None:
                     candidate = build_asset_id(
-                        self.hostname, rule.id,
+                        self.hostname, fingerprint.id,
                         f"user-home:{normalize_path(self.home)}")
-                return Attribution(rule.name, self._known_asset(candidate),
-                                   ("process_fingerprint", f"rule:{rule.id}",
+                return Attribution(fingerprint.name, self._known_asset(candidate),
+                                   ("process_fingerprint", f"rule:{fingerprint.id}",
                                     f"match:{reason}"), node.pid)
         return None
 

@@ -13,7 +13,6 @@ class ScanContext:
     facts: object | None = None
     matrix: object | None = None
     framework_rules: tuple = ()
-    client_rules: tuple = ()
     manifests: tuple = ()
     docker_scope_key: str = "local"
     session: object | None = None
