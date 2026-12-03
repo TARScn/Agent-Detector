@@ -45,14 +45,37 @@ class StateInputPort(Protocol):
 
 @runtime_checkable
 class DockerClientPort(Protocol):
+    """Read-only Docker session used by the docker_layout tool.
+
+    Implemented by ``infra.docker.session.DockerScanSession``: the container
+    list and ``top`` output are cached for the whole scan, and every file read
+    stays behind the allowlist/denylist gates of ``infra.docker.client``.
+    """
+
     def list_containers(self) -> list: ...
 
     def inspect_container(self, container_id: str) -> dict: ...
 
+    def top(self, container_id: str) -> list: ...
+
     def probe_path(self, container_id: str, path: str) -> bool: ...
+
+    def stat_path(self, container_id: str, path: str) -> dict | None: ...
 
     def read_file(self, container_id: str, path: str,
                   max_bytes: int) -> bytes | None: ...
+
+
+@runtime_checkable
+class HookInspectionPort(Protocol):
+    """Read-only hook-configuration inspection, injected by the application.
+
+    The discovery domain cannot import the interception domain (sibling-domain
+    rule), so the hook_config_inspect tool talks to this port instead. The
+    returned dict mirrors HookInstallation.to_dict().
+    """
+
+    def inspect(self, agent_type: str, home: str | None = None) -> dict: ...
 
 
 @runtime_checkable
@@ -68,4 +91,5 @@ class ProbeCacheStore(Protocol):
 
 
 __all__ = ["DiscoveryProvider", "FactCollector", "StateInputPort",
-           "DockerClientPort", "ProcessInspectorPort", "ProbeCacheStore"]
+           "DockerClientPort", "HookInspectionPort", "ProcessInspectorPort",
+           "ProbeCacheStore"]

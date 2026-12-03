@@ -53,6 +53,7 @@ from requests.exceptions import Timeout as RequestsTimeout
 
 from agent_detector.infra.config import DOCKER_TIMEOUT_S
 from agent_detector.contracts.names import normalize_name
+from agent_detector.contracts.security import path_denied
 
 logger = logging.getLogger(__name__)
 
@@ -166,15 +167,6 @@ class TopProcess:
 # Read gates: allowlist + denylist. Mandatory, not configurable per scan.
 # ---------------------------------------------------------------------------
 
-# Path fragments that must never be read (or probed) on any container. The
-# bias is over-blocking: a package named "tokenizers" loses its package.json
-# read rather than any secret risking a read.
-_DENY_FRAGMENTS: tuple[str, ...] = (
-    ".env", "secret", "credential", "passwd", "shadow", "token",
-    "id_rsa", "id_ed25519", "id_ecdsa", ".pem", ".p12", ".pfx", ".key",
-    "password", ".git/", ".ssh/",
-)
-
 # Exact base names readable anywhere inside a container.
 _ALLOW_BASE_NAMES: frozenset[str] = frozenset({
     "pyproject.toml", "uv.lock", "poetry.lock",
@@ -184,11 +176,6 @@ _ALLOW_BASE_NAMES: frozenset[str] = frozenset({
 
 _REQUIREMENTS_RE = re.compile(r"^requirements.*\.txt$")
 _SETTINGS_RE = re.compile(r"/\.(claude|openclaw|codex|cursor)/settings\.json$")
-
-
-def path_denied(path: str) -> bool:
-    normalized = path.replace("\\", "/").lower()
-    return any(fragment in normalized for fragment in _DENY_FRAGMENTS)
 
 
 def read_allowed(path: str) -> bool:
