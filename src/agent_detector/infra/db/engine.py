@@ -117,6 +117,13 @@ _ADDITIVE_COLUMNS.setdefault("mcp_config_refs", {}).update({
     "probe_verification": "VARCHAR(16) DEFAULT 'UNVERIFIED'",
 })
 
+# Hook hardening: bind runtime enforcement evidence to the exact hooks-section
+# digest so env/model edits do not reset a verified protection state.
+_ADDITIVE_COLUMNS.setdefault("entity_snapshots", {}).update({
+    "hook_config_digest": "VARCHAR(96) DEFAULT ''",
+    "hook_config_since": "VARCHAR(48)",
+})
+
 _ADDITIVE_INDEXES = (
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_behavior_source_event "
     "ON behavior_events(source, source_event_uid)",

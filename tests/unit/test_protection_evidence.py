@@ -32,8 +32,9 @@ def test_blocked_hook_event_verifies_enforcement(tmp_path):
         _event(session)
         assert _observed_hook_state(session, "ent-1") == "ENFORCEMENT_VERIFIED"
         ledger = EvidenceLedger(session)
-        assert _snapshot_hook_state(session, {}, ledger,
-                                    "ent-1") == "ENFORCEMENT_VERIFIED"
+        state, digest, _since = _snapshot_hook_state(session, {}, ledger, "ent-1")
+        assert state == "ENFORCEMENT_VERIFIED"
+        assert digest == ""
 
 
 def test_observed_but_allowed_hook_event_is_hook_observed(tmp_path):
@@ -46,15 +47,17 @@ def test_observed_but_allowed_hook_event_is_hook_observed(tmp_path):
 def test_stale_block_does_not_claim_current_protection(tmp_path):
     engine = make_engine(tmp_path / "db.sqlite3")
     with Session(engine) as session:
-        _event(session, hours_ago=48)
+        # The verification window is 30 days; older evidence must not count.
+        _event(session, hours_ago=24 * 31)
         assert _observed_hook_state(session, "ent-1") is None
 
 
-def test_configured_hook_wins_over_observed_without_block(tmp_path):
+def test_observed_allow_promotes_configured_to_hook_observed(tmp_path):
     engine = make_engine(tmp_path / "db.sqlite3")
     with Session(engine) as session:
         _event(session, decision="allow", execution="allowed")
         ledger = EvidenceLedger(session)
-        state = _snapshot_hook_state(session, {"ent-1": {"INSTALLED"}},
-                                     ledger, "ent-1")
-        assert state == "CONFIGURED"
+        state, _, _ = _snapshot_hook_state(
+            session, {"ent-1": {"states": {"INSTALLED"}, "digests": set()}},
+            ledger, "ent-1")
+        assert state == "HOOK_OBSERVED"

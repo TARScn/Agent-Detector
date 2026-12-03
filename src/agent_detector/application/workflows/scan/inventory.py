@@ -193,6 +193,7 @@ class InventoryBuilder:
             seen.append({"asset_id": item.asset_id, "agent_type": agent_type,
                          "name": item.name, "protection_status": item.protection.value,
                          "hook_state": item.hook_state.value,
+                         "hook_config_digest": item.hook_config_digest,
                          "app_id": item.app_id,
                          "capabilities": item.capabilities,
                          "llm_endpoints": [dict(e) for e in item.llm_endpoints],
@@ -547,16 +548,19 @@ class InventoryBuilder:
                               else agent_type)
         enrichment = self._enrichments.get(asset.asset_id)
         hook_state = HookState.UNSUPPORTED
+        hook_config_digest = ""
         notes: list[str] = []
         if enrichment is not None and enrichment.hook_state:
             try:
                 hook_state = HookState(enrichment.hook_state)
             except ValueError:
                 hook_state = HookState.UNKNOWN
+            hook_config_digest = enrichment.hook_config_digest
             notes.extend(enrichment.hook_notes)
         elif adapter is not None:
             installation = inspect_hook(adapter, self.home if self.home != Path.home() else None)
             hook_state = installation.state
+            hook_config_digest = installation.config_digest
             notes.extend(installation.notes)
         elif (manifest is not None and manifest.hook_adapter is None) \
                 or (entry is not None and entry.hook is None):
@@ -604,7 +608,8 @@ class InventoryBuilder:
             confidence=asset.confidence,
             protection=protection_for(hook_state, asset.states,
                                       bool(self.telemetry_sources)),
-            hook_state=hook_state, capabilities=capabilities,
+            hook_state=hook_state, hook_config_digest=hook_config_digest,
+            capabilities=capabilities,
             executable=asset.executable,
             config_paths=tuple(asset.config_paths),
             mcp_servers=tuple(server["name"] for server in mcp_for_agent(

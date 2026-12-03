@@ -37,6 +37,24 @@ def test_inspect_reports_not_installed_for_an_empty_home(home):
     assert state.config_path == home / ".claude" / "settings.json"
 
 
+def test_config_digest_tracks_only_the_hooks_section(home):
+    path = home / ".claude" / "settings.json"
+    _write(path, USER_SETTINGS)
+    first = inspect(get_adapter("claude_code"), home).config_digest
+    assert first
+
+    same_hooks = json.loads(json.dumps(USER_SETTINGS))
+    same_hooks["env"] = {"ANTHROPIC_MODEL": "changed"}
+    _write(path, same_hooks)
+    assert inspect(get_adapter("claude_code"), home).config_digest == first
+
+    same_hooks["hooks"]["PreToolUse"].append(
+        {"matcher": "Write", "hooks": [{"type": "command",
+                                        "command": "echo second"}]})
+    _write(path, same_hooks)
+    assert inspect(get_adapter("claude_code"), home).config_digest != first
+
+
 def test_install_is_a_dry_run_until_apply_is_set(home):
     path = home / ".claude" / "settings.json"
     _write(path, USER_SETTINGS)

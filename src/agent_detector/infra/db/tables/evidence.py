@@ -93,6 +93,10 @@ class EntitySnapshotRow(Base):
     status_basis_json: Mapped[str] = mapped_column(Text, default="{}")
     capability_tags_json: Mapped[str] = mapped_column(Text, default="[]")
     hook_state: Mapped[str] = mapped_column(String(24), default="UNKNOWN")
+    # Version binding for runtime enforcement evidence: the hook-config digest
+    # the state refers to, and when that exact digest was first observed.
+    hook_config_digest: Mapped[str] = mapped_column(String(96), default="")
+    hook_config_since: Mapped[str | None] = mapped_column(String(48))
     removal_verdict: Mapped[str] = mapped_column(String(16), default="NONE")
     coverage_summary_json: Mapped[str] = mapped_column(Text, default="{}")
     # V1.3 orthogonal dimensions: what the run proved, how well, and whether

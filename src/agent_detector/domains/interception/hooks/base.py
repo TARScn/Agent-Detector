@@ -42,6 +42,13 @@ class HookInstallation:
     support: SupportLevel
     schema_verified: bool
     entries: int = 0
+    config_digest: str = ""
+    """Digest of the normalized ``hooks`` section (not the whole settings file).
+
+    The scan uses it to bind runtime evidence to the exact hook configuration:
+    editing env/model settings must not silently reset a verified protection
+    state, while changing the hooks section legitimately starts a new window.
+    """
     notes: list[str] = field(default_factory=list)
     """What the *check* found (partial wiring, unverified schema, parse errors)."""
     spec_notes: list[str] = field(default_factory=list)
@@ -52,7 +59,8 @@ class HookInstallation:
                 "config_path": str(self.config_path), "state": self.state.value,
                 "support": self.support.value,
                 "schema_verified": self.schema_verified,
-                "entries": self.entries, "notes": list(self.notes),
+                "entries": self.entries, "config_digest": self.config_digest,
+                "notes": list(self.notes),
                 "spec_notes": list(self.spec_notes)}
 
 

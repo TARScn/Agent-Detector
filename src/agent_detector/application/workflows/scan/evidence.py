@@ -600,60 +600,97 @@ def _write_presence_claim(ledger: EvidenceLedger, *, scan_id: int,
         observation_id=observation_id)
 
 
-def _snapshot_hook_state(session, entity_hook: dict[str, set[str]],
-                         ledger: EvidenceLedger, entity_id: str) -> str:
-    observed = _observed_hook_state(session, entity_id)
-    if observed == "ENFORCEMENT_VERIFIED":
-        return observed
-    states = entity_hook.get(entity_id)
+def _snapshot_hook_state(session, entity_hook: dict[str, dict],
+                         ledger: EvidenceLedger, entity_id: str
+                         ) -> tuple[str, str, str | None]:
+    """Project configuration + runtime evidence onto one monotonic state.
+
+    ``ENFORCEMENT_VERIFIED`` means "this exact hooks-section configuration has
+    been observed blocking a call". A later allow must not erase that proof;
+    only a configuration change (digest), partial/conflict wiring, uninstall or
+    the evidence window expiring may downgrade it.
+    """
+    info = entity_hook.get(entity_id) or {}
+    states = set(info.get("states") or ())
+    digests = set(info.get("digests") or ())
+    digest = next(iter(digests)) if len(digests) == 1 else ""
+    previous = ledger.latest_snapshot(entity_id)
+    since: str | None = None
+    if digest:
+        if (previous is not None and previous.hook_config_digest == digest
+                and previous.hook_config_since):
+            since = previous.hook_config_since
+        else:
+            since = utc_now_iso()
+    observed = _observed_hook_state(session, entity_id, since=since)
+
+    configured = "UNKNOWN"
     if states:
         hook_state = next((state for state in _HOOK_ORDER if state in states),
                           HookState.UNKNOWN.value)
         configured = _SNAPSHOT_HOOK_STATE.get(hook_state, "UNKNOWN")
-        if configured in ("CONFIGURED", "PARTIAL", "CONFLICT"):
-            return configured
-        if observed == "HOOK_OBSERVED":
-            return observed
-        return configured
-    if observed == "HOOK_OBSERVED":
-        return observed
-    previous = ledger.latest_snapshot(entity_id)
-    return previous.hook_state if previous is not None else "UNKNOWN"
+    # Configuration defects and uninstall are legitimate downgrades: they say
+    # the current wiring is not the thing that was once verified.
+    if configured in ("PARTIAL", "CONFLICT", "NOT_CONFIGURED"):
+        return configured, digest, since
+    if observed is not None:
+        if (configured == "UNKNOWN"
+                or _HOOK_STATE_RANK[observed] >= _HOOK_STATE_RANK[configured]):
+            return observed, digest, since
+    if configured != "UNKNOWN":
+        return configured, digest, since
+    if previous is not None:
+        return previous.hook_state, digest, since
+    return "UNKNOWN", digest, since
 
 
-_HOOK_EVIDENCE_WINDOW_HOURS = 24
+_HOOK_EVIDENCE_WINDOW_DAYS = 30
+_HOOK_STATE_RANK = {
+    "UNKNOWN": 0,
+    "NOT_CONFIGURED": 1,
+    "PARTIAL": 2,
+    "CONFLICT": 2,
+    "CONFIGURED": 3,
+    "HOOK_OBSERVED": 4,
+    "ENFORCEMENT_VERIFIED": 5,
+}
 
 
-def _observed_hook_state(session, entity_id: str) -> str | None:
-    """Promote the hook state from real native_hook events.
+def _observed_hook_state(session, entity_id: str,
+                         *, since: str | None = None) -> str | None:
+    """Aggregate runtime evidence over the verification window.
 
-    ``CONFIGURED`` only proves a file entry. A block that actually happened is
-    ``ENFORCEMENT_VERIFIED``; any other observed tool call is
-    ``HOOK_OBSERVED``. Only recent events count — an old block must not claim
-    current protection forever.
+    Any effective block in the window proves enforcement; otherwise any
+    native-hook event proves the hook fired. ``since`` is the first observation
+    of the current hooks-section digest, so an old deny cannot bless a new
+    configuration.
     """
     from datetime import datetime, timedelta, timezone
 
-    from sqlalchemy import or_, select
+    from sqlalchemy import func, or_, select
 
     from agent_detector.infra.db.tables import BehaviorEventRow
 
     cutoff = (datetime.now(timezone.utc)
-              - timedelta(hours=_HOOK_EVIDENCE_WINDOW_HOURS)).isoformat(
+              - timedelta(days=_HOOK_EVIDENCE_WINDOW_DAYS)).isoformat(
                   timespec="seconds")
-    row = session.scalars(
-        select(BehaviorEventRow).where(
-            BehaviorEventRow.source == "native_hook",
-            BehaviorEventRow.observed_at >= cutoff,
-            or_(BehaviorEventRow.actor_entity_id == entity_id,
-                BehaviorEventRow.asset_id == entity_id),
-        ).order_by(BehaviorEventRow.observed_at.desc()).limit(1)).first()
-    if row is None:
-        return None
-    if (row.execution_status == "blocked_by_hook"
-            and row.decision in ("deny", "error")):
+    start = max(cutoff, since) if since else cutoff
+    base = select(BehaviorEventRow.id).where(
+        BehaviorEventRow.source == "native_hook",
+        BehaviorEventRow.observed_at >= start,
+        or_(BehaviorEventRow.actor_entity_id == entity_id,
+            BehaviorEventRow.asset_id == entity_id),
+    )
+    blocked = session.scalar(
+        select(func.count()).select_from(base.where(
+            BehaviorEventRow.execution_status == "blocked_by_hook",
+            BehaviorEventRow.decision.in_(("deny", "error")),
+        ).subquery())) or 0
+    if blocked:
         return "ENFORCEMENT_VERIFIED"
-    return "HOOK_OBSERVED"
+    seen = session.scalar(
+        select(func.count()).select_from(base.subquery())) or 0
+    return "HOOK_OBSERVED" if seen else None
 
 
 def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
@@ -675,7 +712,7 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
     components = ComponentRepository(session)
     inventory_by_asset = {item["asset_id"]: item for item in inventory}
     scope_ids = coverage_scope_ids or {}
-    entity_hook: dict[str, set[str]] = {}
+    entity_hook: dict[str, dict] = {}
     entity_by_asset: dict[str, str] = {}
     seen_entities: set[str] = set()
     active_components: dict[str, set[str]] = {}
@@ -845,7 +882,11 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
                 valid_to=static_valid_to)
             observations_count += 1
             claims += 1
-        entity_hook.setdefault(entity_id, set()).add(hook_state)
+        info = entity_hook.setdefault(entity_id, {"states": set(), "digests": set()})
+        info["states"].add(hook_state)
+        hook_digest = str(item.get("hook_config_digest") or "")
+        if hook_digest:
+            info["digests"].add(hook_digest)
 
         for server_name in item.get("mcp_servers") or ():
             server_name = str(server_name).strip()
@@ -958,7 +999,8 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
     resolved: dict[str, object] = {}
     for entity_id in sorted(project_inputs):
         spec = project_inputs[entity_id]
-        snapshot_hook = _snapshot_hook_state(session, entity_hook, ledger, entity_id)
+        snapshot_hook, hook_digest, hook_since = _snapshot_hook_state(
+            session, entity_hook, ledger, entity_id)
         state = resolve(
             session, entity_id=entity_id, generation_id=scan_id,
             context=entity_context(session, entity_id), coverage=coverage,
@@ -967,7 +1009,9 @@ def write_scan_evidence(session, *, scan_id: int, assets: list[DetectedAsset],
             required=spec["required"], unverified=spec["marker"],
             hook_state=snapshot_hook)
         write_resolved(session, state, generation_id=scan_id,
-                       coverage_summary=coverage_summary)
+                       coverage_summary=coverage_summary,
+                       hook_config_digest=hook_digest,
+                       hook_config_since=hook_since)
         resolved[entity_id] = state
         statuses[state.agent_status] = statuses.get(state.agent_status, 0) + 1
 

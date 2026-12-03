@@ -12,6 +12,7 @@ Rules this module obeys, in order of importance:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shlex
@@ -86,6 +87,18 @@ def _config_defaults(agent_type: str) -> dict:
     return {"version": 1} if agent_type == "cursor" else {}
 
 
+def _config_digest(data: dict | None) -> str:
+    """Digest only the ``hooks`` section; env/model edits must not reset state."""
+    if not isinstance(data, dict):
+        return ""
+    hooks = data.get("hooks")
+    if hooks is None:
+        return ""
+    normalized = json.dumps(hooks, sort_keys=True, separators=(",", ":"),
+                            ensure_ascii=False)
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:48]
+
+
 def inspect(adapter: HookAdapter, home: Path | None = None) -> HookInstallation:
     """Read-only state check of one Agent's hook configuration."""
     path = adapter.config_path(home)
@@ -111,7 +124,8 @@ def inspect(adapter: HookAdapter, home: Path | None = None) -> HookInstallation:
     return HookInstallation(
         agent_type=adapter.spec.agent_type, display_name=adapter.spec.display_name,
         config_path=path, state=state, support=adapter.spec.support,
-        schema_verified=adapter.spec.schema_verified, entries=owned, notes=notes,
+        schema_verified=adapter.spec.schema_verified, entries=owned,
+        config_digest=_config_digest(data), notes=notes,
         spec_notes=[adapter.spec.notes] if adapter.spec.notes else [])
 
 

@@ -120,6 +120,7 @@ class ManifestRunner:
 
         llm_endpoints: list[dict] = []
         hook_state: str | None = None
+        hook_config_digest = ""
         hook_notes: tuple[str, ...] = ()
         mcp_refs: dict[tuple, object] = {}
         stdio_hints: dict[tuple, object] = {}
@@ -134,6 +135,8 @@ class ManifestRunner:
             llm_endpoints.extend(outcome.artifacts.get("llm_endpoints") or ())
             if outcome.artifacts.get("hook_state"):
                 hook_state = str(outcome.artifacts["hook_state"])
+                hook_config_digest = str(
+                    outcome.artifacts.get("hook_config_digest") or "")
                 hook_notes = tuple(outcome.artifacts.get("hook_notes") or ())
             for ref in outcome.artifacts.get("mcp_refs") or ():
                 mcp_refs.setdefault((ref.client, ref.config_path, ref.name),
@@ -156,7 +159,9 @@ class ManifestRunner:
                 asset_id=assets[0].asset_id,
                 llm_endpoints=tuple(dict(endpoint)
                                     for endpoint in llm_endpoints),
-                hook_state=hook_state, hook_notes=hook_notes)
+                hook_state=hook_state,
+                hook_config_digest=hook_config_digest,
+                hook_notes=hook_notes)
         if result.errors:
             result.status = "PARTIAL"
             result.error = "; ".join(result.errors)
