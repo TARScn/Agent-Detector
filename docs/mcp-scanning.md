@@ -57,14 +57,24 @@
 
 ## 配置源
 
+用户级配置由各产品的 Agent Manifest（`data/manifests/*.yaml` 的
+`structured_mcp_extract` 步骤）声明；项目级公共文件由
+`data/mcp_workspace_sources.yaml` + `WorkspaceMcpProvider` 统一扫描。
+一个配置文件只有一个所有者，避免同一 server 被两处重复建 ref。
+
 | 客户端 | 路径 / 键 |
 | --- | --- |
-| Claude Code | `~/.claude.json` 顶层 `mcpServers`、`projects.<root>.mcpServers`；项目 `.mcp.json` |
-| Cursor | `~/.cursor/mcp.json`、项目 `.cursor/mcp.json` |
-| Codex CLI | `~/.codex/config.toml` 的 `[mcp_servers.*]` |
-| VS Code Copilot | 用户 `settings.json` 的 `mcp.servers`；项目 `.vscode/mcp.json` 的 `servers` |
-| OpenCode V2 | `~/.config/opencode/opencode.json[c]` 与项目 `opencode.json[c]` 的 `mcp.servers`（兼容旧 `mcp` 直挂） |
-| ZCode | `~/.zcode/settings.json` / `~/.zcode/v2/setting.json` 的嵌套 `mcp`（按真实安装审计；未确认的路径不宣称覆盖） |
+| Claude Code | `~/.claude.json` 顶层 `mcpServers`、`projects.<root>.mcpServers`（Manifest）；项目 `.mcp.json`（workspace） |
+| Cursor | `~/.cursor/mcp.json`（Manifest）；项目 `.cursor/mcp.json`（workspace） |
+| Codex CLI | `~/.codex/config.toml` 的 `[mcp_servers.*]`（Manifest） |
+| VS Code | 用户 `settings.json` 的 `mcp.servers`（Manifest）；项目 `.vscode/mcp.json` 的 `servers`（workspace） |
+| OpenCode V2 | `~/.config/opencode/opencode.json[c]`（Manifest）；项目 `opencode.json[c]`（workspace）的 `mcp.servers`（兼容旧 `mcp` 直挂） |
+| ZCode | `~/.zcode/settings.json` / `~/.zcode/v2/setting.json` 的嵌套 `mcp`（Manifest） |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json`（Manifest） |
+| Claude Desktop | 三平台 `claude_desktop_config.json`（Manifest） |
+
+stdio 关联不再二次读盘：`structured_mcp_extract` 解析配置时同步产出
+内存态 `StdioLaunchHint`，`correlate_stdio_processes` 直接消费它。
 
 ## 验证
 

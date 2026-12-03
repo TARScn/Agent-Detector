@@ -45,7 +45,10 @@ src/agent_detector/
     docker/ process/ fs/
   domains/
     identity/ coverage/ correlation/ aggregation/
-    discovery/{fingerprints,probes,scanner,providers,sources,stages.py}
+    discovery/{fingerprints,manifest,probes,scanner,providers,sources,tools,stages.py}
+    discovery/data/{agents.yaml,docker_hints.yaml,llm_providers.yaml,
+                    mcp_workspace_sources.yaml,manifests/*.yaml,
+                    fingerprints/framework_*.yaml}
     monitoring/{collectors,detection}
     interception/{hooks,policy}
   application/

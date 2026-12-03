@@ -30,7 +30,12 @@ from agent_detector.contracts.models import (DetectedAsset, HostFacts,  # noqa: 
                                         ProcessInfo, VersionInfo)
 from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
 from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
-from agent_detector.domains.discovery.sources.mcp import scan_mcp_configs  # noqa: E402
+from agent_detector.domains.discovery.manifest.loader import load_manifests  # noqa: E402
+from agent_detector.domains.discovery.providers.workspace_mcp import (  # noqa: E402
+    load_workspace_sources)
+from agent_detector.domains.discovery.tools.runtime import ToolRuntime  # noqa: E402
+from agent_detector.domains.discovery.tools.structured_mcp import (  # noqa: E402
+    StructuredMcpExtractTool, StructuredMcpParams)
 from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
 from agent_detector.infra.db.engine import make_engine  # noqa: E402
 from agent_detector.infra.db.repositories.identity_repository import IdentityRepository  # noqa: E402
@@ -354,10 +359,25 @@ def main() -> int:
     _write_json(project / ".vscode" / "mcp.json", {"servers": {
         "vscode-project": {"command": "npx", "args": [
             "-y", "@scope/vscode-project"]}}})
-    project_refs = scan_mcp_configs(home, project_roots=[project])
+    vscode_project = next(
+        source for source in load_workspace_sources()
+        if source.client == "vscode" and source.path == ".vscode/mcp.json")
+    project_runtime = ToolRuntime(hostname="verify-host",
+                                  facts=HostFacts("verify-host"),
+                                  home=home)
+    project_refs = StructuredMcpExtractTool().run(
+        project_runtime,
+        StructuredMcpParams(
+            client="vscode",
+            sources=[{"path": str(project / ".vscode" / "mcp.json"),
+                      "format": "jsonc",
+                      "entries": [entry.model_dump()
+                                  for entry in vscode_project.entries]}])
+    ).artifacts["mcp_refs"]
 
     engine = make_engine(work / "verify.sqlite3")
-    detectors = [_Detector("claude_code"), _Detector("opencode")]
+    manifests = load_manifests().manifests
+    detectors = []
     starts = []
     hash_history = []
     alert_history = []
@@ -369,6 +389,7 @@ def main() -> int:
             started = time.perf_counter()
             result = run_scan(engine, active=True, home=home,
                               docker_enabled=False, detectors=detectors,
+                              manifests=manifests,
                               facts_provider=lambda: _facts())
             starts.append(time.perf_counter() - started)
             if scan_id == 1:

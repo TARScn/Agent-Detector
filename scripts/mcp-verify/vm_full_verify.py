@@ -45,6 +45,7 @@ from agent_detector.contracts.models import (DetectedAsset, HostFacts,  # noqa: 
                                         ProcessInfo, VersionInfo)
 from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
 from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
+from agent_detector.domains.discovery.manifest.loader import load_manifests  # noqa: E402
 from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
 from agent_detector.infra.db.repositories.coverage_repository import CoverageRepository  # noqa: E402
 from agent_detector.infra.db.engine import make_engine  # noqa: E402
@@ -467,8 +468,8 @@ def main() -> int:
 
     engine = make_engine(work / "verify.sqlite3")
     facts = _facts(project)
-    detectors = [_Detector(agent_type, name, asset_id, pid, str(home))
-                 for agent_type, name, asset_id, pid in CLIENTS]
+    manifests = load_manifests().manifests
+    detectors = []
     starts = []
     hash_history = []
     alert_history = []
@@ -481,7 +482,8 @@ def main() -> int:
             started = time.perf_counter()
             result = run_scan(engine, active=True, home=home,
                               docker_enabled=False, detectors=detectors,
-                              framework_rules=[], client_rules=[])
+                              manifests=manifests, framework_rules=[],
+                              facts_provider=lambda: facts)
             starts.append(time.perf_counter() - started)
             diagnostics.append(result["mcp"]["diagnostics"])
             if scan_id == 1:
