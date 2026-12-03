@@ -16,6 +16,12 @@ class SecurityPolicyRow(Base):
     decision: Mapped[str] = mapped_column(String(16), default="audit")
     risk_level: Mapped[str] = mapped_column(String(16), default="medium")
     enabled: Mapped[int] = mapped_column(Integer, default=1)
+    # YAML baseline vs operator override. The effective columns above stay in
+    # place for existing readers; writers recompute them as override ?? base.
+    base_decision: Mapped[str] = mapped_column(String(16), default="audit")
+    base_enabled: Mapped[int] = mapped_column(Integer, default=1)
+    override_decision: Mapped[str | None] = mapped_column(String(16))
+    override_enabled: Mapped[int | None] = mapped_column(Integer)
     priority: Mapped[int] = mapped_column(Integer, default=100)
     conditions_json: Mapped[str] = mapped_column(Text, default="{}")
     reason: Mapped[str] = mapped_column(Text, default="")

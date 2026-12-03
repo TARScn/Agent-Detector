@@ -30,3 +30,8 @@ def update_policy(policy_id: str, body: PolicyUpdateRequest,
 @router.post("/policies/reload", response_model=Loose)
 def reload_policies(services: Services = Depends(_services)):
     return policy_query.reload_policies(services)
+
+
+@router.post("/policies/{policy_id}/reset", response_model=Loose)
+def reset_policy(policy_id: str, services: Services = Depends(_services)):
+    return policy_query.reset_policy(services, policy_id)
