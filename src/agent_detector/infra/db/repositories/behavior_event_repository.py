@@ -5,6 +5,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from agent_detector.contracts.enums import AttributionState
+from agent_detector.contracts.security import redact, redact_json
 from agent_detector.infra.db.tables import (AppSettingRow, BehaviorEventRow,
                                            BehaviorRollupRow, EntityAliasRow)
 
@@ -170,11 +171,12 @@ class BehaviorEventRepository:
             upstream_host="", protocol=protocol, event_type=event_type,
             mcp_server=mcp_server,
             operation=operation, confidence=confidence,
-            endpoint="", tool=tool, target=target, pid=pid,
+            endpoint="", tool=tool, target=redact(target), pid=pid,
             session_id=session_id, instance_id=instance_id,
             decision=decision, execution_status=execution_status,
             risk_level=risk_level, policy_id=policy_id,
-            evidence_json=json.dumps(evidence or [], ensure_ascii=False))
+            evidence_json=json.dumps(redact_json(evidence or []),
+                                     ensure_ascii=False))
         self._session.add(row)
         self._session.flush()
         return row.id
