@@ -9,6 +9,7 @@ effective values for existing readers and are recomputed as ``override ?? base``
 import json
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from agent_detector.infra.db.tables import SecurityPolicyRow, utc_now_iso
@@ -19,7 +20,12 @@ class PolicyRepository:
         self._session = session
 
     def sync_from_ruleset(self, ruleset) -> int:
-        """Refresh baseline columns; keep operator overrides."""
+        """Refresh baseline columns; keep operator overrides.
+
+        Console and collector may open the same fresh database at boot. Use a
+        savepoint per insert so losing that race is benign: the loser reads the
+        winner's row and refreshes its baseline instead of aborting startup.
+        """
         added = 0
         for rule in ruleset.rules:
             row = self._session.get(SecurityPolicyRow, rule.id)
@@ -36,19 +42,27 @@ class PolicyRepository:
                                                ensure_ascii=False),
                     reason=rule.reason or rule.description)
                 self._recompute(row)
-                self._session.add(row)
-                added += 1
-            else:
-                row.name = rule.name
-                row.scope = rule.scope.value
-                row.risk_level = rule.risk.value
-                row.priority = rule.priority
-                row.conditions_json = json.dumps(rule.conditions(),
-                                                 ensure_ascii=False)
-                row.reason = rule.reason or rule.description
-                row.base_decision = rule.decision.value
-                row.base_enabled = 1 if rule.enabled else 0
-                self._recompute(row)
+                try:
+                    with self._session.begin_nested():
+                        self._session.add(row)
+                        self._session.flush()
+                except IntegrityError:
+                    row = self._session.get(SecurityPolicyRow, rule.id)
+                    if row is None:
+                        raise
+                else:
+                    added += 1
+                    continue
+            row.name = rule.name
+            row.scope = rule.scope.value
+            row.risk_level = rule.risk.value
+            row.priority = rule.priority
+            row.conditions_json = json.dumps(rule.conditions(),
+                                             ensure_ascii=False)
+            row.reason = rule.reason or rule.description
+            row.base_decision = rule.decision.value
+            row.base_enabled = 1 if rule.enabled else 0
+            self._recompute(row)
         return added
 
     def overrides(self) -> dict[str, dict]:
