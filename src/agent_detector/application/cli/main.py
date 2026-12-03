@@ -129,6 +129,10 @@ def main(argv=None, *, app_factory=None) -> int:
                                   help="真正写文件（会先备份原配置）")
     snippet = hook_commands.add_parser("snippet", help="打印可手工粘贴的配置片段")
     snippet.add_argument("agent")
+    doctor = hook_commands.add_parser(
+        "doctor", help="用已安装的 Hook 真实探测一次决策服务")
+    doctor.add_argument("agent", nargs="?", default=None,
+                        help="claude_code | codex_cli | cursor（省略则全部）")
 
     identity = commands.add_parser(
         "identity", help="Identity migration and legacy-id alias resolution")
@@ -178,6 +182,7 @@ def main(argv=None, *, app_factory=None) -> int:
 
 def _serve(args, engine, app_factory=None) -> int:
     from agent_detector.application.container import WEB_HOST, WEB_PORT
+    from agent_detector.infra.config import ensure_runtime_state
 
     if app_factory is None:
         print("serve requires the console app factory", file=sys.stderr)
@@ -189,8 +194,13 @@ def _serve(args, engine, app_factory=None) -> int:
     except ImportError:
         print('需要 uvicorn：pip install -e ".[test]"', file=sys.stderr)
         return EXIT_ERROR
+    try:
+        runtime = ensure_runtime_state(host=host, port=port)
+    except (OSError, RuntimeError) as exc:
+        print(f"无法写入 Hook 运行时状态：{exc}", file=sys.stderr)
+        return EXIT_ERROR
     print(f"Agent Detector 控制台： http://{host}:{port}  （Ctrl+C 退出）")
-    print("Hook 决策接口：/internal/v1/hooks/decide（仅监听 loopback，需 Token）")
+    print(f"Hook 决策接口：{runtime['url']}（Token: {runtime['token_file']}）")
     uvicorn.run(app_factory(), host=host, port=port, log_level="info")
     return EXIT_OK
 
@@ -519,6 +529,21 @@ def _hooks(args, engine) -> int:
         print(f"# {snippet['config_path']}")
         print(json.dumps(snippet["events"], ensure_ascii=False, indent=2))
         return EXIT_OK
+    if command == "doctor":
+        from agent_detector.application.workflows.hook_doctor import (run_doctor,
+                                                                     run_doctor_all)
+        results = ([run_doctor(args.agent)] if args.agent
+                   else run_doctor_all())
+        for result in results:
+            status = "OK" if result.get("ok") else "FAIL"
+            print(f"{result.get('agent_type', '-'):<14} {status:<4} "
+                  f"decision={result.get('decision', '-'):<6} "
+                  f"latency={result.get('latency_ms', '-')}ms")
+            if result.get("error"):
+                print(f"    error: {result['error']}")
+            if result.get("stderr"):
+                print(f"    stderr: {result['stderr']}")
+        return EXIT_OK if all(item.get("ok") for item in results) else EXIT_ERROR
     targets = [args.agent] if args.agent else list(ADAPTERS)
     for target in targets:
         try:

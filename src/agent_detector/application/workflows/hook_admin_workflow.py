@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from agent_detector.application.queries.errors import InvalidQueryError
+from agent_detector.application.workflows.hook_doctor import run_doctor
 from agent_detector.domains.interception.hooks.installer import (config_snippet,
                                                          events_for,
                                                          inspect_all,
@@ -41,7 +42,18 @@ def hook_install(agent_type: str, *, apply: bool = False, timeout=None,
         raise InvalidQueryError(str(exc)) from exc
     if result.get("written"):
         result["status"] = inspect_all()
+        try:
+            result["doctor"] = run_doctor(agent_type)
+        except Exception as exc:  # a failed self-check must not undo the install
+            result["doctor"] = {"ok": False, "error": str(exc)}
     return result
+
+
+def hook_doctor(agent_type: str) -> dict:
+    try:
+        return run_doctor(agent_type)
+    except Exception as exc:
+        raise InvalidQueryError(str(exc)) from exc
 
 
 def hook_uninstall(agent_type: str, *, apply: bool = False) -> dict:
@@ -64,4 +76,4 @@ def hook_snippet(agent_type: str, *, timeout=None,
 
 
 __all__ = ["list_hooks", "hook_plan", "hook_install", "hook_uninstall",
-           "hook_snippet"]
+           "hook_snippet", "hook_doctor"]

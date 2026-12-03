@@ -124,11 +124,17 @@ def test_fail_closed_flag_is_configurable(home):
     assert all("onFailure" not in entry for entry in entries)
 
 
-def test_bridge_command_quotes_the_interpreter():
+def test_bridge_command_uses_dash_s_and_runtime_file(tmp_path):
+    runtime = tmp_path / "hook-runtime.json"
     command = bridge_command(python=r"C:\Program Files\Python\python.exe",
-                             agent_type="claude_code")
+                             agent_type="claude_code",
+                             runtime_file=str(runtime), timeout=15)
     assert command.startswith('"C:\\Program Files\\Python\\python.exe"')
-    assert "-m hook_bridge.entry" in command and "--agent claude_code" in command
+    assert " -S " in command
+    assert "hook_bridge" in command and "entry.py" in command
+    assert "--agent claude_code" in command
+    assert "--runtime-file" in command and "hook-runtime.json" in command
+    assert "--timeout 8" in command
 
 
 def test_unknown_agent_has_no_adapter(home):

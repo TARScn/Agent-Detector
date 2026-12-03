@@ -14,12 +14,16 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 
-from agent_detector.infra.config import HOOK_TIMEOUT_SECONDS
+from hook_bridge import entry as hook_bridge_entry
+from agent_detector.infra.config import (HOOK_HTTP_TIMEOUT_SECONDS,
+                                         HOOK_RUNTIME_PATH, HOOK_TIMEOUT_SECONDS)
 from agent_detector.contracts.enums import HookState
 from agent_detector.domains.interception.hooks.base import HookAdapter, HookInstallation, read_config
 from agent_detector.domains.interception.hooks.installer_support import count_owned, merge_entry, remove_entry
@@ -34,17 +38,43 @@ HOOK_EVENTS: dict[str, tuple[str, ...]] = {
     "cursor": ("beforeShellExecution", "beforeMCPExecution"),
 }
 
-_BRIDGE_MODULE = "hook_bridge.entry"
+def _http_timeout(outer: float) -> float:
+    """Keep the bridge's HTTP timeout below the Agent's outer hook timeout."""
+    configured = min(8.0, HOOK_HTTP_TIMEOUT_SECONDS)
+    return max(0.5, min(configured, float(outer) - 0.5))
 
 
-def bridge_command(*, python: str | None = None, agent_type: str) -> str:
+def bridge_argv(*, python: str | None = None, agent_type: str,
+                runtime_file: str | None = None,
+                timeout: float | None = None) -> list[str]:
+    """Argv the Agent runs for each hook event (also used by ``hook doctor``).
+
+    ``-S`` skips site-packages and ``entry.py`` bootstraps the package root,
+    which removes the venv import scan from the Agent's tool-call path. The
+    runtime descriptor is passed by absolute path so the bridge works from any
+    project cwd and survives a service port change without reinstalling.
+    """
+    interpreter = python or os.getenv("AGENT_DETECTOR_PYTHON") or sys.executable
+    entry = Path(hook_bridge_entry.__file__).resolve()
+    runtime = Path(runtime_file or HOOK_RUNTIME_PATH).expanduser().resolve()
+    outer = HOOK_TIMEOUT_SECONDS if timeout is None else float(timeout)
+    return [interpreter, "-S", str(entry), "--agent", agent_type,
+            "--runtime-file", str(runtime), "--timeout", f"{_http_timeout(outer):g}"]
+
+
+def bridge_command(*, python: str | None = None, agent_type: str,
+                   runtime_file: str | None = None,
+                   timeout: float | None = None) -> str:
     """Command line the Agent will run for each hook event.
 
     Quoted for both cmd.exe and POSIX shells: the interpreter path is the same
     interpreter that runs the service, so no PATH assumptions are made.
     """
-    interpreter = python or os.getenv("AGENT_DETECTOR_PYTHON") or sys.executable
-    return f'"{interpreter}" -m {_BRIDGE_MODULE} --agent {agent_type}'
+    argv = bridge_argv(python=python, agent_type=agent_type,
+                       runtime_file=runtime_file, timeout=timeout)
+    if os.name == "nt":
+        return subprocess.list2cmdline(argv)
+    return " ".join(shlex.quote(part) for part in argv)
 
 
 def events_for(agent_type: str) -> tuple[str, ...]:
@@ -101,14 +131,18 @@ def plan(agent_type: str, *, home: Path | None = None,
     if error:
         raise ValueError(f"{path} 无法解析，已中止：{error}")
     base = {**_config_defaults(adapter.spec.agent_type), **(data or {})}
-    command = bridge_command(python=python, agent_type=adapter.spec.agent_type)
     seconds = HOOK_TIMEOUT_SECONDS if timeout is None else timeout
+    runtime_file = str(Path(HOOK_RUNTIME_PATH).expanduser().resolve())
+    command = bridge_command(python=python, agent_type=adapter.spec.agent_type,
+                             runtime_file=runtime_file, timeout=seconds)
     merged = base
     for event in events_for(adapter.spec.agent_type):
         merged = merge_entry(merged, event, adapter.install_fragment(
             command, timeout=seconds, fail_closed=fail_closed), adapter.owns_entry)
     return {"agent_type": adapter.spec.agent_type, "config_path": str(path),
             "command": command, "events": list(events_for(adapter.spec.agent_type)),
+            "runtime_file": runtime_file, "timeout": seconds,
+            "http_timeout": _http_timeout(seconds),
             "fail_closed": fail_closed, "existing": data or {},
             "merged": merged, "changed": merged != (data or {}),
             # `plan` never writes; these fields exist so callers can treat the
@@ -174,9 +208,11 @@ def config_snippet(agent_type: str, *, python: str | None = None,
     adapter = get_adapter(agent_type)
     if adapter is None:
         raise ValueError(f"没有 {agent_type} 的 Hook 适配器")
-    command = bridge_command(python=python, agent_type=adapter.spec.agent_type)
     seconds = HOOK_TIMEOUT_SECONDS if timeout is None else timeout
+    command = bridge_command(python=python, agent_type=adapter.spec.agent_type,
+                             timeout=seconds)
     return {"config_path": adapter.spec.config_path,
+            "runtime_file": str(Path(HOOK_RUNTIME_PATH).expanduser().resolve()),
             "events": {event: [adapter.install_fragment(
                 command, timeout=seconds, fail_closed=fail_closed)]
                 for event in events_for(adapter.spec.agent_type)}}

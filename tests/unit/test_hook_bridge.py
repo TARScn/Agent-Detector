@@ -39,16 +39,18 @@ def test_successful_decision_is_printed_unchanged(monkeypatch, capsys):
 
     def fake_post(url, *, payload, agent_type, token, timeout, parent_pid):
         calls.update(url=url, payload=payload, agent_type=agent_type,
-                     token=token, parent_pid=parent_pid)
+                     token=token, timeout=timeout, parent_pid=parent_pid)
         return {"response": {"hookSpecificOutput": {"permissionDecision": "deny"}}}
 
     monkeypatch.setattr(entry, "post_decision", fake_post)
 
-    assert entry.main(["--agent", "claude_code", "--url", "http://x/decide"]) == 0
+    assert entry.main(["--agent", "claude_code",
+                       "--url", "http://127.0.0.1:8787/decide"]) == 0
     output = json.loads(capsys.readouterr().out)
     assert output == {"hookSpecificOutput": {"permissionDecision": "deny"}}
     assert calls["agent_type"] == "claude_code"
     assert calls["token"] == "tok"
+    assert calls["timeout"] == 8.0
     assert calls["parent_pid"] > 0
 
 
