@@ -1,0 +1,1 @@
+"""Manifest data: loader, runner and legacy-rule translator."""

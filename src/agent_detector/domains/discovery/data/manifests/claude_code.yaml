@@ -1,0 +1,156 @@
+# =============================================================================
+# Claude Code（Anthropic 官方 CLI Agent 客户端）
+# =============================================================================
+# 迁移自 fingerprints/claude_code.yaml。asset_key 固定为旧规则 id
+# （claude-code），保证资产 id、实体键与行为归因不因迁移漂移。
+#
+# 证据与隐私约定：只读；JSON 只记录键名；--version 仅在已确认安装后执行
+# 规则写死的 argv（无 shell、硬超时）；进程命令行脱敏后截断存证。
+# =============================================================================
+kind: agent_manifest
+id: claude_code
+asset_key: claude-code
+name: Claude Code
+vendor: Anthropic
+asset_type: AGENT_CLIENT
+revision: 3
+aliases: [claude, claude-code, claude code]
+capabilities: {discovery: P0, monitor: P0, protect: P0}
+hook_adapter: claude_code
+docs: https://code.claude.com/docs/en/hooks
+notes:
+  - 官方提供 PreToolUse / PostToolUse 等 Hook 事件，支持结构化权限决定（版本门槛见适配器说明）。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "@anthropic-ai/claude-code"}
+
+  - id: native_bin
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/bin/claude"], kind: any, evidence: install}
+
+  - id: native_bin_exe
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/bin/claude.exe"], kind: any, evidence: install}
+
+  - id: data_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.claude"], kind: dir, evidence: file}
+
+  - id: claude_json_keys
+    tool: json_keys_probe
+    provides: [configured]
+    confidence: 0.9
+    params:
+      path: "~/.claude.json"
+      keys_any: [projects, mcpServers]
+
+  - id: settings_exists
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.claude/settings.json"], kind: any, evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [claude, claude.exe, claude.cmd, claude.ps1]
+      cmdline_tokens: ["@anthropic-ai/claude-code"]
+      exclude_patterns:
+        - '(?i)windowsapps[/\\]claude_'
+        - '(?i)appdata[/\\]roaming[/\\]claude(?![\w.\-])'
+        - '--type=(?:renderer|gpu-process|utility|crashpad-handler|zygote)'
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "@anthropic-ai/claude-code"}
+
+  - id: ver_installer_dirs
+    tool: semver_dir_version
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      dirs:
+        - "~/.claude"
+        - "~/.claude/versions"
+        - "~/.claude/downloads"
+        - "~/.local/share/claude/versions"
+
+  - id: ver_cli_exe
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/claude.exe"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/claude"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: llm_base
+    tool: structured_llm_extract
+    when: any_present
+    params:
+      sources:
+        - path: "~/.claude/settings.json"
+          format: json
+          fields:
+            model: "model"
+            base_url: "env.ANTHROPIC_BASE_URL"
+            model_env: "env.ANTHROPIC_MODEL"
+
+  - id: mcp_user_and_local
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.claude.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+            - {key_chain: [projects, "*", mcpServers], scope: project,
+               virtual_path: "{path}::projects:{key}"}
+        - path: "~/.claude/settings.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: claude_code}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

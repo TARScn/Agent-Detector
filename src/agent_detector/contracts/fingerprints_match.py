@@ -1,14 +1,24 @@
-"""Process-matching primitives shared by the scan detectors and behavior attribution.
+"""Process-matching primitives shared by manifests and behavior attribution.
 
-Extracted from engine.py so the scan pipeline and the behavior channel agree on
-one definition of "this process looks like <agent rule>".
+Extracted from the old scan engine so the discovery and monitoring channels
+agree on one definition of "this process looks like <product>".
 """
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from agent_detector.contracts.models import ProcessInfo
 from agent_detector.contracts.fingerprints import ClientRule, ProcessSpec
+
+
+@dataclass(frozen=True)
+class ProcessFingerprint:
+    """Product-level process matching facts (Manifest/attribution seam)."""
+
+    id: str
+    name: str
+    spec: ProcessSpec
 
 
 def process_text(proc: ProcessInfo) -> str:
@@ -21,14 +31,14 @@ def compile_excludes(spec: ProcessSpec | None) -> tuple[re.Pattern, ...]:
     return tuple(re.compile(pattern) for pattern in spec.exclude_patterns)
 
 
-def match_client_process(rule: ClientRule, proc: ProcessInfo,
-                         excludes: tuple[re.Pattern, ...] | None = None) -> str | None:
-    """Match one process against a client rule's ProcessSpec.
+def match_process_spec(spec: ProcessSpec | None, proc: ProcessInfo,
+                       excludes: tuple[re.Pattern, ...] | None = None
+                       ) -> str | None:
+    """Match one process against a ProcessSpec.
 
     Returns the match reason (``executable-name`` / ``executable-path`` /
     ``package-path``) or None; exclude patterns win first.
     """
-    spec = rule.process
     if spec is None:
         return None
     patterns = excludes if excludes is not None else compile_excludes(spec)
@@ -48,3 +58,13 @@ def match_client_process(rule: ClientRule, proc: ProcessInfo,
         if any(token in lowered for token in tokens):
             return "package-path"
     return None
+
+
+def match_client_process(rule: ClientRule, proc: ProcessInfo,
+                         excludes: tuple[re.Pattern, ...] | None = None) -> str | None:
+    """Legacy client-rule entry point (removed with the old engine)."""
+    return match_process_spec(rule.process, proc, excludes)
+
+
+__all__ = ["ProcessFingerprint", "process_text", "compile_excludes",
+           "match_process_spec", "match_client_process"]

@@ -1,0 +1,41 @@
+# =============================================================================
+# Windsurf（Codeium 桌面 IDE，MCP 宿主）
+# =============================================================================
+kind: agent_manifest
+id: windsurf
+asset_key: windsurf
+name: Windsurf
+vendor: Codeium
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [windsurf, codeium-windsurf]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+identity_scope: user_home
+
+identity_steps:
+  - id: mcp_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params:
+      paths: ["~/.codeium/windsurf/mcp_config.json"]
+      kind: any
+      evidence: file
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.codeium/windsurf/mcp_config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

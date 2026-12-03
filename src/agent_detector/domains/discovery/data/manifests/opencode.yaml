@@ -1,0 +1,159 @@
+# =============================================================================
+# OpenCode（终端编码 Agent）
+# =============================================================================
+# 迁移自 fingerprints/opencode.yaml；用户级 MCP 源从 mcp.py 移入本文件。
+# =============================================================================
+kind: agent_manifest
+id: opencode
+asset_key: opencode
+name: OpenCode
+vendor: OpenCode
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [opencode]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+
+identity_steps:
+  - id: npm_new
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "@opencode/cli"}
+
+  - id: npm_legacy
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.85
+    params: {package: "opencode-ai"}
+
+  - id: bin_unix
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.opencode/bin/opencode"], kind: any,
+             evidence: install}
+
+  - id: bin_windows
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.opencode/bin/opencode.exe"], kind: any,
+             evidence: install}
+
+  - id: install_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.opencode"], kind: dir, evidence: file}
+
+  - id: data_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.local/share/opencode"], kind: dir, evidence: file}
+
+  - id: config_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.config/opencode/opencode.json"], kind: any,
+             evidence: file}
+
+  - id: config_jsonc
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.config/opencode/opencode.jsonc"], kind: any,
+             evidence: file}
+
+  - id: auth_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.local/share/opencode/auth.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [opencode, opencode.exe]
+      cmdline_tokens: [".opencode/bin", "opencode-ai"]
+
+version_steps:
+  - id: ver_npm_new
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "@opencode/cli"}
+
+  - id: ver_npm_legacy
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.85
+    params: {package: "opencode-ai"}
+
+  - id: ver_cli_exe
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.opencode/bin/opencode.exe"]
+      argv: ["--version"]
+      pattern: 'v?(\d+\.\d+\.\d+)'
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.opencode/bin/opencode"]
+      argv: ["--version"]
+      pattern: 'v?(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: llm_base
+    tool: structured_llm_extract
+    when: any_present
+    params:
+      sources:
+        - path: "~/.config/opencode/opencode.json"
+          format: jsonc
+          fields:
+            model: "model"
+            base_url: "provider.*.options.baseURL"
+        - path: "~/.config/opencode/opencode.jsonc"
+          format: jsonc
+          fields:
+            model: "model"
+            base_url: "provider.*.options.baseURL"
+
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.config/opencode/opencode.json"
+          format: json
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+            - {key_chain: [mcp], scope: user}
+        - path: "~/.config/opencode/opencode.jsonc"
+          format: jsonc
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+            - {key_chain: [mcp], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

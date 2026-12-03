@@ -1,0 +1,55 @@
+# =============================================================================
+# Visual Studio Code（MCP 宿主 IDE）
+# =============================================================================
+# 此前只在 mcp.py 的 _USER_SOURCES 中出现；本次作为具名产品建模。
+# 用户级 MCP 配置位于三平台的 settings.json（JSONC）。
+# =============================================================================
+kind: agent_manifest
+id: vscode
+asset_key: vscode
+name: Visual Studio Code
+vendor: Microsoft
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [vscode, vs-code, visual studio code, code]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+identity_scope: user_home
+
+identity_steps:
+  - id: user_settings
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params:
+      paths:
+        - "~/AppData/Roaming/Code/User/settings.json"
+        - "~/.config/Code/User/settings.json"
+        - "~/Library/Application Support/Code/User/settings.json"
+      kind: any
+      evidence: file
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/AppData/Roaming/Code/User/settings.json"
+          format: jsonc
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+        - path: "~/.config/Code/User/settings.json"
+          format: jsonc
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+        - path: "~/Library/Application Support/Code/User/settings.json"
+          format: jsonc
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

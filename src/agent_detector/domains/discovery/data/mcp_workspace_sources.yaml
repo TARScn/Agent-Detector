@@ -1,0 +1,48 @@
+# =============================================================================
+# 工作区级（项目根）通用 MCP 配置源
+# =============================================================================
+# 与 AgentManifest 的分工：用户级配置属于具名产品 Manifest；项目根里
+# 可由多个客户端读取的公共文件集中在这里。每个项目根都会尝试一遍，
+# 缺失的文件不产生 coverage 事件（诊断仅记录 ok/unreadable）。
+#
+# 解析统一走 structured_mcp_extract 工具，URL 脱敏与 stdio 线索同一套规则。
+# =============================================================================
+kind: mcp_workspace_sources
+revision: 1
+
+sources:
+  # Claude Code 的项目级共享配置（`claude mcp add --scope project`）
+  - client: claude_code
+    path: ".mcp.json"
+    format: json
+    entries:
+      - {key_chain: [mcpServers], scope: project}
+
+  # Cursor 的项目级 MCP 配置
+  - client: cursor
+    path: ".cursor/mcp.json"
+    format: json
+    entries:
+      - {key_chain: [mcpServers], scope: project}
+
+  # VS Code 工作区 MCP 配置
+  - client: vscode
+    path: ".vscode/mcp.json"
+    format: jsonc
+    entries:
+      - {key_chain: [servers], scope: project}
+
+  # OpenCode 项目配置（V2 mcp.servers 与旧版 mcp 直挂并存）
+  - client: opencode
+    path: "opencode.json"
+    format: json
+    entries:
+      - {key_chain: [mcp, servers], scope: project}
+      - {key_chain: [mcp], scope: project}
+
+  - client: opencode
+    path: "opencode.jsonc"
+    format: jsonc
+    entries:
+      - {key_chain: [mcp, servers], scope: project}
+      - {key_chain: [mcp], scope: project}

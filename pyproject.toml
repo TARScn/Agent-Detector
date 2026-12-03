@@ -30,7 +30,8 @@ where = ["src"]
 "agent_detector.console.web" = ["next/index.html", "next/assets/*",
                                   "next/assets/**/*"]
 "agent_detector.domains.discovery" = ["data/*.yaml",
-                                       "data/fingerprints/*.yaml"]
+                                       "data/fingerprints/*.yaml",
+                                       "data/manifests/*.yaml"]
 "agent_detector.domains.interception" = ["data/*.yaml"]
 "agent_detector.domains.monitoring" = ["data/*.yaml"]
 

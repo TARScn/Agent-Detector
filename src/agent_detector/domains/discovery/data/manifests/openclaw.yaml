@@ -1,0 +1,97 @@
+# =============================================================================
+# OpenClaw（gateway 守护进程 + worker 进程组）
+# =============================================================================
+# 迁移自 fingerprints/openclaw.yaml；宿主与容器共用同一条规则。
+# =============================================================================
+kind: agent_manifest
+id: openclaw
+asset_key: openclaw
+name: OpenClaw
+vendor: OpenClaw
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [openclaw, clawdbot, moltbot]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+docs: https://openclaw.ai
+notes:
+  - 常驻形态是 gateway 守护进程 + worker 进程组，全部为 node 拉起，按命令行包路径识别。
+  - 前置拦截待适配（gateway 有 webhook 面但无 Hook 事件语义）。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "openclaw"}
+
+  - id: state_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.openclaw"], kind: dir, evidence: file}
+
+  - id: config_keys
+    tool: json_keys_probe
+    provides: [configured]
+    confidence: 0.8
+    params:
+      path: "~/.openclaw/openclaw.json"
+      keys_any: [gateway, agents, models]
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      cmdline_tokens:
+        - "node_modules/openclaw"
+        - "openclaw/openclaw.mjs"
+
+  - id: container_layout
+    tool: docker_layout
+    provides: [installed, configured, running, version]
+    source: package-metadata
+    confidence: 0.9
+    params:
+      package: "openclaw"
+      npm_roots:
+        - "/usr/local/lib/node_modules"
+        - "/usr/lib/node_modules"
+      config_json:
+        - path: "/root/.openclaw/openclaw.json"
+          keys_any: [gateway, agents, models]
+          confidence: 0.8
+      process_tokens:
+        - "node_modules/openclaw"
+        - "openclaw/openclaw.mjs"
+      image_keywords: [openclaw]
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "openclaw"}
+
+container:
+  package: "openclaw"
+  npm_roots:
+    - "/usr/local/lib/node_modules"
+    - "/usr/lib/node_modules"
+  config_json:
+    - path: "/root/.openclaw/openclaw.json"
+      keys_any: [gateway, agents, models]
+      confidence: 0.8
+  process_tokens:
+    - "node_modules/openclaw"
+    - "openclaw/openclaw.mjs"
+  image_keywords:
+    - openclaw
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

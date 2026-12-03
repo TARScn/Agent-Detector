@@ -1,0 +1,126 @@
+# =============================================================================
+# Cursor CLI（Anysphere 官方终端 Agent，cursor-agent）
+# =============================================================================
+# 迁移自 fingerprints/cursor_cli.yaml；只覆盖 cursor-agent CLI，不匹配 IDE。
+# =============================================================================
+kind: agent_manifest
+id: cursor
+asset_key: cursor
+name: Cursor CLI
+vendor: Anysphere
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [cursor, cursor-agent, cursor editor]
+capabilities: {discovery: P0, monitor: P0, protect: P0}
+hook_adapter: cursor
+docs: https://cursor.com/docs/hooks
+notes:
+  - 首期只接入 beforeShellExecution 与 beforeMCPExecution。
+  - Cursor 内部未经过检查点的文件操作无法提前阻断。
+
+identity_steps:
+  - id: bin_link
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/bin/cursor-agent"], kind: any,
+             evidence: install}
+
+  - id: versions_unix
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/share/cursor-agent"], kind: dir,
+             evidence: file}
+
+  - id: versions_windows
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/AppData/Local/cursor-agent"], kind: dir,
+             evidence: file}
+
+  - id: cli_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.cursor/cli-config.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [cursor-agent, cursor-agent.exe]
+      cmdline_tokens:
+        - "cursor-agent/versions"
+        - "local/cursor-agent"
+        - ".local/bin/cursor-agent"
+        - ".local/bin/agent"
+
+version_steps:
+  - id: ver_versions
+    tool: semver_dir_version
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      dirs:
+        - "~/.local/share/cursor-agent/versions"
+        - "~/AppData/Local/cursor-agent/versions"
+
+  - id: ver_cli_exe
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      paths: ["~/AppData/Local/cursor-agent/cursor-agent.exe"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      paths: ["~/.local/bin/cursor-agent"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: llm_base
+    tool: structured_llm_extract
+    when: any_present
+    params:
+      sources:
+        - path: "~/.cursor/cli-config.json"
+          default_provider: "Cursor 自营（账号托管）"
+          fields:
+            model: "model.displayModelId"
+
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.cursor/mcp.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: cursor}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

@@ -1,0 +1,81 @@
+# =============================================================================
+# Hermes（Nous Research 本地 Agent，gateway 守护进程 + ACP 适配器）
+# =============================================================================
+# 迁移自 fingerprints/hermes.yaml；版本暂无只读元数据，只能靠自带 --version。
+# =============================================================================
+kind: agent_manifest
+id: hermes
+asset_key: hermes
+name: Hermes
+vendor: Nous Research
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [hermes, hermes-agent]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+notes:
+  - 安装与状态同层（AppData\Local\hermes），常驻形态是 gateway 守护进程 + ACP 适配器。
+  - 版本暂无只读来源（源码 checkout 的 pyproject 为占位符），诚实输出 UNKNOWN。
+  - 前置拦截待适配。
+
+identity_steps:
+  - id: data_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/AppData/Local/hermes"], kind: dir, evidence: file}
+
+  - id: bin_hermes
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/AppData/Local/hermes/bin/hermes.exe"], kind: any,
+             evidence: install}
+
+  - id: bin_acp
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/AppData/Local/hermes/bin/hermes-acp.exe"], kind: any,
+             evidence: install}
+
+  - id: config_yaml
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/AppData/Local/hermes/config.yaml"], kind: any,
+             evidence: file}
+
+  - id: auth_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/AppData/Local/hermes/auth.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [hermes, hermes.exe, hermes-acp, hermes-acp.exe]
+      cmdline_tokens: ["hermes_cli.main"]
+
+version_steps:
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.85
+    params:
+      paths: ["~/AppData/Local/hermes/bin/hermes.exe"]
+      argv: ["--version"]
+      pattern: 'v(\d+\.\d+\.\d+)'
+      timeout_ms: 8000
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

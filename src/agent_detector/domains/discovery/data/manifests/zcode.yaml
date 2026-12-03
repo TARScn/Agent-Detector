@@ -1,0 +1,102 @@
+# =============================================================================
+# ZCode（Z.ai 桌面 Agent 客户端，Electron 外壳 + 内置 CLI bundle）
+# =============================================================================
+# 迁移自 fingerprints/zcode.yaml。MCP 源以 mcp.py 实际读取的路径为准
+# （settings.json / v2/setting.json）；旧的 cli/config.json 仍作为配置证据。
+# =============================================================================
+kind: agent_manifest
+id: zcode
+asset_key: zcode
+name: ZCode
+vendor: Z.ai
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [zcode, z-code]
+capabilities: {discovery: P0, monitor: P1, protect: UNVERIFIED}
+identity_scope: user_home
+
+identity_steps:
+  - id: desktop_bin_win
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/AppData/Local/Programs/ZCode/ZCode.exe"], kind: any,
+             evidence: install}
+
+  - id: desktop_bin_mac
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["/Applications/ZCode.app/Contents/MacOS/ZCode"],
+             kind: any, evidence: install}
+
+  - id: desktop_bin_linux
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.7
+    params: {paths: ["/opt/ZCode/zcode"], kind: any, evidence: install}
+
+  - id: data_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.zcode"], kind: dir, evidence: file}
+
+  - id: cli_config
+    tool: json_keys_probe
+    provides: [configured]
+    confidence: 0.8
+    params:
+      path: "~/.zcode/cli/config.json"
+      keys_any: [mcp, mcpServers, hooks, plugins]
+
+  - id: session_dirs
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.zcode/cli/agents", "~/.zcode/cli/rollout"],
+             kind: any, evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [zcode, zcode.exe]
+      cmdline_tokens: ["zcode.cjs", "gemini-shim/shim.js"]
+      exclude_patterns:
+        - '--type=(?:renderer|gpu-process|utility|crashpad-handler|zygote)'
+        - '__zcode-plugin-host'
+
+version_steps:
+  - id: updater_pending
+    tool: semver_dir_version
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.6
+    params: {dirs: ["~/AppData/Local/@zcodedesktop-updater/pending"]}
+
+enrichers:
+  - id: mcp_settings
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.zcode/settings.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+            - {key_chain: [mcp, servers], scope: user}
+            - {key_chain: [mcp], scope: user}
+        - path: "~/.zcode/v2/setting.json"
+          format: json
+          entries:
+            - {key_chain: [mcp, servers], scope: user}
+            - {key_chain: [mcp], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

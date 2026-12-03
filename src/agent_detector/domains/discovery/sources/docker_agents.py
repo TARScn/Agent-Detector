@@ -44,6 +44,7 @@ from agent_detector.contracts.enums import AssetState, AssetType, EvidenceKind, 
 from agent_detector.contracts.identity import build_asset_id
 from agent_detector.contracts.models import (ComponentInfo, DetectedAsset, Evidence, ProcessInfo,
                                         ProjectInfo, VersionInfo)
+from agent_detector.contracts.manifest import ContainerProduct
 from agent_detector.contracts.security import redact
 from agent_detector.infra.docker import client as dockerapi
 from agent_detector.domains.discovery.sources.deps import (components_from_lock_text,
@@ -126,8 +127,10 @@ def load_docker_hints(data_file: Path | str | None = None) -> dict[str, set[str]
 
 
 def scan_docker_agents(framework_rules: list, hostname: str, *,
+                       container_products: tuple = (),
                        client_rules: list | tuple = (),
                        client=None,
+                       snapshot=None,
                        hints: dict[str, set[str]] | None = None,
                        max_containers: int = DOCKER_MAX_CONTAINERS,
                        read_max_bytes: int = DOCKER_READ_MAX_BYTES,
@@ -147,16 +150,29 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
     reads, existence probes, site-packages enumeration) are keyed by the
     container image's digest and reused across scans until the TTL lapses.
 
-    ``client_rules`` carry the ``container`` sections that drive the generic
-    container-client loop. Daemon/SDK problems raise nothing: they degrade
-    into ``stats["error"]`` so the scan continues and the inventory's stale
-    verification knows the docker channel said nothing this round. A stalled
-    operation (watchdog timeout — npipe reads cannot be interrupted) marks
-    the round ``stalled`` and records the container in ``stats["degraded"]``
-    so the inventory can re-confirm what the list *did* prove (the container
-    exists) without letting the round conclude absence.
+    ``container_products`` carry the manifest ``container`` sections that
+    drive the generic container-client loop. ``snapshot`` is the shared
+    per-scan Docker session: when present its cached container list and
+    ``docker top`` output replace repeated daemon calls. Daemon/SDK problems
+    raise nothing: they degrade into ``stats["error"]`` so the scan continues
+    and the inventory's stale verification knows the docker channel said
+    nothing this round. A stalled operation (watchdog timeout — npipe reads
+    cannot be interrupted) marks the round ``stalled`` and records the
+    container in ``stats["degraded"]`` so the inventory can re-confirm what
+    the list *did* prove (the container exists) without letting the round
+    conclude absence.
     """
     outcome = DockerScanOutcome()
+    if client_rules:
+        # Transitional bridge: the legacy engine still passes ClientRule
+        # objects; the manifest path passes ContainerProduct directly.
+        container_products = tuple(container_products) + tuple(
+            ContainerProduct(id=rule.id, name=rule.name,
+                             asset_type=rule.asset_type,
+                             confidence=rule.confidence,
+                             container=rule.container)
+            for rule in client_rules
+            if getattr(rule, "container", None) is not None)
     if client is None:
         try:
             client = dockerapi.build_client(DOCKER_TIMEOUT_S)
@@ -166,12 +182,14 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
             return outcome
     hints = _with_rule_keywords({key: set(values) for key, values
                                  in (hints or load_docker_hints()).items()},
-                                client_rules)
+                                container_products)
     interest = interest_names({name for rule in framework_rules
                                for name in (*rule.dependencies.any,
                                              *rule.dependencies.all)})
     try:
-        containers = dockerapi.list_all_containers(client, max_containers)
+        containers = (snapshot.list_containers() if snapshot is not None
+                      else dockerapi.list_all_containers(client,
+                                                         max_containers))
     except Exception as exc:
         logger.warning("docker container listing failed: %s", exc)
         outcome.stats = {"containers_total": 0, "candidates": 0, "agents": 0,
@@ -195,7 +213,7 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
         top: list[TopProcess] = []
         if not reasons and brief.state == "running":
             try:
-                top = dockerapi.container_top(client, brief.container_id)
+                top = _top_processes(snapshot, client, brief.container_id)
             except DockerStalled as exc:
                 stalled = True
                 degraded.add(brief.container_id)
@@ -211,7 +229,7 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
         if brief.state == "running" and not top:
             # 候选需要活进程表：RUNNING 证据、进程形态的命中理由都出自这里。
             try:
-                top = dockerapi.container_top(client, brief.container_id)
+                top = _top_processes(snapshot, client, brief.container_id)
             except DockerStalled as exc:
                 # 进程表拿不到：RUNNING 无从谈起。从候选集摘掉，生命周期复核
                 # 不得据此判"容器内已卸载"（那是硬删）；整条通道降级为本轮
@@ -233,7 +251,8 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
                                stats=cache_stats)
             bundles, clients, links = _identify_container(
                 client, brief, top, reasons=reasons, hostname=hostname,
-                framework_rules=framework_rules, client_rules=client_rules,
+                framework_rules=framework_rules,
+                container_products=container_products,
                 interest=interest, hints=hints, cache=cache,
                 read_max_bytes=read_max_bytes, archive_byte_cap=archive_byte_cap,
                 archive_time_cap=archive_time_cap)
@@ -254,7 +273,7 @@ def scan_docker_agents(framework_rules: list, hostname: str, *,
         outcome.assets.extend(clients)
         outcome.container_links.update(links)
     _merge_compose_scope(outcome.assets, outcome.container_links,
-                         client_rules, hostname)
+                         container_products, hostname)
     outcome.stats = {"containers_total": len(containers),
                      "candidates": len(outcome.candidates_seen),
                      "agents": (sum(len(bundle.frameworks) for bundle in outcome.bundles)
@@ -300,17 +319,22 @@ def screen_candidate(brief: ContainerBrief, hints: dict[str, set[str]],
     return reasons
 
 
-def _with_rule_keywords(hints: dict[str, set[str]],
-                        client_rules) -> dict[str, set[str]]:
-    """Merge every client rule's ``container.image_keywords`` into screening.
+def _top_processes(snapshot, client, container_id: str) -> list[TopProcess]:
+    """One shared top snapshot per container across manifests/providers."""
+    if snapshot is not None:
+        return snapshot.top(container_id)
+    return dockerapi.container_top(client, container_id)
 
-    Product rules know their own container image names (n8n, openclaw, …);
-    the generic hint list stays small and the rules stay the single source.
+
+def _with_rule_keywords(hints: dict[str, set[str]],
+                        container_products) -> dict[str, set[str]]:
+    """Merge every product's ``container.image_keywords`` into screening.
+
+    Manifests know their own container image names (n8n, openclaw, …); the
+    generic hint list stays small and the manifests stay the single source.
     """
-    for rule in client_rules:
-        spec = getattr(rule, "container", None)
-        if spec is None:
-            continue
+    for product in container_products:
+        spec = product.container
         hints["image_keywords"] |= {keyword.strip().lower()
                                     for keyword in spec.image_keywords
                                     if keyword.strip()}
@@ -344,7 +368,7 @@ def _runtime_of(brief: ContainerBrief, top: list[TopProcess],
 
 def _identify_container(client, brief: ContainerBrief, top: list[TopProcess], *,
                         reasons: list[str], hostname: str, framework_rules: list,
-                        client_rules: list | tuple,
+                        container_products: tuple,
                         interest: set[str], hints: dict[str, set[str]],
                         read_max_bytes: int, archive_byte_cap: int,
                         archive_time_cap: float,
@@ -368,14 +392,12 @@ def _identify_container(client, brief: ContainerBrief, top: list[TopProcess], *,
         (path for path in _PROJECT_ROOT_CANDIDATES
          if cache.probe_path(client, brief.container_id, path)), "/")
 
-    # client rule 声明的包根（如 /usr/local/lib/node_modules/n8n）：官方镜像
-    # 把产品与依赖树装在 npm 全局布局里，WORKDIR 探测够不着 —— 规则知道在哪。
+    # manifest 声明的包根（如 /usr/local/lib/node_modules/n8n）：官方镜像把产品
+    # 与依赖树装在 npm 全局布局里，WORKDIR 探测够不着 —— 声明知道在哪。
     package_roots: list[str] = []
-    for rule in client_rules:
-        spec = getattr(rule, "container", None)
-        if spec is None:
-            continue
-        package = spec.package or rule.id
+    for product in container_products:
+        spec = product.container
+        package = spec.package or product.id
         for npm_root in spec.npm_roots:
             package_roots.append(f"{npm_root.rstrip('/')}/{package}")
 
@@ -468,7 +490,7 @@ def _identify_container(client, brief: ContainerBrief, top: list[TopProcess], *,
             links[framework.asset_id] = link
 
     clients = _detect_container_clients(client, brief, running, top, hostname,
-                                        client_rules, read_max_bytes)
+                                        container_products, read_max_bytes)
     for asset in clients:
         asset.evidence.append(evidence)
         links[asset.asset_id] = link
@@ -663,7 +685,7 @@ def _container_evidence(brief: ContainerBrief, reasons: list[str], running: bool
 
 
 def _merge_compose_scope(assets: list[DetectedAsset], links: dict[str, dict],
-                         client_rules, hostname: str) -> None:
+                         container_products, hostname: str) -> None:
     """compose_scope 规则：同一 compose 项目的多容器合并为一个实体资产。
 
     n8n 是单容器产品，每容器一资产即实体；Dify 这类多容器部署若按容器
@@ -675,8 +697,8 @@ def _merge_compose_scope(assets: list[DetectedAsset], links: dict[str, dict],
     进程与 StartedAt 保留在 link 的 ``containers`` 列表里，实例行仍按
     容器逐一锚定。
     """
-    scoped = {rule.id: rule for rule in client_rules
-              if getattr(getattr(rule, "container", None), "compose_scope", False)}
+    scoped = {product.id for product in container_products
+              if product.container.compose_scope}
     if not scoped:
         return
     groups: dict[tuple[str, str], list[DetectedAsset]] = {}
@@ -735,9 +757,9 @@ def _pyproject_name_version(text: str) -> tuple[str, str]:
 
 def _detect_container_clients(client, brief: ContainerBrief, running: bool,
                               top: list[TopProcess], hostname: str,
-                              client_rules, read_max_bytes: int
+                              container_products: tuple, read_max_bytes: int
                               ) -> list[DetectedAsset]:
-    """通用容器 client 识别：遍历声明了 ``container`` 段的 client_rule。
+    """通用容器 client 识别：遍历声明了 ``container`` 段的 Manifest 产品。
 
     证据语义与宿主引擎同构，全部为容器内定向只读：
     * ``<npm_root>/<package>/package.json``（npm 产品，如 n8n）或
@@ -748,14 +770,12 @@ def _detect_container_clients(client, brief: ContainerBrief, running: bool,
     * 容器运行且 top 进程命中 ``process_tokens``（子串匹配，或首段可执行
       名精确相等 —— 覆盖官方镜像把二进制改名为产品名的情况，如 n8n）
       → RUNNING。
-    置信度按各规则的 ConfidenceSpec 合成；识别不出就不造资产。
+    置信度按产品的 ConfidenceSpec 合成；识别不出就不造资产。
     """
     assets: list[DetectedAsset] = []
-    for rule in client_rules:
-        spec = getattr(rule, "container", None)
-        if spec is None:
-            continue
-        package = spec.package or rule.id
+    for product in container_products:
+        spec = product.container
+        package = spec.package or product.id
         evidence: list[Evidence] = []
         states: set[AssetState] = set()
         version = ""
@@ -842,13 +862,13 @@ def _detect_container_clients(client, brief: ContainerBrief, running: bool,
                                 if proc.pid in running_pids)
             evidence.append(Evidence(
                 kind=EvidenceKind.PROCESS,
-                summary=f"容器进程命中 {rule.name}（pid {running_pids}）",
+                summary=f"容器进程命中 {product.name}（pid {running_pids}）",
                 detail={"pids": running_pids,
                         "cmdline": redact(cmdlines)[:_CMDLINE_TEXT_LIMIT]},
                 confidence=0.85))
         if not states:
             continue
-        weights = rule.confidence
+        weights = product.confidence
         confidence = round(min(weights.cap, weights.base
                                + (weights.installed
                                   if AssetState.INSTALLED in states else 0.0)
@@ -859,11 +879,12 @@ def _detect_container_clients(client, brief: ContainerBrief, running: bool,
         version_info = (VersionInfo(version, VersionSource.PACKAGE_METADATA, 0.9)
                         if version else VersionInfo.unknown())
         assets.append(DetectedAsset(
-            asset_id=build_asset_id(hostname, rule.id, f"container:{brief.short_id}"),
+            asset_id=build_asset_id(hostname, product.id,
+                                    f"container:{brief.short_id}"),
             scope_kind="container",
             identity_scope=brief.container_id,
-            name=rule.name, asset_type=rule.asset_type, states=states,
+            name=product.name, asset_type=product.asset_type, states=states,
             confidence=confidence, version=version_info, evidence=evidence,
-            running_pids=running_pids, detector=rule.id,
+            running_pids=running_pids, detector=product.id,
             config_paths=config_paths))
     return assets
