@@ -180,6 +180,7 @@ def _hook_bridge_violations() -> list[str]:
 _STDLIB = {
     "argparse", "json", "os", "sys", "pathlib", "urllib", "typing", "time",
     "dataclasses", "collections", "enum", "subprocess", "__future__",
+    "ipaddress", "stat",
 }
 
 
