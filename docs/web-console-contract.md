@@ -161,7 +161,7 @@ UI 主徽章使用 `protection_display`（已防护 / 已接入 / 未防护 / �
 | `ENFORCEMENT_VERIFIED` | 已防护 | 有真实前置阻断证据 |
 | `UNKNOWN` | 未探测 | 支持 Hook 但本轮未取得状态；不进入主徽章 |
 | `HOOK_OBSERVED` | 已观测触发 | 收到过该 Agent 的真实 Hook 事件 |
-| `ENFORCEMENT_VERIFIED` | 已验证阻断 | 有前置阻断成功的证据 |
+| `ENFORCEMENT_VERIFIED` | 已防护 | 有前置阻断成功的证据 |
 | `UNKNOWN` | 未知 | 无法判断 |
 
 ### 2.4 Coverage
@@ -762,7 +762,7 @@ export interface OverviewView {
 - 空结果 200 + `items: []`。
 - 非法枚举 422。
 
-**UI**：资产页顶层为三个互斥 Tab——`当前资产`（ACTIVE 且无关注项）、`需关注`（WATCH 或存在 `attention_reasons`）、`已归档`（ARCHIVED）；侧栏“资产”徽章显示当前资产数。列表只渲染 6–7 列（名称、运行状态、防护状态、版本、实例/会话、最近确认、关注项）；运行状态列在 `freshness_notice` 非空时显示浅灰新鲜度副标，正常态不占标签位。筛选栏只保留运行状态、防护状态和“仅看数据过期或扫不全”勾选框；身份别名不在列表筛选，未收敛身份走 `/attention`。列表按存在层级排序（运行中 → 已就绪 → 仅安装 → 未识别/已消失），不在前端重排。分页使用服务端 `limit/offset`，`page/page_size/bucket` 写入 URL，筛选变化时回到第 1 页；不得先拉固定大页再在浏览器内切片。
+**UI**：资产页顶层为三个互斥 Tab——`当前资产`（ACTIVE 且无关注项）、`需关注`（WATCH 或存在 `attention_reasons`）、`已归档`（ARCHIVED）；侧栏“资产”徽章显示当前资产数。列表只渲染 6–7 列（名称、运行状态、防护状态、版本、实例/会话、最近确认、关注项）；运行状态列在 `freshness_notice` 非空时显示浅灰新鲜度副标，`residual_config=true` 时显示“仅存残留配置”，`protection_substate` 为 PARTIAL/CONFLICT 时显示“配置异常”；正常态不占标签位。筛选栏使用运行状态分段按钮（全部/运行中/未运行，计数来自 `run_counts`）、防护状态下拉（全部/已防护/已接入/未防护/仅监测）和“仅看数据过期或扫不全”勾选框；身份别名不在列表筛选，未收敛身份走 `/attention`。列表按存在层级排序（运行中 → 未运行 → 已移除），不在前端重排。分页使用服务端 `limit/offset`，`page/page_size/bucket` 写入 URL，筛选变化时回到第 1 页；不得先拉固定大页再在浏览器内切片。
 
 **合并行的保护语义**：`merge_agent_rows` 可能把框架行折叠进应用/容器实体。合并后的 `protection` 只能来自**该实体自身**的 Hook/覆盖证据；不得把某个依赖框架的 Hook 状态提升为整个应用“已保护”。无法确定时返回 `UNKNOWN`。  
 同理，`agent_status` 只能取该实体自身的投影；不得从依赖成员“取最大值”推断应用运行中。没有投影时返回 `null`，由 UI 显示“状态待确认”。
@@ -1349,7 +1349,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 4. `entity_aliases` 永久保留，作为历史事件/告警的只读桥。
 
 > **注意**：`/overview.agents.protection` 保持 legacy 语义（`protection_status`），新 UI 改读 `protection_summary`；`running` 保持 `instance_count>0`，新 UI 改读 `running_confirmed`。过渡期两套字段并存，旧 UI 不回归。  
-> 因此同一资产可能在旧 UI 显示“已启用拦截”、在新 UI 显示“仅监测（Hook 已配置，未验证阻断）”。这是**语义修正**，不是数据不一致；验收时以新 UI 为准。
+> 因此同一资产可能在旧 UI 显示“已启用拦截”、在新 UI 显示“已接入”。这是**语义修正**，不是数据不一致；验收时以新 UI 为准。
 
 ---
 
@@ -1394,11 +1394,11 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 | # | 场景 | 期望 API | 期望 UI |
 | --- | --- | --- | --- |
-| 1 | Hook 配置完整，从未触发 | `protection.summary=MONITOR_ONLY`, `hook_state=CONFIGURED` | “仅监测（Hook 已挂载，未触发）” |
-| 2 | 有前置阻断成功证据 | `summary=PROTECTED`, `hook_state=ENFORCEMENT_VERIFIED` | “已验证阻断” |
+| 1 | Hook 配置完整，从未触发 | `protection.summary=MONITOR_ONLY`, `hook_state=CONFIGURED` | “已接入”（Tooltip：Hook 已接入，尚未触发） |
+| 2 | 有前置阻断成功证据 | `summary=PROTECTED`, `hook_state=ENFORCEMENT_VERIFIED` | “已防护” |
 | 3 | `agent_status=null`，有实例 | `running_unconfirmed+1` | “状态待确认”，不显示“运行中” |
-| 4 | `agent_status=UNKNOWN` | 状态原样 | 灰色“未知”，不显示红色故障 |
-| 4a | 没有任何安装证据 | `status_basis.installed=null` | “未知”，不显示“未安装” |
+| 4 | `agent_status=UNKNOWN` | 状态原样 | 灰色“未运行”，不显示红色故障 |
+| 4a | 没有任何安装证据 | `status_basis.installed=null` | “未运行”，不显示“未安装” |
 | 4b | 本轮所在 scope 无法复核（docker 引擎不可达） | `presence=UNKNOWN`, `verification=FAILED/NOT_CHECKED`, `agent_status=last_known_status`, `status_basis.verified=false` + `unverified_reason`，实例 `status=unverified` | 主徽章显示上次运行态 + 新鲜度副标“沿用上次结果”；不显示“运行中”，也不把实例算进运行数 |
 | 4b-1 | docker 深探测失联，但容器被枚举确认仍在（T2 降级复核） | `presence=PRESENT`, `verification=FAILED`, `reason_code=deep_probe_stalled`, `lifecycle=WATCH`, `agent_status=last_known_status`, `basis.running=false` | 进入“需关注”，显示新鲜度副标“本轮扫描失败”与中文降级理由；既不消失/归档，也不显示“运行中” |
 | 4c | 快照不属于其 owner scope 最近一次覆盖 | `verification=STALE`, `agent_status=last_known_status`, `snapshot_current=false`, `status_basis.stale=true` | 新鲜度副标“沿用上次扫描结果”；不沿用上一轮的 `RUNNING` |
