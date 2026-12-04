@@ -47,7 +47,7 @@ export function AppShell() {
   const health = telemetry.data?.health;
   const healthSpec = HEALTH_STATE[health?.state || "UNKNOWN"];
   const openAlerts = overview.data?.alerts.by_status.open ?? 0;
-  const agentTotal = overview.data?.agents.total ?? 0;
+  const agentTotal = overview.data?.agents.bucket_counts?.current ?? 0;
   const busyFromStore = useSyncExternalStore(subscribeGlobalProgress, isGlobalProgressActive);
   const scanRunning = useScanActivity();
   const busy = busyFromStore || scanRunning;

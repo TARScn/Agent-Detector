@@ -1,66 +1,97 @@
 import type {
-  AgentStatus,
+  AgentRow,
+  AttentionReason,
   Decision,
   ExecutionStatus,
+  FreshnessNotice,
+  FreshnessNoticeCode,
   HookState,
-  Lifecycle,
-  Presence,
+  ProtectionDisplay,
   ProtectionSummary,
   RiskLevel,
+  RunState,
   Verification,
 } from "../api/types";
 
-export const AGENT_STATUS: Record<AgentStatus, { label: string; tone: string }> = {
+export const RUN_STATE: Record<RunState, { label: string; tone: string }> = {
   RUNNING: { label: "运行中", tone: "success" },
-  CONFIGURED: { label: "已配置", tone: "info" },
-  INSTALLED: { label: "已安装", tone: "neutral" },
-  UNKNOWN: { label: "未知", tone: "neutral" },
+  READY: { label: "已就绪（未运行）", tone: "info" },
+  INSTALLED_ONLY: { label: "仅安装", tone: "neutral" },
+  GONE: { label: "已消失", tone: "neutral" },
+  UNIDENTIFIED: { label: "未识别", tone: "neutral" },
+  NOT_PROJECTED: { label: "状态待确认", tone: "neutral" },
 };
 
-export const PRESENCE: Record<Presence, { label: string; tone: string }> = {
-  PRESENT: { label: "仍存在", tone: "success" },
-  ABSENT: { label: "已不存在", tone: "neutral" },
-  UNKNOWN: { label: "未确认", tone: "neutral" },
+const CONFIGURED_KIND_LABEL: Record<string, string> = {
+  PRODUCT_INSTALL: "本地有配置",
+  COMPOSE_DEPLOYMENT: "编排已停",
+  CONTAINER_DEPLOYMENT: "编排已停",
+  SELF_BUILT_APPLICATION: "仅有源码",
 };
 
-export const VERIFICATION: Record<Verification, { label: string; tone: string }> = {
-  VERIFIED: { label: "已核实", tone: "success" },
-  PARTIAL: { label: "部分核实", tone: "warning" },
-  FAILED: { label: "核实失败", tone: "danger" },
-  NOT_CHECKED: { label: "未核实", tone: "neutral" },
-  STALE: { label: "未复核", tone: "neutral" },
-};
-
-export const LIFECYCLE: Record<Lifecycle, { label: string; tone: string }> = {
-  ACTIVE: { label: "在用", tone: "neutral" },
-  WATCH: { label: "待复核", tone: "warning" },
-  ARCHIVED: { label: "已归档", tone: "neutral" },
-};
-
-/** "（未复核）" only for runs that did not verify the entity this time. */
-export function unverifiedSuffix(verification: Verification | undefined): string {
-  return verification === "FAILED" ||
-    verification === "NOT_CHECKED" ||
-    verification === "STALE"
-    ? "（未复核）"
-    : "";
+/** READY keeps one filter label but reads naturally per entity kind. */
+export function runStateLabel(row: Pick<AgentRow, "run_state" | "entity_kind">): string {
+  if (row.run_state === "READY") {
+    return CONFIGURED_KIND_LABEL[row.entity_kind] || RUN_STATE.READY.label;
+  }
+  return (RUN_STATE[row.run_state] || RUN_STATE.UNIDENTIFIED).label;
 }
 
+export const PROTECTION_DISPLAY: Record<ProtectionDisplay, { label: string; tone: string }> = {
+  ENFORCED: { label: "阻断生效", tone: "success" },
+  ATTACHED_OBSERVED: { label: "已挂载（仅见放行）", tone: "info" },
+  ATTACHED_UNTRIGGERED: { label: "已挂载（未触发）", tone: "info" },
+  ATTACH_FAULT: { label: "挂载异常", tone: "warning" },
+  MONITOR_ONLY: { label: "仅监测", tone: "info" },
+  UNPROTECTED: { label: "未防护", tone: "danger" },
+  UNKNOWN: { label: "无法确认", tone: "neutral" },
+};
+
+export const FRESHNESS_LABEL: Record<Verification, { label: string; tone: string }> = {
+  VERIFIED: { label: "本轮已扫全", tone: "success" },
+  PARTIAL: { label: "本轮扫不全", tone: "warning" },
+  FAILED: { label: "本轮扫描失败", tone: "danger" },
+  NOT_CHECKED: { label: "本轮未扫描", tone: "neutral" },
+  STALE: { label: "沿用上次结果", tone: "neutral" },
+};
+
+export const FRESHNESS_NOTICE_TEXT: Record<FreshnessNoticeCode, string> = {
+  not_projected: "尚无扫描结果",
+  stale_snapshot: "沿用上次扫描结果",
+  stale_result: "沿用上次扫描结果",
+  partial_scan: "本轮扫描覆盖不完整",
+  not_scanned: "本轮未扫描该资产",
+  scan_failed: "本轮扫描失败",
+};
+
+export function freshnessNoticeText(notice: FreshnessNotice): string {
+  const base = FRESHNESS_NOTICE_TEXT[notice.code] || "";
+  if (notice.age_seconds == null) return base;
+  return `${base}（${relativeAge(notice.age_seconds)}前）`;
+}
+
+export const ATTENTION_REASON: Record<AttentionReason, string> = {
+  watch: "需关注",
+  evidence_conflict: "证据冲突",
+  identity_conflict: "身份冲突",
+  hook_attach_fault: "挂载异常",
+};
+
 export const PROTECTION: Record<ProtectionSummary, { label: string; tone: string; hint: string }> = {
-  PROTECTED: { label: "已验证阻断", tone: "success", hint: "有真实前置阻断证据" },
-  MONITOR_ONLY: { label: "仅监测", tone: "info", hint: "可观察，未验证执行前阻断" },
-  UNPROTECTED: { label: "未保护", tone: "danger", hint: "无 Hook 也无采集覆盖" },
-  UNKNOWN: { label: "未知", tone: "neutral", hint: "保护状态无法确认" },
+  PROTECTED: { label: "阻断生效", tone: "success", hint: "有真实前置阻断证据" },
+  MONITOR_ONLY: { label: "仅监测", tone: "info", hint: "可观察，未完成执行前阻断证明" },
+  UNPROTECTED: { label: "未防护", tone: "danger", hint: "无 Hook 也无采集覆盖" },
+  UNKNOWN: { label: "无法确认", tone: "neutral", hint: "保护状态无法确认" },
 };
 
 export const HOOK_STATE: Record<HookState, { label: string; tone: string }> = {
-  NOT_CONFIGURED: { label: "未配置", tone: "neutral" },
-  PARTIAL: { label: "部分接入", tone: "warning" },
-  CONFLICT: { label: "配置冲突", tone: "danger" },
-  CONFIGURED: { label: "已配置（未验证）", tone: "info" },
-  HOOK_OBSERVED: { label: "已观测触发", tone: "info" },
-  ENFORCEMENT_VERIFIED: { label: "已验证阻断", tone: "success" },
-  UNKNOWN: { label: "未知", tone: "neutral" },
+  NOT_CONFIGURED: { label: "未挂载", tone: "neutral" },
+  PARTIAL: { label: "挂载不完整", tone: "warning" },
+  CONFLICT: { label: "挂载冲突", tone: "danger" },
+  CONFIGURED: { label: "已挂载（未触发）", tone: "info" },
+  HOOK_OBSERVED: { label: "已挂载（仅见放行）", tone: "info" },
+  ENFORCEMENT_VERIFIED: { label: "阻断生效", tone: "success" },
+  UNKNOWN: { label: "无法确认", tone: "neutral" },
 };
 
 export const RISK: Record<RiskLevel, { label: string; tone: string }> = {
@@ -80,17 +111,17 @@ export const DECISION: Record<Decision, { label: string; tone: string }> = {
 
 export const EXECUTION: Record<ExecutionStatus, { label: string; tone: string }> = {
   pending: { label: "待执行", tone: "neutral" },
-  allowed: { label: "已放行（未确认结果）", tone: "neutral" },
+  allowed: { label: "已放行（结果未回传）", tone: "neutral" },
   blocked_by_hook: { label: "被 Hook 阻断", tone: "danger" },
   succeeded: { label: "执行成功", tone: "success" },
   failed: { label: "执行失败", tone: "danger" },
-  unknown: { label: "执行结果未知", tone: "neutral" },
+  unknown: { label: "暂无数据", tone: "neutral" },
 };
 
 export const INSTANCE_STATUS: Record<string, { label: string; tone: string }> = {
-  running: { label: "运行中", tone: "success" },
+  running: { label: "活跃", tone: "success" },
   stopped: { label: "已停止", tone: "neutral" },
-  unverified: { label: "未复核", tone: "neutral" },
+  unverified: { label: "历史记录", tone: "neutral" },
 };
 
 export const MCP_RUN_STATUS: Record<string, { label: string; tone: string }> = {
@@ -98,22 +129,22 @@ export const MCP_RUN_STATUS: Record<string, { label: string; tone: string }> = {
   running_unlinked: { label: "运行未关联", tone: "warning" },
   ambiguous: { label: "多实例", tone: "warning" },
   not_running: { label: "未运行", tone: "neutral" },
-  unknown: { label: "未知", tone: "neutral" },
+  unknown: { label: "未探测", tone: "neutral" },
 };
 
 export const MCP_PROBE_STATUS: Record<string, { label: string; tone: string }> = {
-  verified: { label: "已验证", tone: "success" },
+  verified: { label: "协议连通", tone: "success" },
   unauthorized: { label: "鉴权失败", tone: "danger" },
   not_mcp: { label: "非 MCP", tone: "neutral" },
   timeout: { label: "超时", tone: "warning" },
   error: { label: "探测失败", tone: "danger" },
   skipped: { label: "未探测", tone: "neutral" },
-  unknown: { label: "未知", tone: "neutral" },
+  unknown: { label: "未探测", tone: "neutral" },
 };
 
 export const ALERT_STATUS: Record<string, { label: string; tone: string }> = {
   open: { label: "未处理", tone: "warning" },
-  acknowledged: { label: "已确认", tone: "info" },
+  acknowledged: { label: "已受理", tone: "info" },
   resolved: { label: "已解决", tone: "success" },
 };
 
@@ -123,14 +154,14 @@ export const CHANNEL_STATE: Record<string, { label: string; tone: string }> = {
   STOPPED: { label: "未运行", tone: "neutral" },
   UNAVAILABLE: { label: "不可用", tone: "neutral" },
   DOWN: { label: "异常", tone: "danger" },
-  UNKNOWN: { label: "未知", tone: "neutral" },
+  UNKNOWN: { label: "无法确认", tone: "neutral" },
 };
 
 export const HEALTH_STATE: Record<string, { label: string; tone: string }> = {
   OK: { label: "采集正常", tone: "success" },
   DEGRADED: { label: "部分通道异常", tone: "warning" },
   NOT_RUNNING: { label: "未开启采集", tone: "neutral" },
-  UNKNOWN: { label: "状态未知", tone: "neutral" },
+  UNKNOWN: { label: "无法确认", tone: "neutral" },
 };
 
 export const ENTITY_KIND: Record<string, string> = {
@@ -237,7 +268,7 @@ export const COVERAGE_STATUS: Record<string, { label: string; tone: string }> = 
 export const VERSION_SOURCE_LABEL: Record<string, string> = {
   "installer-metadata": "安装器元数据",
   "package-metadata": "包元数据",
-  unknown: "未知",
+  unknown: "未识别",
 };
 
 export const COVERAGE_SCOPE_LABEL: Record<string, string> = {
@@ -269,6 +300,13 @@ export function percent(value: number, total: number): string {
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+export function relativeAge(seconds: number): string {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} 秒`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} 分钟`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} 小时`;
+  return `${Math.round(seconds / 86400)} 天`;
 }
 
 /** Every timestamp shown in the console carries the full calendar date. */

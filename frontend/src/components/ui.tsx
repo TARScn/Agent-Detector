@@ -49,6 +49,40 @@ export function Tag({
   );
 }
 
+export interface TabItem {
+  id: string;
+  label: string;
+  count?: number;
+}
+
+export function Tabs({
+  items,
+  value,
+  onChange,
+}: {
+  items: TabItem[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {items.map((item) => (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={value === item.id}
+          className={`tab ${value === item.id ? "active" : ""}`}
+          key={item.id}
+          onClick={() => onChange(item.id)}
+        >
+          {item.label}
+          {item.count != null ? <span className="tab-count">{item.count}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   actions,

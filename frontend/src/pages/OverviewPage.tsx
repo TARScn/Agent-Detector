@@ -196,7 +196,7 @@ export function OverviewPage() {
         <KpiCard
           icon={<ViewModuleIcon size="22px" />}
           label="发现 Agent"
-          value={number(agents.total)}
+          value={number(agents.bucket_counts?.current ?? agents.total)}
           meta={
             <span>
               近 24h 新增 <b className="text-success">+{number(agents.new_24h)}</b>
@@ -212,17 +212,17 @@ export function OverviewPage() {
           meta={
             <span>
               占 {percent(agents.running_confirmed, agents.total)}
-              {agents.needs_verification > 0
-                ? ` · 待复核 ${agents.needs_verification}`
-                : " · 已核验"}
+              {agents.bucket_counts?.attention > 0
+                ? ` · 需关注 ${agents.bucket_counts.attention}`
+                : " · 数据完整"}
             </span>
           }
           tone="success"
           onClick={() => {
             navigate(
-              agents.needs_verification > 0
-                ? "/assets?needs_verification=true"
-                : "/assets?agent_status=RUNNING",
+              agents.bucket_counts?.attention > 0
+                ? "/assets?bucket=attention"
+                : "/assets?run_state=RUNNING",
             );
           }}
         />
@@ -240,8 +240,8 @@ export function OverviewPage() {
           value={number(protection.PROTECTED)}
           meta={
             <span>
-              仅监测 {number(protection.MONITOR_ONLY)} · 未保护{" "}
-              {number(protection.UNPROTECTED)} · 未知 {number(protection.UNKNOWN)}
+              仅监测 {number(protection.MONITOR_ONLY)} · 未防护{" "}
+              {number(protection.UNPROTECTED)} · 无法确认 {number(protection.UNKNOWN)}
             </span>
           }
           tone="warning"

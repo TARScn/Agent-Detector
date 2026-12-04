@@ -25,31 +25,34 @@ import {
   LoadingBlock,
   PageHeader,
   SectionCard,
+  Tabs,
   Tag,
+  type TabItem,
 } from "../components/ui";
 import {
-  AGENT_STATUS,
+  ATTENTION_REASON,
   ENTITY_KIND,
+  FRESHNESS_LABEL,
   HOOK_STATE,
   INSTANCE_STATUS,
-  LIFECYCLE,
   MCP_PROBE_STATUS,
   MCP_RUN_STATUS,
-  PRESENCE,
-  PROTECTION,
-  VERIFICATION,
+  PROTECTION_DISPLAY,
+  RUN_STATE,
+  freshnessNoticeText,
   number,
+  runStateLabel,
   shortId,
   text,
   time,
 } from "../lib/format";
 
-const TABS = [
+const TABS: TabItem[] = [
   { id: "overview", label: "概览" },
   { id: "behavior", label: "行为" },
   { id: "relations", label: "关系" },
   { id: "evidence", label: "证据" },
-] as const;
+];
 
 export function AssetDetailPage() {
   const { entityId = "" } = useParams();
@@ -74,15 +77,14 @@ export function AssetDetailPage() {
     );
   }
   const data = agent.data!;
-  const status = data.agent_status ? AGENT_STATUS[data.agent_status] : null;
-  const protection = PROTECTION[data.protection.summary];
+  const run = RUN_STATE[data.run_state] || RUN_STATE.UNIDENTIFIED;
+  const protection = PROTECTION_DISPLAY[data.protection_display]
+    || PROTECTION_DISPLAY.UNKNOWN;
   const hook = HOOK_STATE[data.protection.hook_state] || {
     label: data.protection.hook_state,
     tone: "neutral",
   };
-  const verification = VERIFICATION[data.verification] || VERIFICATION.STALE;
-  const presence = PRESENCE[data.presence] || PRESENCE.UNKNOWN;
-  const lifecycle = LIFECYCLE[data.lifecycle] || LIFECYCLE.ACTIVE;
+  const freshness = FRESHNESS_LABEL[data.verification] || FRESHNESS_LABEL.STALE;
   const scopeChecks = data.status_basis.scope_checks || [];
   const incompleteScopes = scopeChecks.filter((check) => check.status !== "COMPLETE").length;
   const scopeKpi = scopeChecks.length
@@ -105,12 +107,35 @@ export function AssetDetailPage() {
   };
 
   const isArchived = data.lifecycle === "ARCHIVED";
+  const notices: Array<{ text: string; actionLabel?: string; action?: () => void }> = [];
+  if (data.freshness_notice) {
+    notices.push({
+      text: freshnessNoticeText(data.freshness_notice),
+      actionLabel: "查看扫描覆盖",
+      action: () => navigate("/collectors?tab=coverage"),
+    });
+  }
+  if ((data.attention_reasons || []).includes("evidence_conflict")) {
+    notices.push({
+      text: `证据冲突：${(data.status_basis.conflicts || []).join("、")}`,
+      actionLabel: "查看证据",
+      action: () => setTab("evidence"),
+    });
+  }
+  if ((data.attention_reasons || []).includes("hook_attach_fault")) {
+    notices.push({ text: `Hook 挂载异常：${data.protection.basis.reason}` });
+  }
+  if (data.entity_alias_status !== "OK") {
+    notices.push({
+      text: `${ATTENTION_REASON.identity_conflict} · ${data.entity_alias_status}`,
+    });
+  }
 
   const confirmArchive = () => {
     const dialog = DialogPlugin.confirm({
       header: "归档资产",
       theme: "warning",
-      body: `归档后「${data.name}」将从默认资产清单中隐藏，可在“清单 → 已归档”中查看。是否继续？`,
+      body: `归档后「${data.name}」将从当前资产清单中隐藏，可在“已归档”中查看。是否继续？`,
       confirmBtn: "归档",
       cancelBtn: "取消",
       onConfirm: async () => {
@@ -139,7 +164,7 @@ export function AssetDetailPage() {
         try {
           await deleteAgent.mutateAsync(data.entity_id);
           MessagePlugin.success("资产已删除");
-          navigate("/assets?lifecycle=ARCHIVED");
+          navigate("/assets?bucket=archived");
         } catch (error) {
           MessagePlugin.error((error as Error).message);
         } finally {
@@ -193,32 +218,27 @@ export function AssetDetailPage() {
         }
       />
       <div className="detail-tags">
-        {status ? (
-          <Tag tone={status.tone} title={data.reason || undefined}>
-            状态：{status.label}
-          </Tag>
-        ) : (
-          <Tag tone="neutral">状态待确认</Tag>
-        )}
-        <Tag tone={verification.tone} title={data.status_basis.unverified_reason || undefined}>
-          核实：{verification.label}
+        <Tag tone={run.tone} title={data.reason || undefined}>
+          {runStateLabel(data)}
         </Tag>
         <Tag tone={protection.tone} title={data.protection.basis.reason}>
-          防护：{protection.label}
+          {protection.label}
         </Tag>
-        {data.protection.hook_state !== "UNKNOWN" ? (
-          <Tag tone={hook.tone}>Hook：{hook.label}</Tag>
-        ) : null}
-        {data.presence !== "PRESENT" ? (
-          <Tag tone={presence.tone}>存在性：{presence.label}</Tag>
-        ) : null}
-        {data.lifecycle !== "ACTIVE" ? (
-          <Tag tone={lifecycle.tone}>{lifecycle.label}</Tag>
-        ) : null}
-        {data.entity_alias_status !== "OK" ? (
-          <Tag tone="warning">身份待复核</Tag>
-        ) : null}
       </div>
+      {notices.length ? (
+        <div className="detail-notice">
+          {notices.map((notice) => (
+            <div className="detail-notice-item" key={notice.text}>
+              <span>{notice.text}</span>
+              {notice.action ? (
+                <button type="button" className="btn btn-ghost" onClick={notice.action}>
+                  {notice.actionLabel}
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="detail-summary">
         <SummaryStat label="运行实例" value={number(data.instance_count)} />
@@ -227,20 +247,7 @@ export function AssetDetailPage() {
         <SummaryStat label="判定范围" value={scopeKpi} />
       </div>
 
-      <div className="tabs" role="tablist">
-        {TABS.map((item) => (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`tab ${tab === item.id ? "active" : ""}`}
-            key={item.id}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Tabs items={TABS} value={tab} onChange={setTab} />
 
       {tab === "overview" ? (
         <div className="stack">
@@ -248,13 +255,16 @@ export function AssetDetailPage() {
             <SectionCard title="身份与状态">
               <KeyValue
                 items={[
-                  { label: "Agent 状态", value: status ? status.label : "状态待确认" },
-                  { label: "存在性", value: presence.label },
-                  { label: "本轮复核", value: verification.label },
+                  { label: "运行状态", value: runStateLabel(data) },
+                  {
+                    label: "扫描新鲜度",
+                    value: data.freshness_notice
+                      ? freshnessNoticeText(data.freshness_notice)
+                      : freshness.label,
+                  },
                   { label: "判定依据", value: data.reason || data.reason_code || "—" },
-                  { label: "资产类别", value: ENTITY_KIND[data.entity_kind || "UNKNOWN"] || "未知" },
+                  { label: "资产类别", value: ENTITY_KIND[data.entity_kind || "UNKNOWN"] || "其他" },
                   { label: "Entity ID", value: <span className="mono">{shortId(data.entity_id, 18)}</span> },
-                  { label: "身份别名", value: data.entity_alias_status },
                   { label: "上次快照", value: time(data.snapshot_projected_at) },
                 ]}
               />
@@ -267,7 +277,7 @@ export function AssetDetailPage() {
             <SectionCard title="保护">
               <KeyValue
                 items={[
-                  { label: "保护摘要", value: protection.label },
+                  { label: "防护状态", value: protection.label },
                   { label: "Hook 状态", value: hook.label },
                   { label: "遥测范围", value: data.protection.basis.telemetry_scope },
                   { label: "强制验证", value: data.protection.basis.enforcement_verified ? "是" : "否" },

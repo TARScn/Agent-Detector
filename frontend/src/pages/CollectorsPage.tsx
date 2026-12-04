@@ -20,7 +20,7 @@ const INSTALL_STATE: Record<string, { label: string; tone: string }> = {
   CONFLICT: { label: "配置冲突", tone: "danger" },
   NOT_INSTALLED: { label: "未安装", tone: "neutral" },
   UNSUPPORTED: { label: "不支持", tone: "neutral" },
-  UNKNOWN: { label: "未知", tone: "neutral" },
+  UNKNOWN: { label: "无法确认", tone: "neutral" },
 };
 
 const INSTALL_HINTS: Record<string, string> = {

@@ -82,6 +82,10 @@ export interface AgentFilters {
   lifecycle?: string;
   verification?: string;
   needs_verification?: boolean;
+  bucket?: string;
+  run_state?: string;
+  protection_display?: string;
+  freshness_not_verified?: boolean;
   include_removed?: boolean;
   limit?: number;
   offset?: number;

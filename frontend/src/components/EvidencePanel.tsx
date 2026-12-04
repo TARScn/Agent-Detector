@@ -10,17 +10,16 @@ import type {
 } from "../api/types";
 import { EmptyState, KeyValue, SectionCard, Tag } from "./ui";
 import {
-  AGENT_STATUS,
   ASSET_TYPE_LABEL,
   CAPABILITY_LABEL,
   COVERAGE_STATUS,
   EVIDENCE_CLASS_LABEL,
+  FRESHNESS_LABEL,
   PREDICATE_LABEL,
-  PRESENCE,
   SOURCE_LABEL,
-  VERIFICATION,
   VERSION_SOURCE_LABEL,
   evidenceClassLabel,
+  runStateLabel,
   scopeLabel,
   shortId,
   shortPath,
@@ -130,7 +129,9 @@ function buildFacts(agent: AgentDetail, items: ClaimView[]): FactRow[] {
     facts.push({
       key: "presence",
       label: "资产存在",
-      value: PRESENCE[agent.presence]?.label || text(agent.presence),
+      value: agent.presence === "ABSENT"
+        ? "已消失"
+        : agent.presence === "PRESENT" ? "存在" : "未识别",
       observedAt: agent.snapshot_projected_at,
       state: "neutral",
     });
@@ -140,12 +141,10 @@ function buildFacts(agent: AgentDetail, items: ClaimView[]): FactRow[] {
 
 function buildConclusion(agent: AgentDetail, items: ClaimView[]): string {
   const basis = agent.status_basis || {};
-  const statusLabel = agent.agent_status
-    ? AGENT_STATUS[agent.agent_status]?.label || agent.agent_status
-    : "状态待确认";
+  const statusLabel = runStateLabel(agent);
 
   if (!agent.snapshot_current) {
-    return `上次判定：${statusLabel}。本轮未复核。`;
+    return `上次判定：${statusLabel}。本轮未覆盖。`;
   }
   if (agent.presence === "ABSENT") {
     return "本轮完整枚举确认对象已不存在。";
@@ -273,7 +272,7 @@ export function EvidencePanel({
 }) {
   const items = claims?.items || [];
   const [claimOpen, setClaimOpen] = useState<string | null>(null);
-  const verification = VERIFICATION[agent.verification] || VERIFICATION.STALE;
+  const freshness = FRESHNESS_LABEL[agent.verification] || FRESHNESS_LABEL.STALE;
   const facts = buildFacts(agent, items);
   const conclusion = buildConclusion(agent, items);
   const badges = buildBadges(items);
@@ -302,7 +301,7 @@ export function EvidencePanel({
         ) : null}
         {showVerificationWarning ? (
           <div className="inline-warning">
-            本轮核实：{verification.label}
+            扫描结果：{freshness.label}
             {agent.reason ? ` · ${agent.reason}` : ""}
           </div>
         ) : null}

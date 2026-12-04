@@ -47,7 +47,7 @@ export function EventTable({
                   {unattributed ? <span className="mini-flag">归属待确认</span> : null}
                 </div>
                 {event.actor?.alias_status === "AMBIGUOUS" ? (
-                  <div className="secondary-line">身份待复核</div>
+                  <div className="secondary-line">身份冲突</div>
                 ) : null}
               </td>
               <td>

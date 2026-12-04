@@ -11,6 +11,39 @@ export type Verification =
   | "NOT_CHECKED"
   | "STALE";
 export type Lifecycle = "ACTIVE" | "WATCH" | "ARCHIVED";
+export type RunState =
+  | "RUNNING"
+  | "READY"
+  | "INSTALLED_ONLY"
+  | "GONE"
+  | "UNIDENTIFIED"
+  | "NOT_PROJECTED";
+export type ProtectionDisplay =
+  | "ENFORCED"
+  | "ATTACHED_OBSERVED"
+  | "ATTACHED_UNTRIGGERED"
+  | "ATTACH_FAULT"
+  | "MONITOR_ONLY"
+  | "UNPROTECTED"
+  | "UNKNOWN";
+export type FreshnessNoticeCode =
+  | "not_projected"
+  | "stale_snapshot"
+  | "stale_result"
+  | "partial_scan"
+  | "not_scanned"
+  | "scan_failed";
+export interface FreshnessNotice {
+  code: FreshnessNoticeCode;
+  age_seconds?: number;
+  reason_code?: string;
+}
+export type AttentionReason =
+  | "watch"
+  | "evidence_conflict"
+  | "identity_conflict"
+  | "hook_attach_fault";
+export type InventoryBucket = "current" | "attention" | "archived";
 export type ProtectionSummary =
   | "PROTECTED"
   | "MONITOR_ONLY"
@@ -64,6 +97,7 @@ export interface StatusBasis {
 export interface ProtectionView {
   summary: ProtectionSummary;
   hook_state: HookState;
+  display: ProtectionDisplay;
   basis: {
     enforcement_verified: boolean;
     hook_observed_at: string | null;
@@ -86,6 +120,11 @@ export interface AgentRow {
   presence: Presence;
   verification: Verification;
   lifecycle: Lifecycle;
+  run_state: RunState;
+  protection_display: ProtectionDisplay;
+  freshness_notice: FreshnessNotice | null;
+  attention_reasons: AttentionReason[];
+  bucket: InventoryBucket;
   reason_code: string;
   reason: string;
   last_known_status: AgentStatus;
@@ -482,6 +521,7 @@ export interface OverviewView {
     running_unconfirmed: number;
     needs_verification: number;
     archived_total: number;
+    bucket_counts: { current: number; attention: number; archived: number };
     running_basis: "agent_status" | "mixed" | "unavailable";
     new_24h: number;
     unknown_status: number;
