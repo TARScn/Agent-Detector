@@ -41,13 +41,17 @@ def console_root() -> Path:
 
 
 def create_app(*, serve_console: bool = True,
-               container=None) -> FastAPI:
-    """Build the app; ``container`` is the composition root (tests/scripts)."""
+               container=None, db_path=None) -> FastAPI:
+    """Build the app; ``container`` is the composition root (tests/scripts).
+
+    ``db_path`` is the CLI's global ``--db`` override for the default
+    container; ignored when an explicit ``container`` is supplied.
+    """
     @asynccontextmanager
     async def _lifespan(app: FastAPI):
         owned = getattr(app.state, "container", None) is None
         if owned:
-            app.state.container = create_default_container()
+            app.state.container = create_default_container(db_path)
         active = app.state.container
         try:
             yield
@@ -84,10 +88,11 @@ def create_app(*, serve_console: bool = True,
             "monitor": {"implemented": True, "channels": {
                 "native_hook": True, "sysmon": True, "auditd": True,
                 "tetragon": True, "poll": True, "netmon": True}},
-            "protect": {"implemented": True, "agents": ["claude_code", "codex_cli",
-                                                        "cursor"],
-                        "not_implemented": ["gemini_cli", "opencode",
-                                            "github_copilot_cli"]}}}
+            "protect": {"implemented": True, "agents": ["claude_code", "cline",
+                                                        "codex_cli", "copilot_cli",
+                                                        "cursor", "kiro_cli",
+                                                        "opencode"],
+                        "not_implemented": ["gemini_cli"]}}}
 
     root = console_root()
     if serve_console and root.is_dir():

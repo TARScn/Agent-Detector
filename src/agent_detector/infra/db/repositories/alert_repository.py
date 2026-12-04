@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from agent_detector.contracts.security import redact, redact_json
 from agent_detector.infra.db.tables import SecurityAlertRow, utc_now_iso
 
 
@@ -43,8 +44,9 @@ class AlertRepository:
             entity_id=entity_id, agent_type=agent_type,
             agent_label=agent_label, session_id=session_id, event_id=event_id,
             policy_id=policy_id, risk_level=risk_level, decision=decision,
-            title=title[:200], reason=reason,
-            detail_json=json.dumps(detail or {}, ensure_ascii=False),
+            title=redact(title)[:200], reason=redact(reason),
+            detail_json=json.dumps(redact_json(detail or {}),
+                                   ensure_ascii=False),
             dedupe_key=dedupe_key)
         if dedupe_key:
             try:

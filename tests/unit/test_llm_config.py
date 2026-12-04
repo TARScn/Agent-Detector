@@ -67,6 +67,47 @@ def test_opencode_jsonc_star_expansion(tmp_path):
     assert by_url["http://127.0.0.1:9/v1"].provider == "本地中转（上游未知）"
 
 
+def test_opencode_v2_providers_settings(tmp_path):
+    """v2 把 provider 改成 providers，端点放在 settings.baseURL。"""
+    home = tmp_path / "home"
+    config_dir = home / ".config" / "opencode"
+    config_dir.mkdir(parents=True)
+    (config_dir / "opencode.jsonc").write_text(
+        '{"model": "opencodego/deepseek-v4.1-flash",\n'
+        ' "providers": {"opencodego": {"settings": '
+        '{"baseURL": "http://127.0.0.1:8799/v1"}}}}',
+        encoding="utf-8")
+    endpoints = endpoints_for("opencode", home)
+    # 旧字段形状只解析出顶层 model；新形状的 baseURL 必须胜出，不能留下
+    # 一条没有端点的重复记录。
+    assert len(endpoints) == 1
+    endpoint = endpoints[0]
+    assert endpoint.model == "opencodego/deepseek-v4.1-flash"
+    assert endpoint.base_url == "http://127.0.0.1:8799/v1"
+    assert endpoint.provider == "本地中转（上游未知）"
+
+
+def test_cline_providers_json_endpoint(tmp_path):
+    home = tmp_path / "home"
+    settings = home / ".cline" / "data" / "settings"
+    settings.mkdir(parents=True)
+    (settings / "providers.json").write_text(json.dumps({
+        "version": 1,
+        "providers": {"openai-compatible": {"settings": {
+            "provider": "openai-compatible",
+            "model": "deepseek-v4.1-flash",
+            "baseUrl": "http://127.0.0.1:8799/v1",
+            "apiKey": "sk-local"}}}}), encoding="utf-8")
+    endpoints = endpoints_for("cline", home)
+    assert len(endpoints) == 1
+    endpoint = endpoints[0]
+    assert endpoint.model == "deepseek-v4.1-flash"
+    assert endpoint.base_url == "http://127.0.0.1:8799/v1"
+    assert endpoint.provider == "本地中转（上游未知）"
+    serialized = json.dumps([e.to_dict() for e in endpoints])
+    assert "sk-local" not in serialized
+
+
 def test_claude_settings_env_endpoint(tmp_path):
     home = tmp_path / "home"
     claude_dir = home / ".claude"

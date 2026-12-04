@@ -42,6 +42,7 @@ class AgentEnrichment:
     asset_id: str
     llm_endpoints: tuple[dict, ...] = ()
     hook_state: str | None = None
+    hook_config_digest: str = ""
     hook_notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
@@ -49,6 +50,7 @@ class AgentEnrichment:
                 "llm_endpoints": [dict(endpoint)
                                   for endpoint in self.llm_endpoints],
                 "hook_state": self.hook_state,
+                "hook_config_digest": self.hook_config_digest,
                 "hook_notes": list(self.hook_notes)}
 
 

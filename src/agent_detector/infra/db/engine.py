@@ -120,6 +120,22 @@ _ADDITIVE_COLUMNS.setdefault("mcp_config_refs", {}).update({
     "probe_verification": "VARCHAR(16) DEFAULT 'UNVERIFIED'",
 })
 
+# Hook hardening: bind runtime enforcement evidence to the exact hooks-section
+# digest so env/model edits do not reset a verified protection state.
+_ADDITIVE_COLUMNS.setdefault("entity_snapshots", {}).update({
+    "hook_config_digest": "VARCHAR(96) DEFAULT ''",
+    "hook_config_since": "VARCHAR(48)",
+})
+
+# Policy baseline/override split: existing rows migrate their effective value
+# into base_*, with the override columns left NULL.
+_ADDITIVE_COLUMNS.setdefault("security_policies", {}).update({
+    "base_decision": "VARCHAR(16)",
+    "base_enabled": "INTEGER",
+    "override_decision": "VARCHAR(16)",
+    "override_enabled": "INTEGER",
+})
+
 _ADDITIVE_INDEXES = (
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_behavior_source_event "
     "ON behavior_events(source, source_event_uid)",
@@ -205,7 +221,29 @@ def ensure_schema(engine: Engine) -> list[str]:
                 if "no such table" in message or "no such column" in message:
                     continue
                 raise
+        _migrate_policy_baseline(connection)
     return added
+
+
+def _migrate_policy_baseline(connection) -> None:
+    """One-time policy baseline/override split (idempotent).
+
+    Old rows have no base/override concept; their current effective value is
+    the YAML baseline. Newer rows already carry base_* and only need the
+    effective columns recomputed after an override change.
+    """
+    columns = {row[1] for row in
+               connection.exec_driver_sql("PRAGMA table_info(security_policies)")}
+    if not columns or "base_decision" not in columns:
+        return
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "base_decision = COALESCE(base_decision, decision), "
+        "base_enabled = COALESCE(base_enabled, enabled)")
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "decision = COALESCE(override_decision, base_decision, decision), "
+        "enabled = COALESCE(override_enabled, base_enabled, enabled)")
 
 
 def make_engine(db_path) -> Engine:

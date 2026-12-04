@@ -35,4 +35,16 @@ def reload_policies(services) -> dict:
     return {"status": services.hooks.policy_status()}
 
 
-__all__ = ["list_policies", "update_policy", "reload_policies"]
+def reset_policy(services, policy_id: str) -> dict:
+    with services.session() as session:
+        repository = PolicyRepository(session)
+        updated = repository.reset_policy(policy_id)
+        session.commit()
+    if updated is None:
+        raise NotFoundError("未找到该策略")
+    services.hooks.reload()
+    return updated
+
+
+__all__ = ["list_policies", "update_policy", "reload_policies",
+           "reset_policy"]

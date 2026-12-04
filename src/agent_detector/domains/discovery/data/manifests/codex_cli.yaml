@@ -17,7 +17,7 @@ docs: https://developers.openai.com/codex/hooks
 notes:
   - Hooks 覆盖 Shell、apply_patch、MCP 与其他本地工具调用。
   - Codex 官方说明部分执行路径可能绕过 Hook，不能当作完整安全边界。
-  - 本版本适配器尚未按已安装版本核对响应 Schema（待验证）。
+  - 0.167.0 已实测：PreToolUse allow 为静默退出 0，deny 为 decision:block + reason；approve 会被当作失败 Hook。
 
 identity_steps:
   - id: npm_install

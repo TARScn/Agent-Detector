@@ -39,6 +39,7 @@ class HookConfigInspectTool:
             matched=True,
             artifacts={
                 "hook_state": installation.get("state"),
+                "hook_config_digest": installation.get("config_digest", ""),
                 "hook_entries": installation.get("entries", 0),
                 "hook_notes": list(installation.get("notes") or ()),
                 "hook_display_name": installation.get("display_name", ""),

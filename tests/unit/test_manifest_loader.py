@@ -94,9 +94,9 @@ def test_all_packaged_manifests_validate():
     loaded = load_manifests()
     assert loaded.errors == []
     assert {manifest.id for manifest in loaded.manifests} == {
-        "claude_code", "claude_desktop", "codex_cli", "cursor", "dify",
-        "hermes", "n8n", "openclaw", "opencode", "vscode", "windsurf",
-        "zcode"}
+        "antigravity", "claude_code", "claude_desktop", "cline", "codex_cli",
+        "copilot_cli", "cursor", "dify", "hermes", "kiro_cli", "n8n",
+        "openclaw", "opencode", "vscode", "windsurf", "zcode"}
     for manifest in loaded.manifests:
         assert manifest.identity_steps or manifest.enrichers, manifest.id
 

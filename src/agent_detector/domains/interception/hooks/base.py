@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from agent_detector.contracts.enums import HookEvent, HookState, SupportLevel
 from agent_detector.contracts.models import PolicyVerdict, ToolCall
@@ -26,6 +26,15 @@ class HookSpec:
     config_format: str          # "claude_settings" | "codex_hooks" | "cursor_hooks"
     support: SupportLevel
     schema_verified: bool       # True only when checked against a real install
+    # ``merge`` edits one shared JSON file in place; ``dropin`` owns a single
+    # dedicated file (e.g. ~/.copilot/hooks/agent-detector.json) and never
+    # touches the user's other hook files; ``dropin_list`` is the same idea but
+    # the dedicated file's ``hooks`` key is a list of trigger entries (Kiro);
+    # ``plugin`` owns one generated module; ``script`` owns one executable file
+    # per event in a hooks directory (Cline).
+    config_mode: Literal["merge", "dropin", "dropin_list", "plugin",
+                         "script"] = "merge"
+    config_marker: str = ""
     docs_url: str = ""
     notes: str = ""
     events: tuple[HookEvent, ...] = (HookEvent.PRE_TOOL_USE,)
@@ -42,6 +51,13 @@ class HookInstallation:
     support: SupportLevel
     schema_verified: bool
     entries: int = 0
+    config_digest: str = ""
+    """Digest of the normalized ``hooks`` section (not the whole settings file).
+
+    The scan uses it to bind runtime evidence to the exact hook configuration:
+    editing env/model settings must not silently reset a verified protection
+    state, while changing the hooks section legitimately starts a new window.
+    """
     notes: list[str] = field(default_factory=list)
     """What the *check* found (partial wiring, unverified schema, parse errors)."""
     spec_notes: list[str] = field(default_factory=list)
@@ -52,7 +68,8 @@ class HookInstallation:
                 "config_path": str(self.config_path), "state": self.state.value,
                 "support": self.support.value,
                 "schema_verified": self.schema_verified,
-                "entries": self.entries, "notes": list(self.notes),
+                "entries": self.entries, "config_digest": self.config_digest,
+                "notes": list(self.notes),
                 "spec_notes": list(self.spec_notes)}
 
 

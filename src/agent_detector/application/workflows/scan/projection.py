@@ -44,7 +44,9 @@ def project_entity(session: Session, entity_id: str, generation_id: int, *,
 
 def write_resolved(session: Session, state: ResolvedState, *,
                    generation_id: int,
-                   coverage_summary: dict | None = None) -> dict:
+                   coverage_summary: dict | None = None,
+                   hook_config_digest: str = "",
+                   hook_config_since: str | None = None) -> dict:
     """Persist an already-resolved state (scan_evidence resolves once)."""
     capability_tags = _capability_tags(session, state.entity_id)
     verdict = removal_for(state)
@@ -52,6 +54,8 @@ def write_resolved(session: Session, state: ResolvedState, *,
         entity_id=state.entity_id, generation_id=generation_id,
         agent_status=state.agent_status, status_basis=state.basis,
         capability_tags=capability_tags, hook_state=state.hook_state,
+        hook_config_digest=hook_config_digest,
+        hook_config_since=hook_config_since,
         removal_verdict=verdict,
         coverage_summary=coverage_summary,
         presence=state.presence, verification=state.verification,

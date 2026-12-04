@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from agent_detector.contracts.identity import canonical_json, digest
+from agent_detector.contracts.security import redact, redact_json
 from agent_detector.infra.db.tables import (ClaimEvidenceRow, ClaimRow,
                                            EntitySnapshotRow, ObservationRow,
                                            RuleRevisionRow, utc_now_iso)
@@ -30,7 +31,7 @@ class EvidenceLedger:
         existing = self._session.get(ObservationRow, observation_id)
         if existing is not None:
             return observation_id
-        payload_json = canonical_json(payload)
+        payload_json = canonical_json(redact_json(payload))
         self._session.add(ObservationRow(
             observation_id=observation_id,
             source=source,
@@ -61,6 +62,7 @@ class EvidenceLedger:
         now = utc_now_iso()
         observed_at = observed_at or now
         valid_from = valid_from or observed_at
+        object_ref = redact(object_ref)
         existing = self._session.scalars(
             select(ClaimRow).where(
                 ClaimRow.subject_ref == subject_ref,
@@ -190,6 +192,8 @@ class EvidenceLedger:
     def upsert_snapshot(self, *, entity_id: str, generation_id: int,
                         agent_status: str, status_basis: dict,
                         capability_tags: list[str], hook_state: str,
+                        hook_config_digest: str = "",
+                        hook_config_since: str | None = None,
                         removal_verdict: str = "NONE",
                         coverage_summary: dict | None = None,
                         presence: str = "UNKNOWN",
@@ -212,6 +216,8 @@ class EvidenceLedger:
                                                 ensure_ascii=False),
             "agent_status": agent_status,
             "hook_state": hook_state,
+            "hook_config_digest": hook_config_digest,
+            "hook_config_since": hook_config_since,
             "removal_verdict": removal_verdict,
             "presence": presence,
             "verification": verification,

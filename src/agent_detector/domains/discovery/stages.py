@@ -213,6 +213,7 @@ def _inventory_entry(item: dict, entity_of: dict[str, str | None]) -> dict:
             "agent_type": item["agent_type"], "name": item["name"],
             "protection_status": item["protection_status"],
             "hook_state": item["hook_state"],
+            "hook_config_digest": item.get("hook_config_digest", ""),
             "container_id": item.get("container_id"),
             "origin": item.get("origin"),
             "capabilities": item["capabilities"],

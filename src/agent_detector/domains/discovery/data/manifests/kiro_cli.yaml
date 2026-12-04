@@ -1,0 +1,90 @@
+# =============================================================================
+# Kiro CLI（kiro-cli，V3）
+# =============================================================================
+# 原 Amazon Q CLI 的后继；单文件二进制安装到 ~/.local/bin/kiro-cli。
+# Hook 为 ~/.kiro/hooks/*.json（version=v1 的 hooks 列表），PreToolUse 以
+# exit 2 + stderr 阻断；适配器已按文档实现，尚未实机核对。
+# =============================================================================
+kind: agent_manifest
+id: kiro_cli
+asset_key: kiro-cli
+name: Kiro CLI
+vendor: Kiro
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [kiro, kiro-cli, amazon-q]
+capabilities: {discovery: P1, monitor: P1, protect: P0}
+hook_adapter: kiro_cli
+docs: https://kiro.dev/docs/cli/
+notes:
+  - 登录只有 OAuth（Builder ID / Identity Center / Google / GitHub），没有 API key 入口。
+  - 用户级 MCP 配置是 ~/.kiro/settings/mcp.json；设置文件是 ~/.kiro/settings/cli.json。
+  - Hook 按 v1 文档实现：exit 0 放行、exit 2 阻断；待登录后核对真实载荷。
+
+identity_steps:
+  - id: bin_cli
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.9
+    params: {paths: ["~/.local/bin/kiro-cli"], kind: any, evidence: install}
+
+  - id: settings_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.kiro/settings"], kind: dir, evidence: file}
+
+  - id: config_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.kiro/settings/cli.json"], kind: any, evidence: file}
+
+  - id: mcp_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.kiro/settings/mcp.json"], kind: any, evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [kiro-cli]
+      cmdline_tokens: [".local/bin/kiro-cli"]
+
+version_steps:
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/kiro-cli"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.kiro/settings/mcp.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: kiro_cli}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

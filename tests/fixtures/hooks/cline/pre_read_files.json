@@ -1,0 +1,22 @@
+{
+  "clineVersion": "",
+  "timestamp": "2026-12-03T14:23:35.000Z",
+  "taskId": "conv_fixture",
+  "sessionContext": {"rootSessionId": "session_fixture"},
+  "workspaceRoots": ["/tmp/cline-hook-lab"],
+  "workspaceInfo": {"rootPath": "/tmp/cline-hook-lab", "hint": "cline-hook-lab"},
+  "userId": "fixture",
+  "agent_id": "agent_fixture",
+  "parent_agent_id": null,
+  "hookName": "tool_call",
+  "iteration": 1,
+  "tool_call": {
+    "id": "call_fixture_read",
+    "name": "read_files",
+    "input": {"files": [{"path": "/tmp/cline-hook-lab/protected/keep.txt"}]}
+  },
+  "preToolUse": {
+    "toolName": "read_files",
+    "parameters": {"files": "[{\"path\":\"/tmp/cline-hook-lab/protected/keep.txt\"}]"}
+  }
+}

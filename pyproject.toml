@@ -32,7 +32,8 @@ where = ["src"]
 "agent_detector.domains.discovery" = ["data/*.yaml",
                                        "data/fingerprints/*.yaml",
                                        "data/manifests/*.yaml"]
-"agent_detector.domains.interception" = ["data/*.yaml"]
+"agent_detector.domains.interception" = ["data/*.yaml",
+                                           "hooks/templates/*.js"]
 "agent_detector.domains.monitoring" = ["data/*.yaml"]
 
 [project.optional-dependencies]

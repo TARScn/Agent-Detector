@@ -203,6 +203,7 @@ class AgentInventoryItem:
     confidence: float = 0.0
     protection: ProtectionStatus = ProtectionStatus.UNKNOWN
     hook_state: HookState = HookState.UNKNOWN
+    hook_config_digest: str = ""
     capabilities: dict[str, str] = field(default_factory=dict)
     executable: str | None = None
     config_paths: tuple[str, ...] = ()
@@ -269,7 +270,13 @@ class PolicyVerdict:
 
     @property
     def blocked(self) -> bool:
+        # "definitely blocked" for alerts/state: ask is a confirmation flow.
         return self.decision in (Decision.DENY, Decision.ERROR)
+
+    @property
+    def blocks_execution(self) -> bool:
+        # Without an interactive approval channel, ask must not execute.
+        return self.decision in (Decision.DENY, Decision.ERROR, Decision.ASK)
 
 
 __all__ = [

@@ -156,6 +156,7 @@ def endpoints_for_sources(sources: list[LlmSource], runtime: ToolRuntime,
                 for name, value in bare.items():
                     captured.setdefault(name, value)
             groups = expanded
+        source_endpoints: list[LlmEndpoint] = []
         for group, captured in groups.items():
             model = captured.get("model", "")
             base_url = captured.get("base_url", "")
@@ -164,11 +165,20 @@ def endpoints_for_sources(sources: list[LlmSource], runtime: ToolRuntime,
             provider_id = captured.get("provider_id", "")
             provider = (resolve_provider(base_url, provider_map) if base_url
                         else source.default_provider)
-            endpoints.append(LlmEndpoint(
+            source_endpoints.append(LlmEndpoint(
                 model=model, base_url=base_url, provider=provider,
                 provider_id=provider_id,
                 source=str(runtime.resolve_path(source.path))))
-    return endpoints
+        endpoints.extend(source_endpoints)
+    # A config can satisfy both the v1 (``provider``) and v2 (``providers``)
+    # field shapes; the shape that does not match only resolves the top-level
+    # model and would duplicate the real endpoint. Keep such a model-only
+    # record only when no URL was found for the same file+model.
+    with_url = {(endpoint.source, endpoint.model)
+                for endpoint in endpoints if endpoint.base_url}
+    return [endpoint for endpoint in endpoints
+            if endpoint.base_url
+            or (endpoint.source, endpoint.model) not in with_url]
 
 
 class StructuredLlmExtractTool:

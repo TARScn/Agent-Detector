@@ -1,5 +1,8 @@
+import json
 import os
 import secrets
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -174,14 +177,24 @@ COLLECTOR_STATUS_MAX_AGE = min(max(int(os.getenv(
 WEB_HOST = os.getenv("AGENT_DETECTOR_HOST", "127.0.0.1")
 WEB_PORT = max(1, min(int(os.getenv("AGENT_DETECTOR_PORT", "8787")), 65535))
 
-# Hook bridge transport. The token file is created on first use with owner-only
-# permissions; a Named Pipe with a user SID ACL is the planned desktop
-# replacement (design section 8), not implemented yet.
+# Hook bridge transport. ``serve`` writes the effective token and a runtime
+# descriptor (URL + token-file path) into one owner-only state directory, so a
+# bridge started from an arbitrary Agent cwd can find them without inheriting
+# the service's environment. A Named Pipe with a user SID ACL is the planned
+# desktop replacement (design section 8), not implemented yet.
+STATE_DIR = Path(os.getenv("AGENT_DETECTOR_STATE_DIR",
+                           str(DB_PATH.parent))).expanduser()
 HOOK_URL = os.getenv("AGENT_DETECTOR_HOOK_URL",
                      f"http://127.0.0.1:{WEB_PORT}/internal/v1/hooks/decide")
 HOOK_TOKEN_PATH = Path(os.getenv("AGENT_DETECTOR_HOOK_TOKEN_FILE",
-                                 str(DB_PATH.parent / "hook.token")))
-HOOK_TIMEOUT_SECONDS = min(max(float(os.getenv("AGENT_DETECTOR_HOOK_TIMEOUT", "5")), 0.5), 30.0)
+                                 str(STATE_DIR / "hook.token"))).expanduser()
+HOOK_RUNTIME_PATH = Path(os.getenv("AGENT_DETECTOR_HOOK_RUNTIME_FILE",
+                                   str(STATE_DIR / "hook-runtime.json"))).expanduser()
+# Outer budget written into the Agent's hook config (Claude Code kills the
+# process after this). The bridge's own HTTP timeout is deliberately shorter
+# so it can render a structured fail-closed answer before the Agent kills it.
+HOOK_TIMEOUT_SECONDS = min(max(float(os.getenv("AGENT_DETECTOR_HOOK_TIMEOUT", "15")), 0.5), 30.0)
+HOOK_HTTP_TIMEOUT_SECONDS = min(max(float(os.getenv("AGENT_DETECTOR_HOOK_HTTP_TIMEOUT", "8")), 0.5), 30.0)
 # What the bridge does when the decision service cannot answer. "block" is the
 # fail-closed default; "allow" is the audit-mode behaviour and is logged.
 HOOK_FAILURE_MODE = _env_choice("AGENT_DETECTOR_HOOK_FAILURE_MODE",
@@ -202,14 +215,57 @@ SYSMON_BOOKMARK = Path(os.getenv("AGENT_DETECTOR_SYSMON_BOOKMARK",
                                  str(DB_PATH.parent / "sysmon.bookmark.xml")))
 
 
+def _atomic_private_write(path: Path, text: str) -> None:
+    """Write a 0600 file atomically (temp file in the same directory)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle_fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        try:
+            os.chmod(temp_name, 0o600)
+        except OSError:  # best effort: Windows ACLs ignore POSIX mode bits
+            pass
+        os.replace(temp_name, path)
+    except BaseException:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _loopback_host(host: str) -> str:
+    """Normalize the bind address to the address an Agent can actually dial."""
+    host = (host or "").strip()
+    if host in ("", "0.0.0.0"):
+        return "127.0.0.1"
+    if host in ("::", "::0", "0:0:0:0:0:0:0:0"):
+        return "::1"
+    return host
+
+
+def _url_host(host: str) -> str:
+    return f"[{host}]" if ":" in host and not host.startswith("[") else host
+
+
 def hook_token(*, create: bool = True) -> str:
-    """Return the internal-API token, generating one on first use.
+    """Return the effective internal-API token; persist it when ``create``.
 
     The token only guards the loopback decision endpoint against other local
-    processes; it is not a substitute for OS-level access control.
+    processes; it is not a substitute for OS-level access control. When an
+    operator supplies ``AGENT_DETECTOR_HOOK_TOKEN``, that value is the
+    effective token and is written to the token file too — the bridge and the
+    endpoint must agree on one value.
     """
     token = os.getenv("AGENT_DETECTOR_HOOK_TOKEN", "").strip()
     if token:
+        if create:
+            _atomic_private_write(HOOK_TOKEN_PATH, token)
         return token
     try:
         token = HOOK_TOKEN_PATH.read_text(encoding="utf-8").strip()
@@ -218,10 +274,32 @@ def hook_token(*, create: bool = True) -> str:
     if token or not create:
         return token
     token = secrets.token_urlsafe(32)
-    HOOK_TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
-    HOOK_TOKEN_PATH.write_text(token, encoding="utf-8")
-    try:
-        os.chmod(HOOK_TOKEN_PATH, 0o600)
-    except OSError:  # best effort: Windows ACLs ignore POSIX mode bits
-        pass
+    _atomic_private_write(HOOK_TOKEN_PATH, token)
     return token
+
+
+def ensure_runtime_state(*, host: str, port: int) -> dict:
+    """Publish the token and a bridge runtime descriptor for this service.
+
+    The descriptor contains no secret: it points at the 0600 token file and
+    carries the loopback URL. ``serve`` calls this once at startup, so hooks
+    installed earlier keep working after a port change without rewriting each
+    Agent's config.
+    """
+    token = hook_token(create=True)
+    if not token:
+        raise RuntimeError("无法生成 Hook 决策服务 Token")
+    bind_host = _loopback_host(host)
+    url = f"http://{_url_host(bind_host)}:{int(port)}/internal/v1/hooks/decide"
+    runtime = {
+        "url": url,
+        "token_file": str(HOOK_TOKEN_PATH.resolve()),
+        "pid": os.getpid(),
+        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "host": bind_host,
+        "port": int(port),
+    }
+    _atomic_private_write(
+        HOOK_RUNTIME_PATH,
+        json.dumps(runtime, ensure_ascii=False, sort_keys=True) + "\n")
+    return runtime

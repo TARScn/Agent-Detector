@@ -1,0 +1,15 @@
+{
+  "sessionId": "fixture-copilot-session",
+  "timestamp": 1796288841250,
+  "cwd": "/tmp",
+  "toolCallId": "call_fixture_post",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "touch /tmp/hook-lab/copilot-probe-ok.txt",
+    "description": "Create probe file"
+  },
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "\n<shellId: 0 completed with exit code 0>"
+  }
+}

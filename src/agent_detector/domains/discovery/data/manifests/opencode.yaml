@@ -11,7 +11,8 @@ vendor: OpenCode
 asset_type: AGENT_CLIENT
 revision: 2
 aliases: [opencode]
-capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+capabilities: {discovery: P1, monitor: P1, protect: P0}
+hook_adapter: opencode
 
 identity_steps:
   - id: npm_new
@@ -134,6 +135,17 @@ enrichers:
           fields:
             model: "model"
             base_url: "provider.*.options.baseURL"
+        # v2 把 provider 表改名为 providers，端点放在 settings.baseURL。
+        - path: "~/.config/opencode/opencode.json"
+          format: jsonc
+          fields:
+            model: "model"
+            base_url: "providers.*.settings.baseURL"
+        - path: "~/.config/opencode/opencode.jsonc"
+          format: jsonc
+          fields:
+            model: "model"
+            base_url: "providers.*.settings.baseURL"
 
   - id: mcp_user
     tool: structured_mcp_extract
@@ -150,6 +162,11 @@ enrichers:
           entries:
             - {key_chain: [mcp, servers], scope: user}
             - {key_chain: [mcp], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: opencode}
 
 confidence:
   base: 0.5

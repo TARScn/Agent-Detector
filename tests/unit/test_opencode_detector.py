@@ -135,11 +135,13 @@ def test_asset_id_is_stable_across_scans(tmp_path):
     assert first[0].asset_id.startswith("opencode--")
 
 
-def test_manifest_declares_opencode_without_hook():
-    """OpenCode 无 Hook 适配器，能力矩阵应如实标注 protect=PLANNED。"""
+def test_manifest_declares_opencode_hook_support():
+    """OpenCode has a v2 plugin adapter; the manifest must say so."""
     from agent_detector.domains.interception.hooks.registry import get_adapter
 
     manifest = opencode_manifest()
-    assert manifest.capabilities["protect"] == "PLANNED"
-    assert manifest.hook_adapter is None
-    assert get_adapter(manifest.detection_key) is None
+    assert manifest.capabilities["protect"] == "P0"
+    assert manifest.hook_adapter == "opencode"
+    adapter = get_adapter(manifest.detection_key)
+    assert adapter is not None
+    assert adapter.spec.config_mode == "plugin"

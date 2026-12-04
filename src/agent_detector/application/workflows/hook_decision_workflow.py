@@ -52,6 +52,10 @@ class HookOutcome:
     session_id: str | None = None
     correlated_by: str = "none"
     latency_ms: int = 0
+    # Process-exit contract used by clients such as Kiro (exit 2 + stderr).
+    # JSON-based clients leave these at the defaults.
+    exit_code: int = 0
+    stderr: str = ""
 
     def to_dict(self) -> dict:
         return {"decision": self.verdict.decision.value,
@@ -67,6 +71,7 @@ class HookOutcome:
                 "instance_id": self.instance_id,
                 "correlated_by": self.correlated_by,
                 "event_id": self.event_id, "latency_ms": self.latency_ms,
+                "exit_code": self.exit_code, "stderr": self.stderr,
                 "response": self.response}
 
 
@@ -153,7 +158,9 @@ class HookDecisionService:
             response = (adapter.failure_response(verdict.reason, fail_closed=(
                 self.failure_mode != "allow")) if adapter else
                 {"permission": "deny", "reason": verdict.reason})
+            exit_code, stderr = _process_result(adapter, verdict, None)
             return HookOutcome(verdict=verdict, call=None, response=response,
+                               exit_code=exit_code, stderr=stderr,
                                latency_ms=_ms(started))
         try:
             verdict = self.policy.decide(call)
@@ -162,8 +169,10 @@ class HookDecisionService:
             self.errors += 1
             verdict = self.policy.decide_error(str(exc))
         response = adapter.response(verdict, call)
+        exit_code, stderr = _process_result(adapter, verdict, call)
         outcome = HookOutcome(verdict=verdict, call=call, response=response,
                               session_id=call.session_id,
+                              exit_code=exit_code, stderr=stderr,
                               latency_ms=_ms(started))
         try:
             self._record(outcome, bridge_ppid=bridge_ppid)
@@ -209,7 +218,8 @@ class HookDecisionService:
                 operation, target = describe_event(call)
                 protocol = "MCP" if operation == "mcp.call" else "HOOK"
                 execution = (ExecutionStatus.BLOCKED_BY_HOOK
-                             if outcome.verdict.blocked else ExecutionStatus.ALLOWED)
+                             if outcome.verdict.blocks_execution
+                             else ExecutionStatus.ALLOWED)
                 event_id = events.record_tool_call(
                     observed_at=utc_now_iso(),
                     agent_label=call.agent_label or call.agent_type,
@@ -326,6 +336,21 @@ def _post_status(call: ToolCall) -> str:
     if isinstance(response, dict) and response.get("is_error"):
         return ExecutionStatus.FAILED.value
     return ExecutionStatus.SUCCEEDED.value
+
+
+def _process_result(adapter, verdict: PolicyVerdict,
+                    call: ToolCall | None) -> tuple[int, str]:
+    """Optional exit-code contract for clients that do not read stdout JSON."""
+    hook = getattr(adapter, "process_result", None)
+    if not callable(hook):
+        return 0, ""
+    try:
+        code, stderr = hook(verdict, call)
+        return int(code), str(stderr or "")
+    except Exception:
+        logger.exception("adapter process_result failed")
+        return (2 if verdict.blocks_execution else 0,
+                f"[Agent Detector] {verdict.reason}")
 
 
 def _ms(started: float) -> int:

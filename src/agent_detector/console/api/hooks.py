@@ -50,3 +50,8 @@ def hook_snippet(agent_type: str, timeout: float | None = None,
                  fail_closed: bool = True, services: Services = Depends(_services)):
     return hook_admin_workflow.hook_snippet(
         agent_type, timeout=timeout, fail_closed=fail_closed)
+
+
+@router.post("/{agent_type}/doctor", response_model=Loose)
+def hook_doctor(agent_type: str, services: Services = Depends(_services)):
+    return hook_admin_workflow.hook_doctor(agent_type)
