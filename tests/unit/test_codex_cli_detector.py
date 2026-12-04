@@ -1,15 +1,14 @@
-"""Codex CLI detection tests: rule loaded from the packaged YAML, run against
-a fabricated home directory. Proves the YAML rule drives the engine."""
+"""Codex CLI detection tests: the packaged manifest runs against a fabricated
+home directory. Proves the YAML manifest (not code) drives detection."""
 import json
 
-from agent_detector.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.discovery.fingerprints.loader import load_rules
-from agent_detector.core.enums import AssetState, AssetType, VersionSource
-from agent_detector.core.models import HostFacts, ProcessInfo
+from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
+from agent_detector.contracts.models import HostFacts, ProcessInfo
+from manifest_support import ManifestDetector, manifest_for
 
 
-def codex_rule():
-    return next(r for r in load_rules().client_rules if r.id == "codex-cli")
+def codex_manifest():
+    return manifest_for("codex_cli")
 
 
 def make_facts(processes=(), hostname="host-a"):
@@ -45,9 +44,8 @@ def build_home(tmp_path, npm=None, native=False, codex_dir=False,
 
 def detector_for(home):
     # Explicit npm root + no lookup keeps tests away from the real machine state.
-    return ClientRuleDetector(codex_rule(), home=home,
-                              npm_global_root=home / "npm-root" / "node_modules",
-                              run_npm_lookup=False)
+    return ManifestDetector(codex_manifest(), home,
+                            npm_global_root=home / "npm-root" / "node_modules")
 
 
 def test_full_install_with_running_launcher(tmp_path):
@@ -156,11 +154,11 @@ def test_asset_id_is_stable_across_scans(tmp_path):
     assert first[0].asset_id.startswith("codex-cli--")
 
 
-def test_agent_matrix_maps_codex_rule_to_codex_cli_entry():
-    """规则 id 规范化后必须命中 agents.yaml 的 codex_cli 条目（能力/保护状态依赖它）。"""
-    from agent_detector.discovery.sources.agents import load_agent_matrix
+def test_manifest_carries_codex_capabilities():
+    """能力矩阵迁移到 Manifest：能力/Hook 适配器随产品规则同源。"""
+    from agent_detector.domains.interception.hooks.registry import get_adapter
 
-    matrix = load_agent_matrix()
-    entry = matrix.for_type(codex_rule().id)
-    assert entry is not None
-    assert entry.id == "codex_cli"
+    manifest = codex_manifest()
+    assert manifest.capabilities == {"discovery": "P0", "monitor": "P0",
+                                     "protect": "P0"}
+    assert get_adapter(manifest.hook_adapter) is not None

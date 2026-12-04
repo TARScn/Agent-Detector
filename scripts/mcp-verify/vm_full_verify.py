@@ -37,20 +37,21 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from agent_detector.aggregation.replay import replay_scan_evidence  # noqa: E402
+from agent_detector.application.workflows.replay_workflow import replay_scan_evidence  # noqa: E402
 from agent_detector.console.api.app import create_app  # noqa: E402
-from agent_detector.console.api.deps import Services, set_services  # noqa: E402
-from agent_detector.core.enums import AssetState, AssetType  # noqa: E402
-from agent_detector.core.models import (DetectedAsset, HostFacts,  # noqa: E402
+from agent_detector.application.container import AppContainer as Services  # noqa: E402
+from agent_detector.contracts.enums import AssetState, AssetType  # noqa: E402
+from agent_detector.contracts.models import (DetectedAsset, HostFacts,  # noqa: E402
                                         ProcessInfo, VersionInfo)
-from agent_detector.discovery.scanner import scan as scan_service  # noqa: E402
-from agent_detector.discovery.scanner.scan import run_scan  # noqa: E402
-from agent_detector.storage.alert_repository import AlertRepository  # noqa: E402
-from agent_detector.storage.coverage_repository import CoverageRepository  # noqa: E402
-from agent_detector.storage.database import make_engine  # noqa: E402
-from agent_detector.storage.identity_repository import IdentityRepository  # noqa: E402
-from agent_detector.storage.mcp_repository import McpConfigRefRepository  # noqa: E402
-from agent_detector.storage.models import (McpConfigRefRow,  # noqa: E402
+from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
+from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
+from agent_detector.domains.discovery.manifest.loader import load_manifests  # noqa: E402
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
+from agent_detector.infra.db.repositories.coverage_repository import CoverageRepository  # noqa: E402
+from agent_detector.infra.db.engine import make_engine  # noqa: E402
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository  # noqa: E402
+from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository  # noqa: E402
+from agent_detector.infra.db.tables import (McpConfigRefRow,  # noqa: E402
                                            McpToolSnapshotRow)
 
 from targets import Target, ToolSpec  # noqa: E402
@@ -467,9 +468,8 @@ def main() -> int:
 
     engine = make_engine(work / "verify.sqlite3")
     facts = _facts(project)
-    scan_service.collect_host_facts = lambda: facts
-    detectors = [_Detector(agent_type, name, asset_id, pid, str(home))
-                 for agent_type, name, asset_id, pid in CLIENTS]
+    manifests = load_manifests().manifests
+    detectors = []
     starts = []
     hash_history = []
     alert_history = []
@@ -482,7 +482,8 @@ def main() -> int:
             started = time.perf_counter()
             result = run_scan(engine, active=True, home=home,
                               docker_enabled=False, detectors=detectors,
-                              framework_rules=[], client_rules=[])
+                              manifests=manifests, framework_rules=[],
+                              facts_provider=lambda: facts)
             starts.append(time.perf_counter() - started)
             diagnostics.append(result["mcp"]["diagnostics"])
             if scan_id == 1:
@@ -535,16 +536,15 @@ def main() -> int:
         entity = IdentityRepository(session).resolve_alias("claude--1")
 
     services = Services(engine)
-    set_services(services)
     try:
-        client = TestClient(create_app(serve_console=False))
+        client = TestClient(create_app(serve_console=False,
+                                       container=services))
         mcp_api = client.get(f"/api/v1/agents/{entity}/mcp").json()
         alerts_api = client.get("/api/v1/alerts").json()
         api_text = json.dumps({"mcp": mcp_api, "alerts": alerts_api},
                               ensure_ascii=False)
     finally:
         services.shutdown()
-        set_services(None)
 
     failures = [row for row in rows if row["failures"]]
     probe_expected = [(k, v) for k, v in truth.items()
@@ -637,14 +637,15 @@ def main() -> int:
     }
     gaps = [
         "Shadow/undeclared MCP is not discovered (config-driven scan).",
-        "Container MCP endpoint is not attributed to the container entity; "
-        "the Docker/Tetragon slice is a separate second-round matrix.",
-        "Probe failure overwrites protocol/server_info; last-known + "
-        "'未复核' is not implemented.",
-        "replay_scan_evidence does not recreate MCP refs/probe snapshots.",
-        "A bare interpreter command (e.g. 'node' or 'python3') can tie across "
-        "all resident processes of that interpreter; launcher chains are the "
-        "supported shape.",
+        "Container MCP attribution closes only when a published port maps to "
+        "a container; configs inside containers are not scanned.",
+        "MCP last-known is preserved (probe_verification=UNVERIFIED); the "
+        "console still shows the last verified protocol/server.",
+        "Replay restores MCP refs, probe state and tool snapshots; the "
+        "durable last-known fields come from the stored probe observation.",
+        "observations/claims grow per scan by design; only refs/snapshots/"
+        "alerts are idempotent.",
+        "Frontend shows tool count/poison badges, not sanitized descriptions.",
     ]
     report = _markdown(rows, metrics, gaps)
     print(report)

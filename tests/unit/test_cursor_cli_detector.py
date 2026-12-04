@@ -1,14 +1,12 @@
-"""Cursor CLI (cursor-agent) detection tests: rule loaded from the packaged
-YAML, run against a fabricated home directory. Proves the YAML rule drives
-the engine."""
-from agent_detector.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.discovery.fingerprints.loader import load_rules
-from agent_detector.core.enums import AssetState, AssetType, VersionSource
-from agent_detector.core.models import HostFacts, ProcessInfo
+"""Cursor CLI detection tests: the packaged manifest runs against a fabricated
+home directory. Proves the YAML manifest (not code) drives detection."""
+from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
+from agent_detector.contracts.models import HostFacts, ProcessInfo
+from manifest_support import ManifestDetector, manifest_for
 
 
-def cursor_rule():
-    return next(r for r in load_rules().client_rules if r.id == "cursor")
+def cursor_manifest():
+    return manifest_for("cursor")
 
 
 def make_facts(processes=(), hostname="host-a"):
@@ -46,7 +44,7 @@ def build_home(tmp_path, native=False, versions=None, cli_config=False,
 
 
 def detector_for(home):
-    return ClientRuleDetector(cursor_rule(), home=home, run_npm_lookup=False)
+    return ManifestDetector(cursor_manifest(), home)
 
 
 def test_full_install_with_running_process(tmp_path):
@@ -166,13 +164,10 @@ def test_windows_agent_alias_copy_matches(tmp_path):
     assert asset.running_pids == [201]
 
 
-def test_agent_matrix_maps_cursor_rule_to_cursor_entry():
-    """规则 id 必须命中 agents.yaml 的 cursor 条目（Hook 适配器与保护状态依赖它）。"""
-    from agent_detector.discovery.sources.agents import load_agent_matrix
-    from agent_detector.interception.hooks.registry import get_adapter
+def test_manifest_carries_cursor_capabilities():
+    """能力矩阵迁移到 Manifest：Cursor 的 Hook 适配器随规则同源。"""
+    from agent_detector.domains.interception.hooks.registry import get_adapter
 
-    matrix = load_agent_matrix()
-    entry = matrix.for_type(cursor_rule().id)
-    assert entry is not None
-    assert entry.id == "cursor"
-    assert get_adapter(cursor_rule().id) is not None
+    manifest = cursor_manifest()
+    assert manifest.capabilities["protect"] == "P0"
+    assert get_adapter(manifest.hook_adapter) is not None

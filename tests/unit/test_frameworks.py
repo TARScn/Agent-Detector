@@ -7,11 +7,11 @@ Key honesty rules under test:
 """
 from __future__ import annotations
 
-from agent_detector.discovery.sources.frameworks import detect_frameworks
-from agent_detector.discovery.fingerprints.schema import FrameworkRule
-from agent_detector.core.enums import AssetState, AssetType, VersionSource
-from agent_detector.core.identity import build_asset_id
-from agent_detector.core.models import ComponentInfo, ProcessInfo, ProjectInfo
+from agent_detector.domains.discovery.sources.frameworks import detect_frameworks
+from agent_detector.contracts.fingerprints import FrameworkRule
+from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
+from agent_detector.contracts.identity import build_asset_id
+from agent_detector.contracts.models import ComponentInfo, ProcessInfo, ProjectInfo
 
 LANGCHAIN_RULE = FrameworkRule.model_validate({
     "kind": "framework_rule", "id": "langchain", "name": "LangChain",

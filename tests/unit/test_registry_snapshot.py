@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from agent_detector.core.models import ProcessInfo
-from agent_detector.monitoring.collectors.host import process as host_process
-from agent_detector.monitoring.collectors.host.registry_snapshot import (
+from agent_detector.contracts.models import ProcessInfo
+from agent_detector.infra.process import inspector as host_process
+from agent_detector.infra.process.registry_snapshot import (
     load_process_snapshot, write_process_snapshot)
 
 PROCS = [
@@ -112,10 +112,10 @@ def test_ingest_publishes_snapshot_for_scans(tmp_path, monkeypatch):
     """The collector shares its registry through the snapshot file: the first
     batch writes immediately (throttle starts empty) and the file carries the
     seeded registry for a standalone scan to load."""
-    from agent_detector.monitoring.detection.process_graph import ProcessGraph
-    from agent_detector.monitoring.services import ingest as isvc
-    from agent_detector.monitoring.services.ingest import BehaviorIngestService
-    from agent_detector.storage.database import make_engine
+    from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+    from agent_detector.application.runtime import ingest as isvc
+    from agent_detector.application.runtime.ingest import BehaviorIngestService
+    from agent_detector.infra.db.engine import make_engine
 
     proc = ProcessInfo(pid=4100, name="claude", cmdline=("claude",),
                        create_time=1.0, ppid=1)
@@ -145,9 +145,9 @@ def test_registry_chain_keeps_cwd_for_module_entries(tmp_path):
     silently skip processes that psutil-sourced ones resolved."""
     from pathlib import Path
 
-    from agent_detector.core.models import HostFacts
-    from agent_detector.discovery.scanner.resolver import resolve_projects
-    from agent_detector.monitoring.detection.process_graph import ProcessGraph
+    from agent_detector.contracts.models import HostFacts
+    from agent_detector.domains.discovery.scanner.resolver import resolve_projects
+    from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
 
     root = tmp_path / "ai-todo"
     (root / "app").mkdir(parents=True)
@@ -197,7 +197,7 @@ def test_cmdline_is_redacted_and_capped_in_the_file(tmp_path):
 
 
 def test_cgroup_container_id_extraction(tmp_path):
-    from agent_detector.monitoring.collectors.host.process import (
+    from agent_detector.infra.process.inspector import (
         _cgroup_container_id, _container_of)
 
     full = "c" * 64

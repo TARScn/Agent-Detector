@@ -1,0 +1,231 @@
+"""Discovery orchestration: collect facts, run detectors, persist the inventory.
+
+One scan is one short SQLite transaction; a failing detector is recorded as a
+scan error instead of aborting the run (design section 2). After the component
+assets are stored, the Agent inventory step builds the V0.2 view of the machine
+— logical Agent assets, running instances, hook state and protection status.
+
+Self-built agent discovery runs as its own isolated stage: resolve interpreter
+processes to project directories, read AI-relevant dependency metadata, match
+framework rules. A failure there degrades to a scan error like any detector.
+"""
+import hashlib
+import logging
+import os
+import re
+from collections import defaultdict
+from pathlib import Path
+
+
+from agent_detector.infra.process.inspector import collect_host_facts
+from agent_detector.infra.config import (CONTROLLED_TRACE_MAX_RECORDS,
+                                        CONTROLLED_TRACE_PATH,
+                                        DOCKER_ENABLED,
+                                        DOCKER_MAX_CONTAINERS,
+                                        DOCKER_PROBE_CACHE_TTL_S,
+                                        MAX_PROBES, MAX_PROJECT_PROBES,
+                                        MCP_PROBE_ALLOW_REMOTE,
+                                        MCP_PROBE_MAX_ENDPOINTS,
+                                        MCP_PROBE_TIMEOUT)
+from agent_detector.domains.discovery.sources.agents import LoadedMatrix
+from agent_detector.domains.discovery.sources.deps import interest_names, scan_project_dependencies
+from agent_detector.domains.discovery.sources.frameworks import ApplicationBundle, detect_frameworks
+from agent_detector.domains.discovery.scanner.resolver import resolve_projects, runtime_of
+from agent_detector.domains.discovery.sources.docker_agents import scan_docker_agents
+from agent_detector.contracts.models import DetectedAsset, HostFacts
+from agent_detector.domains.discovery.probes.http import probe_facts
+from agent_detector.domains.discovery.probes.mcp_protocol import probe_mcp_endpoints
+from agent_detector.domains.discovery.sources.mcp_process import correlate_stdio_processes
+
+logger = logging.getLogger(__name__)
+
+
+def _discover_self_built(facts: HostFacts,
+                         framework_rules: list) -> tuple[list[ApplicationBundle], dict]:
+    """Resolve → dependency scan → framework match; failures degrade to stats.
+
+    Unresolved projects stay counted in the returned stats — the design
+    forbids the discovery layer from silently dropping candidates.
+    """
+    try:
+        candidates = sum(1 for proc in facts.processes
+                         if runtime_of(proc) == "python" and not proc.container_id)
+        truncated = MAX_PROJECT_PROBES > 0 and candidates >= MAX_PROJECT_PROBES
+        projects = resolve_projects(facts)
+        stats = {"projects": len(projects),
+                 "projects_resolved": sum(1 for project in projects
+                                          if project.resolver_status == "resolved"),
+                 "candidate_processes": candidates,
+                 "truncated": truncated}
+        if not projects:
+            return [], stats
+        interest = interest_names({name for rule in framework_rules
+                                   for name in (*rule.dependencies.any,
+                                                *rule.dependencies.all)})
+        components_by_project = scan_project_dependencies(projects, interest)
+        processes_by_pid = {proc.pid: proc for proc in facts.processes}
+        ports_by_pid: dict[int, list[int]] = defaultdict(list)
+        for sock in facts.sockets:
+            if sock.pid:
+                ports_by_pid[sock.pid].append(sock.port)
+        bundles = detect_frameworks(projects, components_by_project, framework_rules,
+                                    facts.hostname, processes_by_pid=processes_by_pid,
+                                    ports_by_pid=dict(ports_by_pid))
+        return bundles, stats
+    except Exception as exc:  # isolated like a failing detector
+        logger.warning("self-built agent discovery failed: %s", exc)
+        return [], {"projects": 0, "projects_resolved": 0,
+                    "candidate_processes": 0, "truncated": False,
+                    "error": str(exc)}
+
+
+def _discover_docker(framework_rules: list, hostname: str, *,
+                     enabled: bool = True, cache_store=None,
+                     engine_key: str = "local", client=None, snapshot=None
+                     ) -> tuple[list[ApplicationBundle], list[DetectedAsset],
+                               dict, dict]:
+    """Docker channel stage, isolated like ``_discover_self_built``.
+
+    The returned context carries the inventory guards: ``failed`` (the
+    channel said nothing this round — error or disabled — so the absence of
+    container assets proves nothing) plus the container ids seen and deep
+    scanned, which drive the container branch of stale verification, and
+    ``projects_seen`` from the list-level compose labels so a degraded round
+    can still re-confirm a compose project's presence.
+    """
+    empty_ctx = {"failed": True, "containers_seen": set(),
+                 "candidates_seen": set(), "projects_seen": set(),
+                 "links": {}, "error": "disabled"}
+    if not enabled or not DOCKER_ENABLED:
+        return [], [], dict(empty_ctx), {"containers_total": 0, "candidates": 0,
+                                         "agents": 0, "error": "disabled",
+                                         "degraded": 0,
+                                         "probe_cache": {"hits": 0, "misses": 0,
+                                                         "stores": 0}}
+    try:
+        outcome = scan_docker_agents(framework_rules, hostname,
+                                     client=client, snapshot=snapshot,
+                                     probe_cache_store=cache_store,
+                                     engine_key=engine_key)
+    except Exception as exc:  # isolated like a failing detector
+        logger.warning("docker discovery failed: %s", exc)
+        return [], [], {**empty_ctx, "error": str(exc)}, {
+            "containers_total": 0, "candidates": 0, "agents": 0,
+            "error": str(exc)}
+    projects_seen = set(outcome.projects_seen) | {
+        link.get("compose_project") for link in outcome.container_links.values()
+        if (link or {}).get("compose_project")}
+    context = {"failed": bool(outcome.stats.get("error")),
+               "containers_seen": set(outcome.containers_seen),
+               "candidates_seen": set(outcome.candidates_seen),
+               "projects_seen": projects_seen,
+               "links": outcome.container_links,
+               "degraded": int(outcome.stats.get("degraded") or 0),
+               "error": outcome.stats.get("error")}
+    return outcome.bundles, outcome.assets, context, outcome.stats
+
+
+def merge_assets(assets: list[DetectedAsset]) -> list[DetectedAsset]:
+    """Fold detector output by stable asset_id, keeping every piece of evidence."""
+    by_id: dict[str, DetectedAsset] = {}
+    for asset in assets:
+        current = by_id.get(asset.asset_id)
+        if current is None:
+            by_id[asset.asset_id] = asset
+            continue
+        current.states |= asset.states
+        current.confidence = max(current.confidence, asset.confidence)
+        current.evidence.extend(asset.evidence)
+        for pid in asset.running_pids:
+            if pid not in current.running_pids:
+                current.running_pids.append(pid)
+        for port in asset.listening_ports:
+            if port not in current.listening_ports:
+                current.listening_ports.append(port)
+        if asset.version.confidence > current.version.confidence:
+            current.version = asset.version
+    return list(by_id.values())
+
+
+_INFRA_SCOPES = frozenset({"compose", "container"})
+_PROBE_SCOPE = "listen-port"
+
+
+def _name_key(name: str) -> str:
+    """Loose product-name key for cross-source matching: 'Dify' / 'dify' /
+    'Open WebUI' / 'openwebui' collapse to one token string."""
+    return re.sub(r"[^a-z0-9]+", "", name.lower())
+
+
+def correlate_assets(assets: list[DetectedAsset]) -> list[DetectedAsset]:
+    """Fold port-scoped HTTP-probe sightings into their infrastructure twin.
+
+    The active probe anchors identity on ``listen-port:{port}``; the same
+    deployment that Docker discovery keys as ``compose:{project}`` or
+    ``container:{id}`` would otherwise stay two assets forever, because
+    merge_assets only folds identical ids. Matching is by normalized product
+    name on the same host: the probe's evidence and ports join the infra
+    asset and the probe row disappears. An unmatched probe keeps its own row
+    — a real sighting without a known backend is still evidence.
+    """
+    infra: dict[str, DetectedAsset] = {}
+    for asset in assets:
+        if asset.scope_kind in _INFRA_SCOPES:
+            infra.setdefault(_name_key(asset.name), asset)
+    if not infra:
+        return assets
+    kept: list[DetectedAsset] = []
+    for asset in assets:
+        twin = (infra.get(_name_key(asset.name))
+                if asset.scope_kind == _PROBE_SCOPE else None)
+        if twin is not None:
+            twin.evidence.extend(asset.evidence)
+            for port in asset.listening_ports:
+                if port not in twin.listening_ports:
+                    twin.listening_ports.append(port)
+            continue
+        kept.append(asset)
+    return kept
+
+
+def _rule_digests(*rule_groups) -> dict[str, str]:
+    """Content digest per rule id; provenance for every claim.
+
+    Manifests key by ``detection_key`` (the legacy asset/detector key), so a
+    migrated product's claim provenance stays on the same rule id.
+    """
+    digests: dict[str, str] = {}
+    for rules in rule_groups:
+        for rule in rules or ():
+            key = getattr(rule, "detection_key", None) or getattr(rule, "id", "")
+            try:
+                payload = rule.model_dump_json()
+            except AttributeError:
+                payload = str(rule)
+            digests[key] = hashlib.sha256(
+                payload.encode("utf-8")).hexdigest()[:48]
+    return digests
+
+
+def _inventory_entry(item: dict, entity_of: dict[str, str | None]) -> dict:
+    """Agent-level scan row on the canonical key (detector ids stay internal)."""
+    return {"entity_id": entity_of.get(item["asset_id"]),
+            "agent_type": item["agent_type"], "name": item["name"],
+            "protection_status": item["protection_status"],
+            "hook_state": item["hook_state"],
+            "hook_config_digest": item.get("hook_config_digest", ""),
+            "container_id": item.get("container_id"),
+            "origin": item.get("origin"),
+            "capabilities": item["capabilities"],
+            "llm_endpoints": item["llm_endpoints"],
+            "instance_count": item["instance_count"]}
+
+
+def _entity_summary(asset: DetectedAsset, entity_id: str | None) -> dict:
+    return {"entity_id": entity_id, "name": asset.name,
+            "asset_type": asset.asset_type.value,
+            "states": sorted(state.value for state in asset.states),
+            "confidence": asset.confidence, "version": asset.version.value,
+            "version_source": asset.version.source.value,
+            "running_pids": asset.running_pids,
+            "listening_ports": asset.listening_ports, "detector": asset.detector}

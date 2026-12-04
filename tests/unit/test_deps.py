@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_detector.discovery.sources.deps import (load_llm_sdks, normalize_name,
+from agent_detector.domains.discovery.sources.deps import (load_llm_sdks, normalize_name,
                                            scan_project_dependencies)
-from agent_detector.core.enums import VersionSource
-from agent_detector.core.models import ProjectInfo
+from agent_detector.contracts.enums import VersionSource
+from agent_detector.contracts.models import ProjectInfo
 
 INTEREST = {"langchain", "langchain-core", "langgraph", "openai", "crewai"}
 

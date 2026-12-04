@@ -1,9 +1,9 @@
 """P0-C endpoint identity, bindings and Docker published-port resolution."""
 from sqlalchemy.orm import Session
 
-from agent_detector.correlation import DockerPortBinding, DockerPortResolver
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.endpoint_repository import EndpointRepository
+from agent_detector.domains.correlation import DockerPortBinding, DockerPortResolver
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.repositories.endpoint_repository import EndpointRepository
 
 
 def test_endpoint_key_is_stable_and_scope_sensitive():

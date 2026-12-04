@@ -1,0 +1,11 @@
+{
+  "sessionId": "fixture-copilot-session",
+  "timestamp": 1796288838484,
+  "cwd": "/tmp",
+  "toolCallId": "call_fixture_pre",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "touch /tmp/hook-lab/copilot-probe-ok.txt",
+    "description": "Create probe file"
+  }
+}

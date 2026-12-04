@@ -10,7 +10,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from agent_detector.monitoring.collectors.host.sysmon import config_snippet
+from agent_detector.domains.monitoring.collectors.host.sysmon import config_snippet
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "sysmon.xml"
 

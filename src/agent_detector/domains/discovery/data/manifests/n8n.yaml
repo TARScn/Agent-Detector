@@ -1,0 +1,89 @@
+# =============================================================================
+# n8n（工作流自动化平台：宿主 npm / 官方 Docker 镜像双形态）
+# =============================================================================
+# 迁移自 fingerprints/n8n.yaml；宿主与容器共用同一条规则。
+# =============================================================================
+kind: agent_manifest
+id: n8n
+asset_key: n8n
+name: n8n
+vendor: n8n
+asset_type: AGENT_PLATFORM
+revision: 2
+aliases: [n8n-io]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+docs: https://docs.n8n.io/
+notes:
+  - 双形态：宿主 npm 全局安装 / 官方 Docker 镜像（容器内进程改名为 n8n）。
+  - AI Agent 节点基于 LangChain（@langchain/core），依赖口径并存识别框架资产。
+  - 凭据与工作流存于 .n8n/database.sqlite，只探测存在性，永不读取。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "n8n"}
+
+  - id: data_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.n8n"], kind: dir, evidence: file}
+
+  - id: database_file
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.n8n/database.sqlite"], kind: any, evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [n8n, n8n.exe, n8n.cmd]
+      cmdline_tokens: ["node_modules/n8n"]
+
+  - id: container_layout
+    tool: docker_layout
+    provides: [installed, configured, running, version]
+    source: package-metadata
+    confidence: 0.9
+    params:
+      package: "n8n"
+      npm_roots:
+        - "/usr/local/lib/node_modules"
+        - "/usr/lib/node_modules"
+      config_existing:
+        - "/home/node/.n8n"
+      process_tokens:
+        - "n8n"
+      image_keywords: [n8n]
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "n8n"}
+
+container:
+  package: "n8n"
+  npm_roots:
+    - "/usr/local/lib/node_modules"
+    - "/usr/lib/node_modules"
+  config_existing:
+    - "/home/node/.n8n"
+  process_tokens:
+    - "n8n"
+  image_keywords:
+    - n8n
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

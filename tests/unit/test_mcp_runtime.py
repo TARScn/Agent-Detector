@@ -11,24 +11,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import write_scan_evidence
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import (DetectedAsset, HostFacts, ProcessInfo,
+from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import (DetectedAsset, HostFacts, ProcessInfo,
                                         VersionInfo)
-from agent_detector.discovery.probes.mcp_protocol import (
+from agent_detector.domains.discovery.probes.mcp_protocol import (
     McpProbeResult, analyze_description, probe_mcp_endpoints,
     probe_result_for, sanitize_description, tool_hashes)
-from agent_detector.discovery.sources.mcp import (McpConfigReference,
-                                                  mcp_ref_id,
-                                                  reload_stdio_command,
-                                                  reload_stdio_launch_spec,
-                                                  scan_mcp_configs)
-from agent_detector.discovery.sources.mcp_process import correlate_stdio_processes
-from agent_detector.storage.alert_repository import AlertRepository
-from agent_detector.storage.component_repository import ComponentRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.identity_repository import IdentityRepository
-from agent_detector.storage.models import (BehaviorEventRow, McpConfigRefRow,
+from agent_detector.domains.discovery.sources.mcp import (McpConfigReference,
+                                                  mcp_ref_id)
+from agent_detector.domains.discovery.sources.mcp_process import correlate_stdio_processes
+from agent_detector.domains.discovery.tools.runtime import ToolRuntime
+from agent_detector.domains.discovery.tools.structured_mcp import (
+    StructuredMcpExtractTool, StructuredMcpParams)
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository
+from agent_detector.infra.db.repositories.component_repository import ComponentRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+from agent_detector.infra.db.tables import (BehaviorEventRow, McpConfigRefRow,
                                            McpToolSnapshotRow, SecurityAlertRow,
                                            utc_now_iso)
 
@@ -43,16 +43,23 @@ _META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 # ---------------------------------------------------------------------------
 
 
-def _stdio_ref(tmp_path, name="filesystem", command="node"):
-    (tmp_path / ".claude.json").write_text(json.dumps(
-        {"mcpServers": {name: {"command": command}}}), encoding="utf-8")
-    return scan_mcp_configs(tmp_path)[0]
-
-
-def _claude_refs(tmp_path, servers):
+def _claude_config(tmp_path, servers):
     (tmp_path / ".claude.json").write_text(json.dumps(
         {"mcpServers": servers}), encoding="utf-8")
-    return {ref.name: ref for ref in scan_mcp_configs(tmp_path)}
+    params = StructuredMcpParams(
+        client="claude_code",
+        sources=[{"path": "~/.claude.json", "format": "json",
+                  "entries": [{"key_chain": ["mcpServers"], "scope": "user"}]}])
+    runtime = ToolRuntime(hostname="h", facts=HostFacts("h"), home=tmp_path)
+    artifacts = StructuredMcpExtractTool().run(runtime, params).artifacts
+    refs = {ref.name: ref for ref in artifacts["mcp_refs"]}
+    hints = {hint.name: hint for hint in artifacts["stdio_hints"]}
+    return refs, hints
+
+
+def _stdio_ref(tmp_path, name="filesystem", command="node"):
+    refs, hints = _claude_config(tmp_path, {name: {"command": command}})
+    return refs[name], hints[name]
 
 
 def _proc(pid, name, ppid=None, cmdline=()):
@@ -65,43 +72,43 @@ def _facts(*processes):
 
 
 def test_correlated_running_unlinked_and_not_running(tmp_path):
-    ref = _stdio_ref(tmp_path)
+    ref, hint = _stdio_ref(tmp_path)
     # agent client (100) → node server (200): the correlated shape
     facts = _facts(_proc(100, "claude.exe"), _proc(200, "node.exe", ppid=100))
-    runs = correlate_stdio_processes([ref], facts, {100}, home=tmp_path)
+    runs = correlate_stdio_processes([ref], facts, {100}, hints=[hint])
     assert [(run.status, run.pids) for run in runs] == [("correlated", (200,))]
 
     # matching process but no agent ancestor in the chain
     facts = _facts(_proc(300, "node.exe", ppid=42))
-    runs = correlate_stdio_processes([ref], facts, {100}, home=tmp_path)
+    runs = correlate_stdio_processes([ref], facts, {100}, hints=[hint])
     assert runs[0].status == "running_unlinked"
 
     # nothing alive
     runs = correlate_stdio_processes([ref], _facts(_proc(999, "python.exe")),
-                                     set(), home=tmp_path)
+                                     set(), hints=[hint])
     assert runs[0].status == "not_running"
 
 
 def test_multiple_candidates_narrow_by_cmdline_then_ambiguous(tmp_path):
-    ref = _stdio_ref(tmp_path, name="filesystem")
+    ref, hint = _stdio_ref(tmp_path, name="filesystem")
     # two node processes, both parented by the agent; the argv containing the
     # server name narrows to one
     facts = _facts(_proc(100, "claude.exe"),
                    _proc(200, "node.exe", ppid=100, cmdline=("node", "fs.js")),
                    _proc(201, "node.exe", ppid=100,
                          cmdline=("node", "server-filesystem.js")))
-    runs = correlate_stdio_processes([ref], facts, {100}, home=tmp_path)
+    runs = correlate_stdio_processes([ref], facts, {100}, hints=[hint])
     assert runs[0].status == "correlated"
     assert runs[0].pids == (201,)
 
     # narrowing impossible: neither argv mentions the server name
     facts = _facts(_proc(200, "node.exe"), _proc(201, "node.exe"))
-    runs = correlate_stdio_processes([ref], facts, {100}, home=tmp_path)
+    runs = correlate_stdio_processes([ref], facts, {100}, hints=[hint])
     assert runs[0].status == "ambiguous"
 
 
 def test_npx_launcher_multi_instance_and_docker_scope(tmp_path):
-    refs = _claude_refs(tmp_path, {
+    refs, hints = _claude_config(tmp_path, {
         "fs": {"command": "npx", "args": [
             "-y", "@scope/server-filesystem", r"C:\work\fs"]},
         "git": {"command": "npx", "args": [
@@ -135,7 +142,7 @@ def test_npx_launcher_multi_instance_and_docker_scope(tmp_path):
             "docker.exe", "run", "--rm", "mcp/server")),
     )
     runs = {run.ref.name: run for run in correlate_stdio_processes(
-        list(refs.values()), facts, {100}, home=tmp_path)}
+        list(refs.values()), facts, {100}, hints=list(hints.values()))}
     assert (runs["fs"].status, runs["fs"].pids) == ("correlated", (201,))
     assert (runs["git"].status, runs["git"].pids) == ("correlated", (211,))
     assert (runs["orphan"].status, runs["orphan"].pids) == (
@@ -148,7 +155,7 @@ def test_direct_npx_process_name_requires_tokens(tmp_path):
     """Linux execs npx directly, so the launcher name equals the config
     command. That must not count as a direct match, or every alias (and a
     token-less canary entry) would tie across all launcher processes."""
-    refs = _claude_refs(tmp_path, {
+    refs, hints = _claude_config(tmp_path, {
         "mem": {"command": "npx", "args": [
             "-y", "@scope/server-memory", "/work/mem"]},
         "orphan": {"command": "npx", "args": [
@@ -168,7 +175,7 @@ def test_direct_npx_process_name_requires_tokens(tmp_path):
             "node", "/opt/@scope/server-memory/index.js", "/work/other")),
     )
     runs = {run.ref.name: run for run in correlate_stdio_processes(
-        list(refs.values()), facts, {100}, home=tmp_path)}
+        list(refs.values()), facts, {100}, hints=list(hints.values()))}
     assert (runs["mem"].status, runs["mem"].pids) == ("correlated", (201,))
     assert (runs["orphan"].status, runs["orphan"].pids) == (
         "running_unlinked", (300,))
@@ -176,16 +183,15 @@ def test_direct_npx_process_name_requires_tokens(tmp_path):
 
 
 def test_launch_tokens_filter_secrets(tmp_path):
-    refs = _claude_refs(tmp_path, {"fs": {
+    refs, hints = _claude_config(tmp_path, {"fs": {
         "command": "npx", "args": [
             "--token", "sk-abcdefgh12345678", "-y",
             "@scope/pkg", r"C:\work"]}})
     ref = refs["fs"]
-    spec = reload_stdio_launch_spec(ref, home=tmp_path)
-    assert spec is not None
-    assert reload_stdio_command(ref, home=tmp_path) == "npx"
-    assert "@scope/pkg" in spec.tokens
-    assert not any("sk-abcdefgh" in token for token in spec.tokens)
+    hint = hints["fs"]
+    assert hint.command == "npx"
+    assert "@scope/pkg" in hint.tokens
+    assert not any("sk-abcdefgh" in token for token in hint.tokens)
     assert "args" not in ref.to_dict()
 
 

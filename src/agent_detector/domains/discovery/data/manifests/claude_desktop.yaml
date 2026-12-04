@@ -1,0 +1,55 @@
+# =============================================================================
+# Claude Desktop（Anthropic 桌面客户端，MCP 宿主）
+# =============================================================================
+# 与 Claude Code 是不同产品（Claude Code 进程排除规则已把桌面版剔除）。
+# 只做配置层发现：MCP server 声明存在于三平台的 claude_desktop_config.json。
+# =============================================================================
+kind: agent_manifest
+id: claude_desktop
+asset_key: claude_desktop
+name: Claude Desktop
+vendor: Anthropic
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [claude desktop, claude-desktop]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+identity_scope: user_home
+
+identity_steps:
+  - id: desktop_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params:
+      paths:
+        - "~/AppData/Roaming/Claude/claude_desktop_config.json"
+        - "~/.config/Claude/claude_desktop_config.json"
+        - "~/Library/Application Support/Claude/claude_desktop_config.json"
+      kind: any
+      evidence: file
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/AppData/Roaming/Claude/claude_desktop_config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+        - path: "~/.config/Claude/claude_desktop_config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+        - path: "~/Library/Application Support/Claude/claude_desktop_config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

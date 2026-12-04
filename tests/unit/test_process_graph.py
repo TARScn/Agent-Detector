@@ -1,5 +1,5 @@
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.core.models import ProcessInfo
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.contracts.models import ProcessInfo
 
 
 def snapshot():

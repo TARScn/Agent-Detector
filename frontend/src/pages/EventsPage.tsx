@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   CloseIcon,
   PlayCircleIcon,
   StopCircleIcon,
 } from "tdesign-icons-react";
-import { useAgents, useEvents } from "../api/queries";
+import { useAgents, useInfiniteEvents } from "../api/queries";
 import type { EventView } from "../api/types";
 import { EventTable } from "../components/EventTable";
 import {
@@ -23,24 +22,25 @@ import {
   EXECUTION,
   RISK,
   SOURCE_LABEL,
-  clock,
+  number,
   shortId,
   text,
   time,
 } from "../lib/format";
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 50;
+const MAX_ROWS = 500;
 
 export function EventsPage() {
   const [params, setParams] = useSearchParams();
-  const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<EventView | null>(null);
   const [live, setLive] = useState(false);
   const [liveEvents, setLiveEvents] = useState<EventView[]>([]);
 
   const agents = useAgents({ limit: 500 });
 
-  // 筛选条件全部走后端；分页为位置分页（limit/offset）。
+  // 筛选条件全部走后端；翻页用 before_id 游标，游标模式下不请求总数。
   const filters = useMemo(
     () => ({
       source: params.get("source") || undefined,
@@ -51,11 +51,11 @@ export function EventsPage() {
     }),
     [params],
   );
-  const query = useMemo(
-    () => ({ ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
-    [filters, page],
+  const events = useInfiniteEvents(filters, PAGE_SIZE);
+  const eventQueryKey = useMemo(
+    () => ["events", "infinite", filters, PAGE_SIZE] as const,
+    [filters],
   );
-  const events = useEvents(query);
 
   useEffect(() => {
     if (!live) return undefined;
@@ -74,20 +74,29 @@ export function EventsPage() {
       }
     });
     stream.addEventListener("gap", () => {
-      events.refetch();
+      // A gap means missed frames; reload from the head instead of appending
+      // an unknown span of history.
+      setLiveEvents([]);
+      queryClient.resetQueries({ queryKey: eventQueryKey });
     });
     return () => stream.close();
-  }, [live, filters]);
+  }, [live, filters, queryClient, eventQueryKey]);
 
   useEffect(() => {
     setLiveEvents([]);
-    setPage(1);
   }, [params]);
 
-  const items = events.data?.items || [];
-  // 实时事件只并入第一页，避免污染后续页的位置分页。
-  const pageItems = useMemo(() => {
-    if (page !== 1 || !liveEvents.length) return items;
+  const items = useMemo(
+    () => (events.data?.pages ?? []).flatMap((page) => page.items),
+    [events.data],
+  );
+  const loadedPages = events.data?.pages.length ?? 0;
+  const loadedCount = items.length;
+
+  // New live events merge into the head only while the user is on the first
+  // page; deeper history gets a "new events" prompt instead.
+  const visibleItems = useMemo(() => {
+    if (loadedPages > 1 || !liveEvents.length) return items;
     const byId = new Map<number, EventView>();
     [...liveEvents, ...items].forEach((event) => {
       if (!byId.has(event.id)) byId.set(event.id, event);
@@ -95,14 +104,16 @@ export function EventsPage() {
     return Array.from(byId.values())
       .sort((a, b) => b.id - a.id)
       .slice(0, PAGE_SIZE);
-  }, [liveEvents, items, page]);
+  }, [liveEvents, items, loadedPages]);
 
-  const total = events.data?.total_matches ?? items.length;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  useEffect(() => {
-    if (page > pages) setPage(pages);
-  }, [page, pages]);
+  const pendingNewCount = loadedPages > 1 ? liveEvents.length : 0;
+  const hasMore = Boolean(events.hasNextPage) && loadedCount < MAX_ROWS;
+  const hitRowCap = loadedCount >= MAX_ROWS;
+
+  const showNewEvents = () => {
+    setLiveEvents([]);
+    queryClient.resetQueries({ queryKey: eventQueryKey });
+  };
 
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -120,7 +131,10 @@ export function EventsPage() {
           <button
             type="button"
             className={`btn ${live ? "btn-danger-ghost" : "btn-secondary"}`}
-            onClick={() => setLive((value) => !value)}
+            onClick={() => {
+              if (live) setLiveEvents([]);
+              setLive(!live);
+            }}
           >
             {live ? <StopCircleIcon size="16px" /> : <PlayCircleIcon size="16px" />}
             {live ? "暂停实时" : "开启实时"}
@@ -187,38 +201,43 @@ export function EventsPage() {
           </select>
         </label>
         <span className="filter-summary">
-          {live ? <Tag tone="success">实时已开启</Tag> : null} 共 {total} 条
+          {live ? <Tag tone="success">实时已开启</Tag> : null} 已加载 {number(loadedCount)} 条
         </span>
       </div>
+
+      {pendingNewCount ? (
+        <div className="live-banner">
+          <span>有 {pendingNewCount} 条新事件</span>
+          <button type="button" className="btn btn-secondary" onClick={showNewEvents}>
+            查看最新
+          </button>
+        </div>
+      ) : null}
 
       {events.isLoading ? (
         <LoadingBlock label="读取事件…" />
       ) : events.isError ? (
         <ErrorState message={(events.error as Error).message} onRetry={() => events.refetch()} />
-      ) : pageItems.length ? (
+      ) : visibleItems.length ? (
         <section className="card card-flush">
-          <EventTable events={pageItems} onSelect={setSelected} />
+          <EventTable events={visibleItems} onSelect={setSelected} />
           <div className="pagination">
-            <span className="muted">
-              第 {current} / {pages} 页
-            </span>
+            <span className="muted">已加载 {number(loadedCount)} 条</span>
             <div className="pagination-buttons">
-              <button
-                type="button"
-                className="icon-button"
-                disabled={current <= 1 || events.isFetching}
-                onClick={() => setPage(Math.max(1, current - 1))}
-              >
-                <ChevronLeftIcon size="16px" />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                disabled={current >= pages || events.isFetching}
-                onClick={() => setPage(Math.min(pages, current + 1))}
-              >
-                <ChevronRightIcon size="16px" />
-              </button>
+              {hasMore ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={events.isFetchingNextPage}
+                  onClick={() => events.fetchNextPage()}
+                >
+                  {events.isFetchingNextPage ? "加载中…" : "加载更多"}
+                </button>
+              ) : (
+                <span className="muted">
+                  {hitRowCap ? "已显示最近 500 条，请用筛选缩小范围" : "没有更多事件"}
+                </span>
+              )}
             </div>
           </div>
         </section>
@@ -329,7 +348,7 @@ function EventDrawer({ event, onClose }: { event: EventView; onClose: () => void
           )}
         </div>
         <footer className="drawer-foot">
-          <span className="muted">事件时间 {clock(event.observed_at)}</span>
+          <span className="muted">事件时间 {time(event.observed_at)}</span>
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             关闭
           </button>

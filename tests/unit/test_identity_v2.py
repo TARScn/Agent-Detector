@@ -5,19 +5,20 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import (DetectedAsset, HostFacts, ProcessInfo,
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import (DetectedAsset, HostFacts, ProcessInfo,
                                         VersionInfo)
-from agent_detector.discovery.scanner.identity_shadow import write_identity_shadow
-from agent_detector.identity.canonical import canonical_json
-from agent_detector.identity.engine import resolve_engine_identity
-from agent_detector.identity.entity import (EntityKind, KeyType,
+from agent_detector.application.workflows.scan.identity_shadow import write_identity_shadow
+from agent_detector.application.workflows.scan.runner import run_scan
+from agent_detector.contracts.identity import canonical_json
+from agent_detector.domains.identity.engine import resolve_engine_identity
+from agent_detector.domains.identity.entity import (EntityKind, KeyType,
                                             build_entity_key,
                                             legacy_identity_for_asset)
-from agent_detector.identity.host import HostIdentityError, HostIdentityStore
-from agent_detector.identity.process import (ProcessBirth, match_process_birth)
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (DockerEngineRow,
+from agent_detector.domains.identity.host import HostIdentityError, HostIdentityStore
+from agent_detector.domains.identity.process import (ProcessBirth, match_process_birth)
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (DockerEngineRow,
                                            EngineHostBindingRow,
                                            EntityAliasRow, EntityKeyRow,
                                            EntityRow, HostIdentityRow,
@@ -115,7 +116,7 @@ def test_match_process_birth_uses_ticks_and_refuses_cross_domain():
 
 
 def test_process_birth_from_live_process_info_is_deterministic():
-    from agent_detector.identity.process import build_process_birth
+    from agent_detector.domains.identity.process import build_process_birth
     info = ProcessInfo(pid=999_999, name="python", create_time=1700000000.25)
     first = build_process_birth(999_999, "host-1", process_info=info,
                                 platform="win32")
@@ -243,7 +244,7 @@ def test_identity_shadow_skips_container_pids(tmp_path):
 
 
 def test_run_scan_publishes_identity_shadow(tmp_path, monkeypatch):
-    from agent_detector.discovery.scanner import scan as scan_service
+    from agent_detector.domains.discovery import stages as scan_service
 
     class Detector:
         name = "fake"
@@ -256,7 +257,7 @@ def test_run_scan_publishes_identity_shadow(tmp_path, monkeypatch):
     monkeypatch.setattr(scan_service, "collect_host_facts",
                         lambda: HostFacts("host", processes=(), sockets=()))
     engine = make_engine(tmp_path / "db.sqlite3")
-    result = scan_service.run_scan(engine, detectors=[Detector()],
+    result = run_scan(engine, detectors=[Detector()],
                                    docker_enabled=False)
     assert result["status"] == "completed"
     assert result["identity_shadow"]["enabled"] is True
@@ -267,7 +268,7 @@ def test_run_scan_publishes_identity_shadow(tmp_path, monkeypatch):
 
 
 def test_run_scan_survives_corrupt_identity_state(tmp_path, monkeypatch):
-    from agent_detector.discovery.scanner import scan as scan_service
+    from agent_detector.domains.discovery import stages as scan_service
 
     class Detector:
         name = "fake"
@@ -281,7 +282,7 @@ def test_run_scan_survives_corrupt_identity_state(tmp_path, monkeypatch):
                         lambda: HostFacts("host", processes=(), sockets=()))
     engine = make_engine(tmp_path / "db.sqlite3")
     (tmp_path / "host-identity.json").write_text("{bad-json", encoding="utf-8")
-    result = scan_service.run_scan(engine, detectors=[Detector()],
+    result = run_scan(engine, detectors=[Detector()],
                                    docker_enabled=False)
     assert result["status"] == "completed"
     assert result["identity_shadow"]["enabled"] is True

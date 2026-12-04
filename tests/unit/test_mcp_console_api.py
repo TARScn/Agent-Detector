@@ -5,7 +5,7 @@ import json
 
 from sqlalchemy.orm import Session
 
-from agent_detector.storage.models import (EntityAttributeRow, McpConfigRefRow,
+from agent_detector.infra.db.tables import (EntityAttributeRow, McpConfigRefRow,
                                            McpToolSnapshotRow)
 
 

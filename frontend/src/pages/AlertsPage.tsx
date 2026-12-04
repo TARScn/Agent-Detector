@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { MessagePlugin } from "tdesign-react";
 import { CloseIcon, NotificationIcon } from "tdesign-icons-react";
 import { useAlerts, useEvent, useUpdateAlert } from "../api/queries";
 import type { AlertView } from "../api/types";
+import { ListPager } from "../components/ListPager";
+import { readPage, readPageSize, withListParams } from "../lib/listParams";
 import {
   EmptyState,
   ErrorState,
@@ -16,22 +19,55 @@ import {
   DECISION,
   EXECUTION,
   RISK,
-  clock,
   number,
   time,
 } from "../lib/format";
 
 export function AlertsPage() {
-  const [status, setStatus] = useState("open");
-  const [risk, setRisk] = useState("");
+  const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<AlertView | null>(null);
-  const alerts = useAlerts({ status: status || undefined, risk_level: risk || undefined });
+  const status = params.has("status") ? params.get("status") || "" : "open";
+  const risk = params.get("risk") || "";
+  const page = readPage(params);
+  const pageSize = readPageSize(params);
+  const alerts = useAlerts({
+    status: status || undefined,
+    risk_level: risk || undefined,
+    page,
+    pageSize,
+  });
   const update = useUpdateAlert();
   const items = alerts.data?.items || [];
+  const total = alerts.data?.total ?? items.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pages);
   const stats = (alerts.data?.stats || {}) as {
     alert_count?: number;
     open_high?: number;
     by_status?: Record<string, number>;
+  };
+
+  useEffect(() => {
+    if (alerts.data && page > pages) {
+      setParams(withListParams(params, pages, pageSize), { replace: true });
+    }
+  }, [alerts.data, page, pages, pageSize, params, setParams]);
+
+  const setFilter = (key: "status" | "risk", value: string) => {
+    const next = new URLSearchParams(params);
+    if (key === "status") next.set("status", value);
+    else if (value) next.set("risk", value);
+    else next.delete("risk");
+    next.delete("page");
+    setParams(next);
+  };
+
+  const changePage = (nextPage: number) => {
+    setParams(withListParams(params, nextPage, pageSize));
+  };
+
+  const changePageSize = (nextSize: number) => {
+    setParams(withListParams(params, 1, nextSize));
   };
 
   const changeStatus = async (alert: AlertView, next: string) => {
@@ -69,7 +105,7 @@ export function AlertsPage() {
       <div className="filter-bar">
         <label className="field">
           <span>状态</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+          <select value={status} onChange={(event) => setFilter("status", event.target.value)}>
             <option value="open">未处理</option>
             <option value="acknowledged">已确认</option>
             <option value="resolved">已解决</option>
@@ -78,7 +114,7 @@ export function AlertsPage() {
         </label>
         <label className="field">
           <span>风险</span>
-          <select value={risk} onChange={(event) => setRisk(event.target.value)}>
+          <select value={risk} onChange={(event) => setFilter("risk", event.target.value)}>
             <option value="">全部</option>
             <option value="critical">严重</option>
             <option value="high">高</option>
@@ -86,7 +122,7 @@ export function AlertsPage() {
             <option value="low">低</option>
           </select>
         </label>
-        <span className="filter-summary">共 {items.length} 条</span>
+        <span className="filter-summary">共 {number(total)} 条</span>
       </div>
 
       {alerts.isLoading ? (
@@ -113,7 +149,7 @@ export function AlertsPage() {
                 const statusSpec = ALERT_STATUS[alert.status] || ALERT_STATUS.open;
                 return (
                   <tr key={alert.id} className="clickable" onClick={() => setSelected(alert)}>
-                    <td className="muted mono">{clock(alert.created_at)}</td>
+                    <td className="muted mono">{time(alert.created_at)}</td>
                     <td>
                       <div className="primary-cell">{alert.title}</div>
                       <div className="secondary-line">{alert.reason || "—"}</div>
@@ -149,6 +185,14 @@ export function AlertsPage() {
               })}
             </tbody>
           </table>
+          <ListPager
+            page={currentPage}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={changePage}
+            onPageSizeChange={changePageSize}
+            disabled={alerts.isFetching}
+          />
         </section>
       ) : (
         <EmptyState icon={<NotificationIcon size="28px" />} title="暂无告警" />

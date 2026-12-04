@@ -763,6 +763,11 @@ a {
   vertical-align: middle;
 }
 
+/* Full timestamps must stay on one line; other mono cells are short too. */
+.data-table td.mono {
+  white-space: nowrap;
+}
+
 .data-table.compact td {
   padding: 10px 14px;
 }
@@ -1141,6 +1146,120 @@ a {
   font-size: 11px;
 }
 
+/* Evidence panel */
+.conclusion-text {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.evidence-facts {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.evidence-fact {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fafbfc;
+}
+
+.evidence-fact + .evidence-fact {
+  border-top: 1px solid var(--border);
+}
+
+.evidence-fact-label {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.evidence-fact-value {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.evidence-fact-negative .evidence-fact-value {
+  color: var(--text-3);
+}
+
+.evidence-fact-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-4);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.evidence-chip {
+  padding: 2px 6px;
+  color: var(--text-3);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.evidence-note {
+  margin-left: 8px;
+  padding: 1px 6px;
+  color: #b45309;
+  background: var(--warning-weak);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.evidence-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.evidence-badges-label {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Collapsible ledger */
+details.ledger {
+  overflow: hidden;
+}
+
+details.ledger > summary.ledger-summary {
+  padding-bottom: 17px;
+  list-style: none;
+  cursor: pointer;
+}
+
+details.ledger > summary.ledger-summary::-webkit-details-marker {
+  display: none;
+}
+
+details.ledger > summary.ledger-summary:hover .card-extra {
+  color: var(--brand);
+}
+
+details.ledger .ledger-chevron {
+  transition: transform 0.15s;
+}
+
+details.ledger[open] .ledger-chevron {
+  transform: rotate(180deg);
+}
+
+details.ledger > .card-body {
+  padding-top: 0;
+}
+
 .coverage-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1187,6 +1306,16 @@ a {
 .coverage-not_run {
   color: var(--text-3);
   background: #f7f8fa;
+}
+
+.coverage-disabled {
+  color: var(--text-3);
+  background: #f7f8fa;
+  border-style: dashed;
+}
+
+.coverage-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 /* Drawers */
@@ -1456,6 +1585,72 @@ a {
   background: #fff;
 }
 
+/* Hover hints and collectors list */
+.hint-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: default;
+}
+
+.hint-label-text {
+  min-width: 0;
+}
+
+.collector-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.collector-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(150px, 220px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 4px 0;
+}
+
+.collector-row + .collector-row {
+  border-top: 1px solid #f0f1f3;
+}
+
+.collector-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.collector-sub {
+  color: var(--text-4);
+  font-size: 11px;
+}
+
+.collector-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collector-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collector-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-self: end;
+}
+
 /* Settings */
 .settings {
   display: flex;
@@ -1487,15 +1682,6 @@ a {
   color: var(--text);
   font-size: 13px;
   cursor: default;
-}
-
-.setting-hint {
-  flex: 0 0 auto;
-  color: var(--text-4);
-}
-
-.setting-label:hover .setting-hint {
-  color: var(--brand);
 }
 
 .setting-control {
@@ -1647,9 +1833,48 @@ a {
   border-top: 1px solid var(--border);
 }
 
+.live-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #eef4ff;
+  border: 1px solid #c9d8f7;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
 .pagination-buttons {
   display: flex;
   gap: 4px;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pagination-size {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.show-more-row td {
+  padding: 9px 12px;
+  text-align: center;
+  background: #fafbfc;
+}
+
+.show-more-button {
+  margin-top: 8px;
 }
 
 /* Below this the three columns squeeze the status cell: stack instead. */
@@ -1663,6 +1888,17 @@ a {
   .setting-status {
     justify-content: flex-start;
     text-align: left;
+  }
+
+  .collector-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 12px 0;
+  }
+
+  .collector-detail {
+    grid-column: 1 / -1;
+    white-space: normal;
   }
 }
 
@@ -1767,5 +2003,20 @@ a {
   .observation-row {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+
+  .evidence-fact {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .evidence-fact-meta {
+    white-space: normal;
+  }
+
+  .evidence-badges {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
   }
 }

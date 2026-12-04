@@ -1,0 +1,14 @@
+{
+  "sessionId": "fixture-copilot-session",
+  "timestamp": 1796288849000,
+  "cwd": "/tmp",
+  "toolCallId": "call_fixture_post_error",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "false"
+  },
+  "toolResult": {
+    "resultType": "error",
+    "textResultForLlm": "exit code 1"
+  }
+}

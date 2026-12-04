@@ -1,0 +1,155 @@
+# =============================================================================
+# Codex CLI（OpenAI 官方本地编码 Agent）
+# =============================================================================
+# 迁移自 fingerprints/codex_cli.yaml；asset_key 保持旧规则 id。
+# =============================================================================
+kind: agent_manifest
+id: codex_cli
+asset_key: codex-cli
+name: Codex CLI
+vendor: OpenAI
+asset_type: AGENT_CLIENT
+revision: 2
+aliases: [codex, codex-cli, openai-codex]
+capabilities: {discovery: P0, monitor: P0, protect: P0}
+hook_adapter: codex_cli
+docs: https://developers.openai.com/codex/hooks
+notes:
+  - Hooks 覆盖 Shell、apply_patch、MCP 与其他本地工具调用。
+  - Codex 官方说明部分执行路径可能绕过 Hook，不能当作完整安全边界。
+  - 0.167.0 已实测：PreToolUse allow 为静默退出 0，deny 为 decision:block + reason；approve 会被当作失败 Hook。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "@openai/codex"}
+
+  - id: bin_linux
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/bin/codex"], kind: any, evidence: install}
+
+  - id: bin_windows
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.local/bin/codex.exe"], kind: any, evidence: install}
+
+  - id: brew_arm
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["/opt/homebrew/bin/codex"], kind: any,
+             evidence: install}
+
+  - id: brew_intel
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["/usr/local/bin/codex"], kind: any, evidence: install}
+
+  - id: state_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.codex"], kind: dir, evidence: file}
+
+  - id: config_toml
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.codex/config.toml"], kind: any, evidence: file}
+
+  - id: auth_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.codex/auth.json"], kind: any, evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [codex, codex.exe, codex.cmd, codex.ps1]
+      cmdline_tokens: ["@openai/codex"]
+      exclude_patterns: ["app-server-daemon"]
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "@openai/codex"}
+
+  - id: ver_caskroom
+    tool: semver_dir_version
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      dirs:
+        - "/opt/homebrew/Caskroom/codex"
+        - "/usr/local/Caskroom/codex"
+        - "~/.codex/packages/app-server-daemon/releases"
+
+  - id: ver_cli_exe
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/codex.exe"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/codex"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: llm_base
+    tool: structured_llm_extract
+    when: any_present
+    params:
+      sources:
+        - path: "~/.codex/config.toml"
+          format: toml
+          fields:
+            model: "model"
+            provider_id: "model_provider"
+            base_url: "model_providers.{provider_id}.base_url"
+
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.codex/config.toml"
+          format: toml
+          entries:
+            - {key_chain: [mcp_servers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: codex_cli}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.95

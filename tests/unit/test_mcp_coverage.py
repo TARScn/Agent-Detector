@@ -1,8 +1,8 @@
 """MCP coverage semantics: skipped is "not attempted", never "failed"."""
 from __future__ import annotations
 
-from agent_detector.coverage.build import _add_mcp_scopes
-from agent_detector.coverage.model import CoverageGraph, CoverageStatus
+from agent_detector.domains.coverage.build import _add_mcp_scopes
+from agent_detector.contracts.coverage import CoverageGraph, CoverageStatus
 
 
 def _status(graph: CoverageGraph, scope_type: str, scope_key: str):

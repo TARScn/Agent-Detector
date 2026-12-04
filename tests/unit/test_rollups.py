@@ -3,13 +3,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.monitoring.services.rollups import (backfill_rollups,
+from agent_detector.application.runtime.rollups import (backfill_rollups,
                                                         get_watermarks,
                                                         rollup_day_in_session,
                                                         rollup_hour)
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import BehaviorEventRow, BehaviorRollupRow
-from agent_detector.storage.behavior_event_repository import (
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import BehaviorEventRow, BehaviorRollupRow
+from agent_detector.infra.db.repositories.behavior_event_repository import (
     BehaviorEventRepository)
 
 

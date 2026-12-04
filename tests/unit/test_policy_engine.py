@@ -1,13 +1,13 @@
 """Policy engine: rule matching semantics, defaults and failure modes."""
 import pytest
 
-from agent_detector.core.enums import Decision, HookEvent, RiskLevel
-from agent_detector.core.models import ToolCall
-from agent_detector.interception.policy.engine import PolicyEngine, risk_at_least
-from agent_detector.interception.policy.loader import load_policies
-from agent_detector.core.paths import (candidates_from_command, is_inside, match_path,
+from agent_detector.contracts.enums import Decision, HookEvent, RiskLevel
+from agent_detector.contracts.models import ToolCall
+from agent_detector.domains.interception.policy.engine import PolicyEngine, risk_at_least
+from agent_detector.domains.interception.policy.loader import load_policies
+from agent_detector.contracts.paths import (candidates_from_command, is_inside, match_path,
                                          path_related)
-from agent_detector.interception.policy.schema import MatchSpec, PolicyRule, PolicySet
+from agent_detector.domains.interception.policy.schema import MatchSpec, PolicyRule, PolicySet
 
 
 def call(tool: str, args: dict, cwd: str | None = "D:/Project-A",

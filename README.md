@@ -224,6 +224,8 @@ card-based content and status badges.
 Anything marked *planned* in the UI is explicitly unfinished (e.g. visual policy editing,
 alert notification channels); it is not disguised as implemented.
 
+> 目录分层与依赖规则见 [docs/architecture-refactor.md](docs/architecture-refactor.md)。
+
 ## How it works
 
 ```

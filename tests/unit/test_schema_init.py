@@ -8,8 +8,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import OperationalError
 
-from agent_detector.storage.database import (_init_schema, ensure_schema)
-from agent_detector.storage.models import Base
+from agent_detector.infra.db.engine import (_init_schema, ensure_schema)
+from agent_detector.infra.db.tables import Base
 
 
 def _operational(statement: str, message: str) -> OperationalError:

@@ -1,0 +1,13 @@
+{
+  "tool": "read",
+  "codemode": false,
+  "sessionID": "ses_fixture",
+  "agent": "build",
+  "messageID": "msg_fixture",
+  "id": "call_fixture_post",
+  "input": {"path": "/tmp/opencode-hook-lab/workspace/test.txt"},
+  "status": "completed",
+  "result": {
+    "output": {"type": "text", "offset": 1, "content": "hello-opencode\n"}
+  }
+}

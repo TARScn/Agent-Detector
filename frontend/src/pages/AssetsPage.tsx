@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MessagePlugin } from "tdesign-react";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  RefreshIcon,
-  SearchIcon,
-} from "tdesign-icons-react";
+import { RefreshIcon, SearchIcon } from "tdesign-icons-react";
 import { useAgents, useScan, useScanning } from "../api/queries";
 import type { AgentRow } from "../api/types";
+import { ListPager } from "../components/ListPager";
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Tag } from "../components/ui";
+import { readPage, readPageSize, withListParams } from "../lib/listParams";
 import {
   AGENT_STATUS,
   ENTITY_KIND,
@@ -17,25 +14,40 @@ import {
   PROTECTION,
   VERIFICATION,
   number,
-  relative,
+  time,
   unverifiedSuffix,
 } from "../lib/format";
-
-const PAGE_SIZE = 15;
 
 export function AssetsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [page, setPage] = useState(1);
   const [q, setQ] = useState(params.get("q") || "");
   const [status, setStatus] = useState(params.get("agent_status") || "");
   const [protection, setProtection] = useState(params.get("protection") || "");
-  const [alias, setAlias] = useState(params.get("alias_status") || "");
   // 清单下拉值即 lifecycle；"" 是默认清单口径（ACTIVE+WATCH，归档隐藏），
   // "ALL" 是前端哨兵（含归档的完整清单）。
   const [lifecycle, setLifecycle] = useState(
     params.get("lifecycle") || "",
   );
+  const page = readPage(params);
+  const pageSize = readPageSize(params);
+
+  const filterKey = [
+    params.get("q"),
+    params.get("agent_status"),
+    params.get("protection"),
+    params.get("lifecycle"),
+    params.get("needs_verification"),
+  ].join("|");
+
+  useEffect(() => {
+    setQ(params.get("q") || "");
+    setStatus(params.get("agent_status") || "");
+    setProtection(params.get("protection") || "");
+    setLifecycle(params.get("lifecycle") || "");
+    // Sync drafts on back/forward, but not when only page/page_size changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
 
   const query = useMemo(() => {
     const lifecycleParam = params.get("lifecycle") || "";
@@ -43,7 +55,6 @@ export function AssetsPage() {
       q: params.get("q") || undefined,
       agent_status: params.get("agent_status") || undefined,
       protection: params.get("protection") || undefined,
-      alias_status: params.get("alias_status") || undefined,
       lifecycle:
         lifecycleParam === "ALL" || lifecycleParam === ""
           ? undefined
@@ -54,18 +65,23 @@ export function AssetsPage() {
         lifecycleParam === "ALL" || lifecycleParam === "ARCHIVED"
           ? true
           : undefined,
-      limit: 500,
-      offset: 0,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
     };
-  }, [params]);
+  }, [params, page, pageSize]);
   const agents = useAgents(query);
   const scan = useScan();
   const scanRunning = useScanning();
   const scanning = scan.isPending || scanRunning;
+  const total = agents.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pages);
 
   useEffect(() => {
-    setPage(1);
-  }, [params]);
+    if (agents.data && page > pages) {
+      setParams(withListParams(params, pages, pageSize), { replace: true });
+    }
+  }, [agents.data, page, pages, pageSize, params, setParams]);
 
   const runScan = async () => {
     try {
@@ -82,29 +98,22 @@ export function AssetsPage() {
     if (q.trim()) next.set("q", q.trim());
     if (status) next.set("agent_status", status);
     if (protection) next.set("protection", protection);
-    if (alias) next.set("alias_status", alias);
     if (lifecycle) next.set("lifecycle", lifecycle);
     if (params.get("needs_verification") === "true") {
       next.set("needs_verification", "true");
     }
-    setPage(1);
-    setParams(next);
+    setParams(withListParams(next, 1, pageSize));
   };
 
   const reset = () => {
     setQ("");
     setStatus("");
     setProtection("");
-    setAlias("");
     setLifecycle("");
-    setPage(1);
-    setParams({});
+    setParams(withListParams(new URLSearchParams(), 1, pageSize));
   };
 
   const items = agents.data?.items || [];
-  const total = agents.data?.total ?? items.length;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageItems = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="page">
@@ -154,16 +163,6 @@ export function AssetsPage() {
           </select>
         </label>
         <label className="field">
-          <span>身份</span>
-          <select value={alias} onChange={(event) => setAlias(event.target.value)}>
-            <option value="">全部</option>
-            <option value="OK">已确认</option>
-            <option value="AMBIGUOUS">待复核</option>
-            <option value="CONFLICT">身份冲突</option>
-            <option value="MISSING">未映射</option>
-          </select>
-        </label>
-        <label className="field">
           <span>清单</span>
           <select value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
             <option value="">未归档</option>
@@ -203,7 +202,7 @@ export function AssetsPage() {
               </tr>
             </thead>
             <tbody>
-              {pageItems.map((agent) => (
+              {items.map((agent) => (
                 <AssetRow
                   key={agent.entity_id}
                   agent={agent}
@@ -212,29 +211,18 @@ export function AssetsPage() {
               ))}
             </tbody>
           </table>
-          <div className="pagination">
-            <span className="muted">
-              第 {page} / {pages} 页
-            </span>
-            <div className="pagination-buttons">
-              <button
-                type="button"
-                className="icon-button"
-                disabled={page <= 1}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
-              >
-                <ChevronLeftIcon size="16px" />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                disabled={page >= pages}
-                onClick={() => setPage((value) => Math.min(pages, value + 1))}
-              >
-                <ChevronRightIcon size="16px" />
-              </button>
-            </div>
-          </div>
+          <ListPager
+            page={currentPage}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={(nextPage) =>
+              setParams(withListParams(params, nextPage, pageSize))
+            }
+            onPageSizeChange={(nextSize) =>
+              setParams(withListParams(params, 1, nextSize))
+            }
+            disabled={agents.isFetching}
+          />
         </section>
       )}
     </div>
@@ -285,7 +273,7 @@ function AssetRow({ agent, onClick }: { agent: AgentRow; onClick: () => void }) 
       <td className="num">
         {number(agent.instance_count)} / {number(agent.session_count)}
       </td>
-      <td className="muted">{relative(agent.last_seen_at)}</td>
+      <td className="muted mono">{time(agent.last_seen_at)}</td>
       <td>
         <div className="attention-tags">
           {attention.length ? (

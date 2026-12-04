@@ -2,14 +2,14 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import write_scan_evidence
-from agent_detector.coverage import CoverageGraph, CoverageScope, CoverageStatus
-from agent_detector.core.enums import (AssetState, AssetType, VersionSource)
-from agent_detector.core.models import DetectedAsset, VersionInfo
-from agent_detector.storage.component_repository import ComponentRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.identity_repository import IdentityRepository
-from agent_detector.storage.models import (ComponentRelationRow, ComponentRow)
+from agent_detector.application.workflows.scan.evidence import write_scan_evidence
+from agent_detector.domains.coverage import CoverageGraph, CoverageScope, CoverageStatus
+from agent_detector.contracts.enums import (AssetState, AssetType, VersionSource)
+from agent_detector.contracts.models import DetectedAsset, VersionInfo
+from agent_detector.infra.db.repositories.component_repository import ComponentRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
+from agent_detector.infra.db.tables import (ComponentRelationRow, ComponentRow)
 
 
 def _assets(state):

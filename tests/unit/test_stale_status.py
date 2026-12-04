@@ -11,12 +11,13 @@ import json
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.status_projection import project_entity
-from agent_detector.discovery.scanner import scan as scan_service
-from agent_detector.core.models import HostFacts
-from agent_detector.storage import EntityRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (AgentInstanceRow, EntityAttributeRow,
+from agent_detector.application.workflows.scan.projection import project_entity
+from agent_detector.domains.discovery import stages as scan_service
+from agent_detector.application.workflows.scan.runner import run_scan
+from agent_detector.contracts.models import HostFacts
+from agent_detector.infra.db.repositories import EntityRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (AgentInstanceRow, EntityAttributeRow,
                                            EntityRow, EntitySnapshotRow,
                                            utc_now_iso)
 
@@ -66,7 +67,7 @@ def test_unverified_projection_ignores_older_live_claims(tmp_path):
     """A live claim from an earlier run may not stand in for this one."""
     engine = make_engine(tmp_path / "db.sqlite3")
     with Session(engine) as session:
-        from agent_detector.aggregation.evidence_ledger import EvidenceLedger
+        from agent_detector.infra.db.repositories.evidence_ledger import EvidenceLedger
         EvidenceLedger(session).add_claim(
             subject_ref="ent-1", predicate="running", object_ref="pid:1",
             evidence_class="E3", verification_method="process_evidence",
@@ -83,7 +84,7 @@ def test_scan_marks_unreachable_container_entity_unverified(tmp_path, monkeypatc
     with Session(engine) as session:
         _seed_container_entity(session, generation=0)
 
-    result = scan_service.run_scan(engine, detectors=[], docker_enabled=False)
+    result = run_scan(engine, detectors=[], docker_enabled=False)
     # The last durable status (CONFIGURED) survives, but the run is marked
     # unverified and the old RUNNING is gone.
     assert result["evidence"]["statuses"].get("CONFIGURED") == 1

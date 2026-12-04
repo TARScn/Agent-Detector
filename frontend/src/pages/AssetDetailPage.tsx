@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { DialogPlugin, MessagePlugin } from "tdesign-react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  ChevronDownIcon,
-  RefreshIcon,
+  DeleteIcon,
+  OutboxIcon,
 } from "tdesign-icons-react";
 import {
   useAgent,
   useAgentClaims,
-  useAgentCoverage,
   useAgentMcp,
   useAgentRelations,
+  useArchiveAgent,
+  useDeleteAgent,
 } from "../api/queries";
-import type { ClaimView, CoverageView } from "../api/types";
 import { EventTable } from "../components/EventTable";
+import { EvidencePanel } from "../components/EvidencePanel";
+import { ShowMoreBody, ShowMoreChips } from "../components/ShowMore";
 import {
   EmptyState,
   ErrorState,
@@ -26,7 +29,6 @@ import {
 } from "../components/ui";
 import {
   AGENT_STATUS,
-  COVERAGE_SCOPE_LABEL,
   ENTITY_KIND,
   HOOK_STATE,
   INSTANCE_STATUS,
@@ -34,15 +36,12 @@ import {
   MCP_PROBE_STATUS,
   MCP_RUN_STATUS,
   PRESENCE,
-  PREDICATE_LABEL,
   PROTECTION,
   VERIFICATION,
   number,
-  relative,
   shortId,
   text,
   time,
-  unverifiedSuffix,
 } from "../lib/format";
 
 const TABS = [
@@ -57,12 +56,13 @@ export function AssetDetailPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") || "overview") as (typeof TABS)[number]["id"];
+  const [claimLimit, setClaimLimit] = useState(20);
   const agent = useAgent(entityId);
-  const claims = useAgentClaims(entityId, tab === "evidence");
-  const coverage = useAgentCoverage(entityId, tab === "evidence");
+  const claims = useAgentClaims(entityId, tab === "evidence", claimLimit);
   const relations = useAgentRelations(entityId, tab === "relations");
   const mcp = useAgentMcp(entityId, tab === "relations");
-  const [claimOpen, setClaimOpen] = useState<string | null>(null);
+  const archiveAgent = useArchiveAgent();
+  const deleteAgent = useDeleteAgent();
 
   if (agent.isLoading) return <LoadingBlock label="读取资产详情…" />;
   if (agent.isError) {
@@ -76,11 +76,18 @@ export function AssetDetailPage() {
   const data = agent.data!;
   const status = data.agent_status ? AGENT_STATUS[data.agent_status] : null;
   const protection = PROTECTION[data.protection.summary];
-  const hook = HOOK_STATE[data.protection.hook_state];
+  const hook = HOOK_STATE[data.protection.hook_state] || {
+    label: data.protection.hook_state,
+    tone: "neutral",
+  };
   const verification = VERIFICATION[data.verification] || VERIFICATION.STALE;
   const presence = PRESENCE[data.presence] || PRESENCE.UNKNOWN;
   const lifecycle = LIFECYCLE[data.lifecycle] || LIFECYCLE.ACTIVE;
-  const suffix = unverifiedSuffix(data.verification);
+  const scopeChecks = data.status_basis.scope_checks || [];
+  const incompleteScopes = scopeChecks.filter((check) => check.status !== "COMPLETE").length;
+  const scopeKpi = scopeChecks.length
+    ? `${scopeChecks.length} 项 · ${incompleteScopes ? `${incompleteScopes} 项不完整` : "完整"}`
+    : "—";
   const relationComponents = relations.data?.groups.components || [];
   const componentKeys = new Set(
     relationComponents.map((item) => item.component_key),
@@ -97,6 +104,53 @@ export function AssetDetailPage() {
     setParams(next, { replace: true });
   };
 
+  const isArchived = data.lifecycle === "ARCHIVED";
+
+  const confirmArchive = () => {
+    const dialog = DialogPlugin.confirm({
+      header: "归档资产",
+      theme: "warning",
+      body: `归档后「${data.name}」将从默认资产清单中隐藏，可在“清单 → 已归档”中查看。是否继续？`,
+      confirmBtn: "归档",
+      cancelBtn: "取消",
+      onConfirm: async () => {
+        try {
+          await archiveAgent.mutateAsync(data.entity_id);
+          MessagePlugin.success("资产已归档");
+        } catch (error) {
+          MessagePlugin.error((error as Error).message);
+        } finally {
+          dialog.hide();
+        }
+      },
+      onCancel: () => dialog.hide(),
+      onClose: () => dialog.hide(),
+    });
+  };
+
+  const confirmDelete = () => {
+    const dialog = DialogPlugin.confirm({
+      header: "删除已归档资产",
+      theme: "danger",
+      body: `将永久删除「${data.name}」的资产记录、证据、实例和关系，历史行为事件与告警仍保留。删除后无法恢复。`,
+      confirmBtn: "删除",
+      cancelBtn: "取消",
+      onConfirm: async () => {
+        try {
+          await deleteAgent.mutateAsync(data.entity_id);
+          MessagePlugin.success("资产已删除");
+          navigate("/assets?lifecycle=ARCHIVED");
+        } catch (error) {
+          MessagePlugin.error((error as Error).message);
+        } finally {
+          dialog.hide();
+        }
+      },
+      onCancel: () => dialog.hide(),
+      onClose: () => dialog.hide(),
+    });
+  };
+
   return (
     <div className="page">
       <button type="button" className="back-link" onClick={() => navigate("/assets")}>
@@ -107,13 +161,27 @@ export function AssetDetailPage() {
         title={data.name}
         actions={
           <>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => agent.refetch()}
-            >
-              <RefreshIcon size="16px" /> 刷新
-            </button>
+            {isArchived ? (
+              <button
+                type="button"
+                className="btn btn-danger-ghost"
+                onClick={confirmDelete}
+                disabled={deleteAgent.isPending}
+              >
+                <DeleteIcon size="16px" />
+                {deleteAgent.isPending ? "删除中…" : "删除"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={confirmArchive}
+                disabled={archiveAgent.isPending}
+              >
+                <OutboxIcon size="16px" />
+                {archiveAgent.isPending ? "归档中…" : "归档"}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-primary"
@@ -126,18 +194,24 @@ export function AssetDetailPage() {
       />
       <div className="detail-tags">
         {status ? (
-          <Tag tone={status.tone} title={verification.label}>
-            {status.label}
-            {suffix}
+          <Tag tone={status.tone} title={data.reason || undefined}>
+            状态：{status.label}
           </Tag>
         ) : (
           <Tag tone="neutral">状态待确认</Tag>
         )}
-        <Tag tone={protection.tone} title={data.protection.basis.reason}>
-          {protection.label}
+        <Tag tone={verification.tone} title={data.status_basis.unverified_reason || undefined}>
+          核实：{verification.label}
         </Tag>
-        <Tag tone={hook.tone}>{hook.label}</Tag>
-        <Tag tone={presence.tone}>{presence.label}</Tag>
+        <Tag tone={protection.tone} title={data.protection.basis.reason}>
+          防护：{protection.label}
+        </Tag>
+        {data.protection.hook_state !== "UNKNOWN" ? (
+          <Tag tone={hook.tone}>Hook：{hook.label}</Tag>
+        ) : null}
+        {data.presence !== "PRESENT" ? (
+          <Tag tone={presence.tone}>存在性：{presence.label}</Tag>
+        ) : null}
         {data.lifecycle !== "ACTIVE" ? (
           <Tag tone={lifecycle.tone}>{lifecycle.label}</Tag>
         ) : null}
@@ -149,11 +223,8 @@ export function AssetDetailPage() {
       <div className="detail-summary">
         <SummaryStat label="运行实例" value={number(data.instance_count)} />
         <SummaryStat label="会话" value={number(data.session_count)} />
-        <SummaryStat label="Claim" value={number(data.claims_summary.claim_count)} />
-        <SummaryStat
-          label="覆盖范围"
-          value={data.coverage.available ? number(data.coverage.summary.scopes) : "—"}
-        />
+        <SummaryStat label="当前证据" value={number(data.claims_summary.claim_count)} />
+        <SummaryStat label="判定范围" value={scopeKpi} />
       </div>
 
       <div className="tabs" role="tablist">
@@ -177,14 +248,14 @@ export function AssetDetailPage() {
             <SectionCard title="身份与状态">
               <KeyValue
                 items={[
-                  { label: "Agent 状态", value: `${status ? status.label : "状态待确认"}${suffix}` },
+                  { label: "Agent 状态", value: status ? status.label : "状态待确认" },
                   { label: "存在性", value: presence.label },
                   { label: "本轮复核", value: verification.label },
                   { label: "判定依据", value: data.reason || data.reason_code || "—" },
                   { label: "资产类别", value: ENTITY_KIND[data.entity_kind || "UNKNOWN"] || "未知" },
                   { label: "Entity ID", value: <span className="mono">{shortId(data.entity_id, 18)}</span> },
                   { label: "身份别名", value: data.entity_alias_status },
-                  { label: "上次快照", value: relative(data.snapshot_projected_at) },
+                  { label: "上次快照", value: time(data.snapshot_projected_at) },
                 ]}
               />
               {(data.status_basis.conflicts || []).length ? (
@@ -230,22 +301,27 @@ export function AssetDetailPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.instances.map((instance) => (
-                    <tr key={instance.instance_id}>
-                      <td className="mono">{instance.pid}</td>
-                      <td>
-                        <div className="primary-cell">{instance.process_name || "—"}</div>
-                        <div className="secondary-line mono">{shortId(instance.instance_id, 18)}</div>
-                      </td>
-                      <td className="muted">{instance.origin}</td>
-                      <td className="muted">{time(instance.started_at)}</td>
-                      <td>
-                        <Tag tone={INSTANCE_STATUS[instance.status]?.tone || "neutral"}>
-                          {INSTANCE_STATUS[instance.status]?.label || instance.status}
-                        </Tag>
-                      </td>
-                    </tr>
-                  ))}
+                  <ShowMoreBody
+                    items={data.instances}
+                    initial={10}
+                    colSpan={5}
+                    render={(instance) => (
+                      <tr key={instance.instance_id}>
+                        <td className="mono">{instance.pid}</td>
+                        <td>
+                          <div className="primary-cell">{instance.process_name || "—"}</div>
+                          <div className="secondary-line mono">{shortId(instance.instance_id, 18)}</div>
+                        </td>
+                        <td className="muted">{instance.origin}</td>
+                        <td className="muted">{time(instance.started_at)}</td>
+                        <td>
+                          <Tag tone={INSTANCE_STATUS[instance.status]?.tone || "neutral"}>
+                            {INSTANCE_STATUS[instance.status]?.label || instance.status}
+                          </Tag>
+                        </td>
+                      </tr>
+                    )}
+                  />
                 </tbody>
               </table>
             ) : (
@@ -255,13 +331,15 @@ export function AssetDetailPage() {
 
           {data.components?.length ? (
             <SectionCard title="组件依赖">
-              <div className="chips">
-                {data.components.map((component) => (
+              <ShowMoreChips
+                items={data.components}
+                initial={8}
+                render={(component) => (
                   <span className="chip" key={component.component_key}>
                     {component.name} <span className="mono">{component.version}</span>
                   </span>
-                ))}
-              </div>
+                )}
+              />
             </SectionCard>
           ) : null}
         </div>
@@ -309,19 +387,24 @@ export function AssetDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {relations.data.groups.components.map((component) => (
-                      <tr key={`${component.component_key}-${component.relation_type}`}>
-                        <td className="primary-cell">{component.name}</td>
-                        <td className="muted">{component.kind}</td>
-                        <td className="mono">{component.version}</td>
-                        <td className="muted">{component.relation_type}</td>
-                        <td>
-                          <Tag tone={component.status === "confirmed" ? "success" : "warning"}>
-                            {component.status === "confirmed" ? "已确认" : "待关联"}
-                          </Tag>
-                        </td>
-                      </tr>
-                    ))}
+                    <ShowMoreBody
+                      items={relations.data.groups.components}
+                      initial={10}
+                      colSpan={5}
+                      render={(component) => (
+                        <tr key={`${component.component_key}-${component.relation_type}`}>
+                          <td className="primary-cell">{component.name}</td>
+                          <td className="muted">{component.kind}</td>
+                          <td className="mono">{component.version}</td>
+                          <td className="muted">{component.relation_type}</td>
+                          <td>
+                            <Tag tone={component.status === "confirmed" ? "success" : "warning"}>
+                              {component.status === "confirmed" ? "已确认" : "待关联"}
+                            </Tag>
+                          </td>
+                        </tr>
+                      )}
+                    />
                   </tbody>
                 </table>
               ) : (
@@ -339,17 +422,22 @@ export function AssetDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {relations.data.groups.endpoints.map((endpoint) => (
-                      <tr key={endpoint.endpoint_id}>
-                        <td className="mono">{endpoint.protocol}</td>
-                        <td className="mono">{endpoint.address}</td>
-                        <td>
-                          <Tag tone={endpoint.binding_status === "confirmed" ? "success" : "warning"}>
-                            {endpoint.binding_status === "confirmed" ? "已确认" : "待关联"}
-                          </Tag>
-                        </td>
-                      </tr>
-                    ))}
+                    <ShowMoreBody
+                      items={relations.data.groups.endpoints}
+                      initial={10}
+                      colSpan={3}
+                      render={(endpoint) => (
+                        <tr key={endpoint.endpoint_id}>
+                          <td className="mono">{endpoint.protocol}</td>
+                          <td className="mono">{endpoint.address}</td>
+                          <td>
+                            <Tag tone={endpoint.binding_status === "confirmed" ? "success" : "warning"}>
+                              {endpoint.binding_status === "confirmed" ? "已确认" : "待关联"}
+                            </Tag>
+                          </td>
+                        </tr>
+                      )}
+                    />
                   </tbody>
                 </table>
               ) : (
@@ -370,48 +458,53 @@ export function AssetDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {mcp.data.items.map((server) => {
-                      const run = MCP_RUN_STATUS[server.run_status]
-                        || { label: server.run_status, tone: "neutral" };
-                      const probe = MCP_PROBE_STATUS[server.probe_status]
-                        || { label: server.probe_status, tone: "neutral" };
-                      const poisoned = server.tools.filter(
-                        (tool) => tool.poisoned).length;
-                      return (
-                        <tr key={`${server.name}-${server.source}`}>
-                          <td className="primary-cell">
-                            {server.name}
-                            <div className="muted mono truncate"
-                              title={server.source}>{server.source}</div>
-                          </td>
-                          <td className="muted">{server.transport}</td>
-                          <td>
-                            <Tag tone={run.tone}>{run.label}</Tag>
-                          </td>
-                          <td>
-                            <Tag tone={probe.tone}
-                              title={server.probe_detail || undefined}>
-                              {probe.label}
-                            </Tag>
-                          </td>
-                          <td className="muted">
-                            {server.protocol_version || "—"}
-                            {server.server_info ? (
-                              <div className="mono truncate"
-                                title={server.server_info}>
-                                {server.server_info}
-                              </div>
-                            ) : null}
-                          </td>
-                          <td className="muted">
-                            {server.tools.length || "—"}
-                            {poisoned ? (
-                              <Tag tone="danger">投毒 {poisoned}</Tag>
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    <ShowMoreBody
+                      items={mcp.data.items}
+                      initial={10}
+                      colSpan={6}
+                      render={(server) => {
+                        const run = MCP_RUN_STATUS[server.run_status]
+                          || { label: server.run_status, tone: "neutral" };
+                        const probe = MCP_PROBE_STATUS[server.probe_status]
+                          || { label: server.probe_status, tone: "neutral" };
+                        const poisoned = server.tools.filter(
+                          (tool) => tool.poisoned).length;
+                        return (
+                          <tr key={`${server.name}-${server.source}`}>
+                            <td className="primary-cell">
+                              {server.name}
+                              <div className="muted mono truncate"
+                                title={server.source}>{server.source}</div>
+                            </td>
+                            <td className="muted">{server.transport}</td>
+                            <td>
+                              <Tag tone={run.tone}>{run.label}</Tag>
+                            </td>
+                            <td>
+                              <Tag tone={probe.tone}
+                                title={server.probe_detail || undefined}>
+                                {probe.label}
+                              </Tag>
+                            </td>
+                            <td className="muted">
+                              {server.protocol_version || "—"}
+                              {server.server_info ? (
+                                <div className="mono truncate"
+                                  title={server.server_info}>
+                                  {server.server_info}
+                                </div>
+                              ) : null}
+                            </td>
+                            <td className="muted">
+                              {server.tools.length || "—"}
+                              {poisoned ? (
+                                <Tag tone="danger">投毒 {poisoned}</Tag>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      }}
+                    />
                   </tbody>
                 </table>
               ) : (
@@ -430,17 +523,22 @@ export function AssetDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {otherRelations.map((item) => (
-                      <tr key={`${item.relation_type}-${item.from_ref}-${item.to_ref}`}>
-                        <td>{item.relation_type}</td>
-                        <td className="mono">{item.label}</td>
-                        <td>
-                          <Tag tone={item.status === "confirmed" ? "success" : "warning"}>
-                            {item.status === "confirmed" ? "已确认" : "待关联"}
-                          </Tag>
-                        </td>
-                      </tr>
-                    ))}
+                    <ShowMoreBody
+                      items={otherRelations}
+                      initial={10}
+                      colSpan={3}
+                      render={(item) => (
+                        <tr key={`${item.relation_type}-${item.from_ref}-${item.to_ref}`}>
+                          <td>{item.relation_type}</td>
+                          <td className="mono">{item.label}</td>
+                          <td>
+                            <Tag tone={item.status === "confirmed" ? "success" : "warning"}>
+                              {item.status === "confirmed" ? "已确认" : "待关联"}
+                            </Tag>
+                          </td>
+                        </tr>
+                      )}
+                    />
                   </tbody>
                 </table>
               </SectionCard>
@@ -450,43 +548,22 @@ export function AssetDetailPage() {
       ) : null}
 
       {tab === "evidence" ? (
-        claims.isLoading || coverage.isLoading ? (
+        claims.isLoading ? (
           <LoadingBlock label="读取证据…" />
+        ) : claims.isError ? (
+          <ErrorState
+            message={(claims.error as Error).message}
+            onRetry={() => claims.refetch()}
+          />
         ) : (
-          <div className="stack">
-            <SectionCard
-              title="状态依据"
-              extra={
-                <Tag tone={claims.data?.completeness === "support_only" ? "info" : "success"}>
-                  {claims.data?.completeness === "support_only" ? "仅支持性 Claim" : "支持 / 反驳"}
-                </Tag>
-              }
-            >
-              {claims.data?.conflicts.length ? (
-                <div className="inline-warning">
-                  冲突 predicate：{claims.data.conflicts.join("、")}
-                </div>
-              ) : null}
-              {claims.data?.items.length ? (
-                <div className="claim-list">
-                  {claims.data.items.map((claim) => (
-                    <ClaimCard
-                      key={claim.claim_id}
-                      claim={claim}
-                      open={claimOpen === claim.claim_id}
-                      onToggle={() =>
-                        setClaimOpen(claimOpen === claim.claim_id ? null : claim.claim_id)
-                      }
-                    />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title="暂无 Claim" />
-              )}
-            </SectionCard>
-
-            <CoverageCard coverage={coverage.data} />
-          </div>
+          <EvidencePanel
+            agent={data}
+            claims={claims.data}
+            claimLimit={claimLimit}
+            onLoadMoreClaims={() =>
+              setClaimLimit((value) => Math.min(value + 30, 200))
+            }
+          />
         )
       ) : null}
     </div>
@@ -499,108 +576,5 @@ function SummaryStat({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
-  );
-}
-
-function ClaimCard({
-  claim,
-  open,
-  onToggle,
-}: {
-  claim: ClaimView;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className={`claim-card ${open ? "open" : ""}`}>
-      <button type="button" className="claim-head" onClick={onToggle}>
-        <span className="claim-predicate">
-          {PREDICATE_LABEL[claim.predicate] || claim.predicate}
-        </span>
-        <span className="claim-object mono">{claim.object_ref || "—"}</span>
-        <Tag tone={claim.polarity === "support" ? "success" : "danger"}>
-          {claim.polarity === "support" ? "支持" : "反驳"}
-        </Tag>
-        <Tag tone="info">{claim.evidence_class}</Tag>
-        <span className="claim-method">{claim.verification_method}</span>
-        <span className="claim-time">{relative(claim.observed_at)}</span>
-        <ChevronDownIcon size="14px" className={open ? "rotate" : ""} />
-      </button>
-      {open ? (
-        <div className="claim-body">
-          <KeyValue
-            items={[
-              { label: "规则", value: claim.rule.id || "—" },
-              { label: "规则摘要", value: shortId(claim.rule.digest, 20) },
-              { label: "有效期", value: `${time(claim.valid_from)} → ${claim.valid_to ? time(claim.valid_to) : "当前"}` },
-              { label: "Coverage Scope", value: claim.coverage_scope_id ? String(claim.coverage_scope_id) : "—" },
-            ]}
-          />
-          {claim.observations?.length ? (
-            <div className="observation-list">
-              {claim.observations.map((observation) => (
-                <div className="observation-row" key={observation.observation_id}>
-                  <span className="mono">{observation.source}</span>
-                  <span>{observation.summary}</span>
-                  <span className="muted">{time(observation.observed_at)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="note-text">没有内联 Observation。</p>
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function CoverageCard({ coverage }: { coverage?: CoverageView }) {
-  if (!coverage) return null;
-  if (!coverage.available) {
-    return (
-      <SectionCard title="覆盖范围">
-        <EmptyState title="暂无覆盖数据" />
-      </SectionCard>
-    );
-  }
-  return (
-    <SectionCard title="覆盖范围" subtitle={`扫描 #${coverage.scan_id}`}>
-      <div className="coverage-grid">
-        {(["COMPLETE", "PARTIAL", "FAILED", "NOT_RUN"] as const).map((key) => (
-          <div className={`coverage-tile coverage-${key.toLowerCase()}`} key={key}>
-            <span>{key === "NOT_RUN" ? "未运行" : key === "COMPLETE" ? "完整" : key === "PARTIAL" ? "不足" : "失败"}</span>
-            <strong>{coverage.summary[key]}</strong>
-          </div>
-        ))}
-      </div>
-      {coverage.scopes.length ? (
-        <table className="data-table compact">
-          <thead>
-            <tr>
-              <th>范围</th>
-              <th>自身状态</th>
-              <th>有效状态</th>
-              <th>截断</th>
-            </tr>
-          </thead>
-          <tbody>
-            {coverage.scopes.map((scope) => (
-              <tr key={`${scope.scope_type}-${scope.scope_key}`}>
-                <td>
-                  <div className="primary-cell">
-                    {COVERAGE_SCOPE_LABEL[scope.scope_type] || scope.scope_type}
-                  </div>
-                  <div className="secondary-line mono">{scope.scope_key}</div>
-                </td>
-                <td>{scope.own_status}</td>
-                <td>{scope.effective_status}</td>
-                <td>{scope.truncated ? "是" : "否"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-    </SectionCard>
   );
 }

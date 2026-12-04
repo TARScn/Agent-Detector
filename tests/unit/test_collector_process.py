@@ -12,8 +12,8 @@ import time
 
 import pytest
 
-from agent_detector.monitoring.services.collector_process import CollectorProcessManager
-from agent_detector.monitoring.services.ingest import BehaviorIngestError
+from agent_detector.application.runtime.collector_process import CollectorProcessManager
+from agent_detector.application.runtime.ingest import BehaviorIngestError
 
 
 def _manager(tmp_path):

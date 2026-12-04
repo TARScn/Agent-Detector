@@ -1,8 +1,8 @@
 import json
 from types import SimpleNamespace
 
-from agent_detector.monitoring.collectors.host import dns_cache as dnscache
-from agent_detector.monitoring.collectors.host.dns_cache import DnsCache, parse_dns_cache_json
+from agent_detector.infra.process import dns_cache as dnscache
+from agent_detector.infra.process.dns_cache import DnsCache, parse_dns_cache_json
 
 SAMPLE = json.dumps([
     {"Entry": "api.anthropic.com", "Data": "93.184.216.34"},
@@ -56,11 +56,14 @@ def test_ingest_ignores_garbage_lines():
     assert cache.snapshot() == {}
 
 
-def test_retention_purges_stale_entries():
-    import time
+def test_retention_purges_stale_entries(monkeypatch):
+    # Windows' monotonic clock steps in ~15.6ms ticks, so a short sleep can
+    # leave the ingest timestamp equal to the cutoff. Drive the clock instead.
+    clock = {"now": 100.0}
+    monkeypatch.setattr(dnscache.time, "monotonic", lambda: clock["now"])
     cache = DnsCache(retention_seconds=0.0)
     cache._ingest(dump("old.example", "9.9.9.9"))
-    time.sleep(0.01)
+    clock["now"] += 1.0
     assert cache.snapshot() == {}
     assert cache.entry_count == 0
 

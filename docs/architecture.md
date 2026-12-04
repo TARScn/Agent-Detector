@@ -1,5 +1,7 @@
 # V0.2 架构 / 验收范围
 
+> 2026-12 分层重构后的目录、依赖规则与五条泳道见 [architecture-refactor.md](architecture-refactor.md)。
+
 Windows V0.2 · 工程实现说明。产品设计稿见 `J:\myNotes\plans\agent探测实现.md`。
 
 ## 三种模式与三条链路

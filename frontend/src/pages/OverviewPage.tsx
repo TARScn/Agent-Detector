@@ -28,9 +28,10 @@ import {
   ENTITY_KIND,
   PROTECTION,
   RISK,
-  clock,
+  axisTime,
   number,
   percent,
+  time,
 } from "../lib/format";
 
 const KIND_COLORS = ["#0052d9", "#7b61ff", "#00a870", "#ed7b2f", "#e34d59", "#0594fa", "#a1a7b3"];
@@ -59,7 +60,7 @@ export function OverviewPage() {
       xAxis: {
         type: "category",
         boundaryGap: false,
-        data: points.map((point) => clock(point.start)),
+        data: points.map((point) => axisTime(point.start)),
         axisLine: { lineStyle: { color: "#e6e8eb" } },
         axisTick: { show: false },
         axisLabel: { color: "#86909c", fontSize: 11, interval: 3 },
@@ -316,7 +317,7 @@ function EventRow({ event, onClick }: { event: EventView; onClick: () => void })
   const execution = event.execution_status ? EXECUTION[event.execution_status] : null;
   return (
     <tr className="clickable" onClick={onClick}>
-      <td className="muted mono">{clock(event.observed_at)}</td>
+      <td className="muted mono">{time(event.observed_at)}</td>
       <td>
         <span className="agent-cell">
           <span className="agent-dot" />

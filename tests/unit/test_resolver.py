@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_detector.discovery.scanner.resolver import resolve_projects, runtime_of
-from agent_detector.core.models import HostFacts, ProcessInfo
+from agent_detector.domains.discovery.scanner.resolver import resolve_projects, runtime_of
+from agent_detector.contracts.models import HostFacts, ProcessInfo
 
 
 def make_project(tmp_path: Path, name: str = "ai-todo", *,

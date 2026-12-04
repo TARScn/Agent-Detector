@@ -1,9 +1,15 @@
-from agent_detector.monitoring.detection.attribution import AgentAttributor
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.core.enums import AssetType
-from agent_detector.core.models import ProcessInfo
-from agent_detector.discovery.fingerprints.schema import ClientRule, ProcessSpec
-from agent_detector.core.identity import build_asset_id, normalize_path
+from agent_detector.domains.monitoring.detection.attribution import AgentAttributor
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.contracts.models import ProcessInfo
+from agent_detector.contracts.fingerprints import ProcessSpec
+from agent_detector.contracts.fingerprints_match import ProcessFingerprint
+from agent_detector.contracts.identity import build_asset_id, normalize_path
+
+
+def demo_fingerprint():
+    return ProcessFingerprint(
+        id="demo-agent", name="Demo Agent",
+        spec=ProcessSpec(executable_names=["demo-agent"]))
 
 
 def offline_graph(*processes):
@@ -69,9 +75,7 @@ def test_reused_actor_pid_rejects_snapshot_match():
 def test_fingerprint_match_links_existing_candidate_asset(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    rule = ClientRule(kind="client_rule", id="demo-agent", name="Demo Agent",
-                      asset_type=AssetType.AGENT_CLIENT,
-                      process=ProcessSpec(executable_names=["demo-agent"]))
+    fingerprint = demo_fingerprint()
     candidate = build_asset_id("host", "demo-agent",
                                f"user-home:{normalize_path(home)}")
     graph = offline_graph(
@@ -80,8 +84,8 @@ def test_fingerprint_match_links_existing_candidate_asset(tmp_path):
         ProcessInfo(pid=60, name="python3", cmdline=("python3", "x.py"),
                     create_time=2.0, ppid=50))
     attributor = AgentAttributor(hostname="host", graph=graph, pid_map={},
-                                 known_asset_ids={candidate}, client_rules=[rule],
-                                 home=home)
+                                 known_asset_ids={candidate},
+                                 fingerprints=[fingerprint], home=home)
     result = attributor.attribute(pid=60, ppid=50, process_name="python3")
     assert result.agent_label == "Demo Agent"
     assert result.asset_id == candidate
@@ -91,13 +95,12 @@ def test_fingerprint_match_links_existing_candidate_asset(tmp_path):
 def test_fingerprint_match_without_stored_asset_keeps_asset_id_empty(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    rule = ClientRule(kind="client_rule", id="demo-agent", name="Demo Agent",
-                      asset_type=AssetType.AGENT_CLIENT,
-                      process=ProcessSpec(executable_names=["demo-agent"]))
+    fingerprint = demo_fingerprint()
     graph = offline_graph(ProcessInfo(pid=50, name="demo-agent",
                                       cmdline=("demo-agent",), create_time=1.0, ppid=1))
     attributor = AgentAttributor(hostname="host", graph=graph, pid_map={},
-                                 known_asset_ids=set(), client_rules=[rule], home=home)
+                                 known_asset_ids=set(),
+                                 fingerprints=[fingerprint], home=home)
     result = attributor.attribute(pid=50, ppid=1, process_name="demo-agent")
     assert result.agent_label == "Demo Agent" and result.asset_id is None
     assert result.evidence[0] == "process_fingerprint"

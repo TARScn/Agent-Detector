@@ -3,12 +3,12 @@ live counters for the console process (which never runs its own ingest)."""
 import json
 import platform
 
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.monitoring.services import ingest as isvc
-from agent_detector.monitoring.services.collector_status import (
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.application.runtime import ingest as isvc
+from agent_detector.application.runtime.collector_status import (
     load_collector_status, write_collector_status)
-from agent_detector.monitoring.services.ingest import BehaviorIngestService
-from agent_detector.storage.database import make_engine
+from agent_detector.application.runtime.ingest import BehaviorIngestService
+from agent_detector.infra.db.engine import make_engine
 
 
 def sample_status():

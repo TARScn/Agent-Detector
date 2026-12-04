@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.orm import Session
 
-from agent_detector.monitoring.services.ingest import BehaviorIngestError
-from agent_detector.storage.models import BehaviorEventRow
+from agent_detector.application.runtime.ingest import BehaviorIngestError
+from agent_detector.infra.db.tables import BehaviorEventRow
 
 
 class FakeBehaviorService:
@@ -18,11 +18,13 @@ class FakeBehaviorService:
     def __init__(self):
         self.running = False
         self.mode = "auditd"
+        self.log_readable = False
         self.started = []
 
     def status(self):
         return {"running": self.running, "mode": self.mode,
-                "log_path": "/var/log/audit/audit.log", "log_readable": False,
+                "log_path": "/var/log/audit/audit.log",
+                "log_readable": self.log_readable,
                 "keys": ["agent_detector_exec"], "interval": 2.0,
                 "suppress_seconds": 300, "path_policy": "full", "store_argv": False,
                 "include_unattributed": False, "retention_days": 30, "started_at": None,
@@ -42,6 +44,7 @@ class FakeBehaviorService:
         # exclusive, starting one silently stops the previous one.
         self.started.append((mode, log_path, from_start))
         self.running = True
+        self.log_readable = self.mode in ("auditd", "tetragon")
         return self.status()
 
     def stop(self):
@@ -60,13 +63,13 @@ def telemetry_client(services, monkeypatch):
     services.monitor._dns = SimpleNamespace(snapshot=lambda: {}, entry_count=0,
                                             running=False, failed=False,
                                             start=lambda: None, close=lambda: None)
-    monkeypatch.setattr("agent_detector.monitoring.services.monitor.collect_outbound", lambda: [])
+    monkeypatch.setattr("agent_detector.application.runtime.monitor.collect_outbound", lambda: [])
     # Hermetic by default: no real collector-status file on this machine may
     # leak into endpoint assertions (tests that need one patch it themselves).
-    monkeypatch.setattr("agent_detector.console.api.deps.load_collector_status",
+    monkeypatch.setattr("agent_detector.application.container.load_collector_status",
                         lambda **kwargs: None)
     services.ingest = FakeBehaviorService()
-    return TestClient(create_app(serve_console=False))
+    return TestClient(create_app(serve_console=False, container=services))
 
 
 @pytest.fixture
@@ -123,7 +126,7 @@ def test_channel_status_and_behavior_lifecycle(telemetry_client):
 
 def test_linux_channels_are_mutually_exclusive(telemetry_client, monkeypatch):
     """On Linux the group is tetragon/auditd/poll: one RUNNING, the rest STANDBY."""
-    import agent_detector.console.api.telemetry as tel
+    import agent_detector.application.queries.telemetry_query as tel
 
     monkeypatch.setattr(tel.platform, "system", lambda: "Linux")
     monkeypatch.setattr(tel, "sysmon_available",
@@ -158,7 +161,7 @@ def test_status_prefers_collector_file_when_local_idle(telemetry_client, monkeyp
     """The console's own ingest stays idle under the systemd deployment: the
     endpoint must surface the real collector's published counters instead of
     the idle twin, marked source=collector."""
-    import agent_detector.console.api.deps as deps
+    import agent_detector.application.container as deps
 
     monkeypatch.setattr(deps, "load_collector_status", lambda **kwargs: {
         "collector": {"running": True, "mode": "tetragon", "records_read": 99},
@@ -209,7 +212,7 @@ def test_event_feed_filters_and_stats(telemetry_client, seeded):
 
 def test_event_feed_pages_backwards_with_a_cursor(telemetry_client, services):
     """The console feed walks history one page at a time (`before_id`)."""
-    from agent_detector.storage.models import BehaviorEventRow
+    from agent_detector.infra.db.tables import BehaviorEventRow
 
     with Session(services.engine) as session:
         for index in range(5):

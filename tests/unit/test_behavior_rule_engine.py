@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from agent_detector.core.facts import BehaviorFact
-from agent_detector.monitoring.detection.behavior_rules import (BehaviorRuleSet, load_behavior_rules,
+from agent_detector.contracts.facts import BehaviorFact
+from agent_detector.domains.monitoring.detection.behavior_rules import (BehaviorRuleSet, load_behavior_rules,
                                                     match_fact)
 
 

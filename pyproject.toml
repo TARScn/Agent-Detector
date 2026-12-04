@@ -14,6 +14,7 @@ dependencies = [
   "httpx>=0.27,<1.0",
   "sqlalchemy>=2.0,<3.0",
   "pyyaml>=6.0,<7.0",
+  "pydantic>=2.7,<3.0",
   "docker>=7.1,<8.0",
   "requests>=2.28,<3.0"
 ]
@@ -26,12 +27,14 @@ agent-detector = "agent_detector.console.cli.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"agent_detector.console.web" = ["index.html", "assets/**/*",
-                                  "next/index.html", "next/assets/*",
+"agent_detector.console.web" = ["next/index.html", "next/assets/*",
                                   "next/assets/**/*"]
-"agent_detector.discovery" = ["data/*.yaml", "data/fingerprints/*.yaml"]
-"agent_detector.interception" = ["data/*.yaml"]
-"agent_detector.monitoring" = ["data/*.yaml"]
+"agent_detector.domains.discovery" = ["data/*.yaml",
+                                       "data/fingerprints/*.yaml",
+                                       "data/manifests/*.yaml"]
+"agent_detector.domains.interception" = ["data/*.yaml",
+                                           "hooks/templates/*.js"]
+"agent_detector.domains.monitoring" = ["data/*.yaml"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]

@@ -16,16 +16,16 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from agent_detector.aggregation.scan_evidence import (write_scan_evidence,
+from agent_detector.application.workflows.scan.evidence import (write_scan_evidence,
                                                       _write_canonical_inventory)
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import DetectedAsset, VersionInfo
-from agent_detector.coverage import (CoverageGraph, CoverageScope,
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import DetectedAsset, VersionInfo
+from agent_detector.domains.coverage import (CoverageGraph, CoverageScope,
                                      CoverageStatus)
-from agent_detector.discovery.scanner.inventory import InventoryBuilder
-from agent_detector.storage import EntityRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import (EntityAttributeRow, EntityLocationRow,
+from agent_detector.application.workflows.scan.inventory import InventoryBuilder
+from agent_detector.infra.db.repositories import EntityRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import (EntityAttributeRow, EntityLocationRow,
                                            EntityRow, EntitySnapshotRow,
                                            utc_now_iso)
 

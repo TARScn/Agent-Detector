@@ -18,7 +18,8 @@
 7. 路由与响应统一使用 `entity_id`；legacy `asset_id`/`app_id` 不再出现在用户可见字段。无法收敛到单一实体的历史身份进入 review case，不进入资产列表。
 8. 不新增 `/ui` 命名空间；在 `/api/v1` 上做加法。P0 不做全局搜索。
 9. SSE 必须带 `id:`、支持 `Last-Event-ID`，积压超限发 `gap` 事件。
-10. 新 React 控制台在功能对齐前不切 `/`；用 `CONSOLE_UI=legacy|next` 选择静态目录。
+10. 只保留 React 控制台；legacy 静态壳已删除，`CONSOLE_UI` 不再支持。
+11. 后端响应模型是 OpenAPI 的唯一来源：`python scripts/export_openapi.py` 导出 `openapi.json`，`frontend` 用 `npm run gen:api` 生成 `src/api/openapi-types.ts`。
 
 ---
 
@@ -152,8 +153,11 @@
 | `PARTIAL` | 覆盖不足 | 有权限/截断/部分失败 |
 | `FAILED` | 覆盖失败 | 采集阶段失败 |
 | `NOT_RUN` | 未运行 | 该 scope 未采集 |
+| `DISABLED` | 未启用 | 该 scope 本轮被配置关闭（如 Docker、MCP 主动探测） |
 
 Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分比。UI 不得显示“该资产覆盖 80%”。
+
+> 注：`DISABLED` 目前在 coverage summary 中被归入 `NOT_RUN` 计数；UI 渲染单个 scope 时仍应显示“未启用”，不得折叠状态值。
 
 ### 2.5 事件决策 `decision`
 
@@ -200,7 +204,7 @@ Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分�
 | Base path | `/api/v1`；健康检查 `/api/health`（不带版本） |
 | 认证 | 无；默认只监听 `127.0.0.1`。浏览器不得调用 `/internal/v1/*` |
 | Content-Type | `application/json; charset=utf-8`（SSE 除外） |
-| 时间 | ISO-8601，UTC，带 `+00:00`，例如 `2026-11-05T12:34:56+00:00`；UI 转为本地时区并标注 |
+| 时间 | ISO-8601，UTC，带 `+00:00`，例如 `2026-11-05T12:34:56+00:00`；UI 转为本地时区并统一显示 `YYYY-MM-DD HH:mm:ss`（含年份日期；图表轴可省略秒），不使用仅时分秒或相对时间 |
 | ID | 用户可见主键只有 `entity_id`；legacy `asset_id`/`app_id` 仅作为内部迁移桥，不出现在响应或路由中 |
 | 路径键 | 本期路径使用 `entity_id`；无法收敛的历史身份不进入资产列表 |
 | 空值 | `null` 表示未知/不可用，**不等于** `false`、`0` 或空数组 |
@@ -713,7 +717,7 @@ export interface OverviewView {
 | `agent_type` | string | — | 精确匹配 |
 | `agent_status` | enum | — | `RUNNING/CONFIGURED/INSTALLED/UNKNOWN` |
 | `protection` | enum | — | `PROTECTED/MONITOR_ONLY/UNPROTECTED/UNKNOWN` |
-| `alias_status` | enum | — | `OK/AMBIGUOUS/CONFLICT/MISSING` |
+| `alias_status` | enum | — | `OK/AMBIGUOUS/CONFLICT/MISSING`；canonical 列表行恒为 `OK`，非 `OK` 返回空集，供 API 兼容保留，UI 不提供该筛选项 |
 | `origin` | enum | — | `host/docker` |
 | `lifecycle` | enum | — | `ACTIVE/WATCH/ARCHIVED`；ARCHIVED 仅在 `include_removed=true` 时返回 |
 | `verification` | enum | — | `VERIFIED/PARTIAL/FAILED/NOT_CHECKED/STALE` |
@@ -735,11 +739,11 @@ export interface OverviewView {
 ```
 
 - `total` 是**过滤后**总数；分页发生在 `merge_agent_rows` 之后。
-- 排序：`name` 升序，稳定。
+- 排序：按存在层级降序（`RUNNING → CONFIGURED → INSTALLED → UNKNOWN`）；同层内 `ACTIVE` 先于 `WATCH`，再按核实状态、`presence`、名称升序；`ARCHIVED` 始终排在最后。分页前完成排序。
 - 空结果 200 + `items: []`。
 - 非法枚举 422。
 
-**UI**：列表只渲染 5–6 列（名称、状态、保护、最近确认、关注项）；`states`、MCP、实例/会话不放列表。
+**UI**：列表只渲染 5–6 列（名称、状态、保护、最近确认、关注项）；`states`、MCP、实例/会话不放列表。筛选栏只保留状态、保护、清单（lifecycle）三类；身份别名不在列表筛选，未收敛身份走 `/attention`。列表按存在层级排序（运行中 → 已配置 → 已安装 → 未知/待复核），不在前端重排。分页使用服务端 `limit/offset`，`page/page_size` 写入 URL，筛选变化时回到第 1 页；不得先拉固定大页再在浏览器内切片。
 
 **合并行的保护语义**：`merge_agent_rows` 可能把框架行折叠进应用/容器实体。合并后的 `protection` 只能来自**该实体自身**的 Hook/覆盖证据；不得把某个依赖框架的 Hook 状态提升为整个应用“已保护”。无法确定时返回 `UNKNOWN`。  
 同理，`agent_status` 只能取该实体自身的投影；不得从依赖成员“取最大值”推断应用运行中。没有投影时返回 `null`，由 UI 显示“状态待确认”。
@@ -795,6 +799,7 @@ export interface OverviewView {
 - `relations`/`claims_summary`/`coverage` 在数据不可用时返回空数组/`available:false`，**不返回 404**。
 - `GET /api/v1/agents/{entity_id}/mcp` 保持独立并升级为配置引用视图：每个条目来自 `mcp_config_refs`（identity = host + 配置路径 + server 名），返回 `name/transport/agent_type(声明客户端)/source(配置路径)/scope(user|project)/enabled/run_status/probe_status/protocol_version/server_info/probe_detail/tools`；无引用记录时回退旧的名称列表（transport UNKNOWN，新字段为空/空数组）。命令、参数、环境变量、URL query/userinfo 不入库也不返回；endpoint 入库前已去 query/userinfo（contract C10）。stdio 的 run_status 来自进程关联核验，http/sse 的 probe_status 来自受控 JSON-RPC 探测（只列工具，永不调用）。`probe_status` 取值：`verified/unauthorized/not_mcp/timeout/error/skipped/unknown`；`skipped` 表示策略上未探测（如远端未开启 allow_remote、超出本轮预算），不得显示为失败。`tools` 仅在 `probe_status=verified` 时有内容，每项为 `name/desc_hash/schema_hash/hidden_chars/injection_indicators/poisoned/last_changed_at`，**不返回工具描述原文**。`desc_hash` 对原始描述做单向哈希（用于跨轮次漂移），`schema_hash` 对 inputSchema 哈希。
 - 详情内联的 `instances/sessions/events/evidence` 只是最近 20 条；完整列表/分页继续用现有子端点 `/{id}/instances|sessions|events|evidence`。
+- 详情页子列表默认截断：实例 10 条、组件 8 条、关系/端点/MCP 服务各 10 条，用户可“展开其余 N 条”；不得首屏铺平全部行。
 
 **保护对象（新增）**
 
@@ -845,6 +850,39 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 ---
 
+### 5.3.1 `POST /api/v1/agents/{entity_id}/archive` `[NEW]`
+
+手动归档资产。写入 `entity_attributes.manual_lifecycle=ARCHIVED`，该覆盖优先于后续扫描投影，不会被下一轮扫描自动取消。
+
+**Response**
+
+```json
+{ "entity_id": "...", "lifecycle": "ARCHIVED" }
+```
+
+- 归档后默认清单（`include_removed=false`）不再返回该实体；必须带 `lifecycle=ARCHIVED&include_removed=true` 才能看到。
+- 详情接口仍可读取，`lifecycle=ARCHIVED`、`reason_code=manual_archive`、`reason=手动归档`。
+- 重复归档幂等；实体不存在返回 404。
+
+### 5.3.2 `DELETE /api/v1/agents/{entity_id}` `[NEW]`
+
+删除已归档资产。**只能删除 `lifecycle=ARCHIVED` 的实体**，否则 409；扫描进行中返回 409，避免删除与投影并发。
+
+**Response**
+
+```json
+{ "entity_id": "...", "deleted": true }
+```
+
+- 删除范围：`entity_attributes`、`entity_locations`、`entity_snapshots`、`entities`、`entity_keys`、`entity_aliases`、实例/会话、Claim/ClaimEvidence、组件关系、通用关系、该实体拥有的端点、MCP 配置与工具快照、`removal_candidates`、身份复核记录。
+- 保留范围：`behavior_events`、`security_alerts`、`behavior_rollups`、扫描覆盖记录，作为历史审计数据；事件仍按已存储的 `agent_label` 展示。
+- 删除后 `entity_keys` 一并移除，若资产仍存在于主机，下一次扫描会以新的 `entity_id` 重新发现。
+- 删除不可恢复；UI 必须二次确认。
+
+**UI**：未归档详情页操作区显示“归档”；已归档详情页同一位置显示“删除”。归档成功后停留在详情页并切换为删除；删除成功后返回 `#/assets?lifecycle=ARCHIVED`。
+
+---
+
 ### 5.4 `GET /api/v1/agents/{asset_id}/claims` `[NEW]`
 
 **Query**
@@ -879,7 +917,13 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 - `completeness` 当前固定 `support_only`；后端实现反驳 Claim 后改为 `bidirectional`。
 - 规则来源：`rule.source_path` 只返回打包内路径/规则 ID，不返回用户文件内容。
 
-**UI**：证据 Tab 顶部显示结论与 `status_basis.conflicts`；列表按 predicate 分组；每条 Claim 可展开 Observation。没有反驳时显示“暂无反驳记录（能力未接入）”，**不得**显示“无争议”。
+**UI**：证据 Tab 按“判定结论 → 核心依据（运行/配置/安装）→ 识别标签 → 底层证据账本（默认折叠）”呈现。
+
+- 结论文案只能由后端已裁决的 `agent_status`、`verification`、`presence`、`status_basis` 组合，不得由前端重新推断状态。
+- 核心依据只展示 `status_basis` 中成立的维度；`running=false` 时明确写“本轮未观察到运行进程”。运行进程数取自同一 Claim 的 Observation payload，不得与 `agent_instances` 计数混用。
+- 判定范围读取 `status_basis.scope_checks`；快照不新鲜时标注“上次判定”。扫描行号是内部主键，不面向用户展示。
+- 底层账本保留 Claim / Observation / 规则来源等审计字段；没有反驳时在账本内显示“暂无反驳记录（能力未接入）”，**不得**显示“无争议”。
+- Claim 列表默认请求 20 条（仍内联 Observation）；只有用户点击“加载更多证据”时才按 20→50→100→200 扩展，不得首屏固定拉 100 条。
 
 ---
 
@@ -1060,8 +1104,9 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 **客户端要求**
 
 - 按 `event.id` 去重。
-- 用户向上翻历史时暂停插入，显示“有 N 条新事件”，点击后插入。
-- DOM 行数上限 500；超出时移除最旧行并补偿滚动。
+- 历史翻页使用 `before_id` 游标（每页 50 条，“加载更多”），不显示总条数/总页数；游标模式的 `total_matches=null` 不得用页内条数冒充总数。
+- 用户向上翻历史时暂停插入，显示“有 N 条新事件”，点击后回到第一页并插入最新。
+- DOM 行数上限 500；达到后停止追加并提示用筛选缩小范围（滚动补偿型虚拟窗口后续再做）。
 - 收到 `gap` 必须走一次 REST 追赶，不能只显示新事件。
 - 页面卸载/切换筛选时关闭 EventSource。
 
@@ -1110,6 +1155,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 | `PATCH /api/v1/alerts/{alert_id}` | 已存在 | body `{"status":"open\|acknowledged\|resolved"}`；非法值 422 |
 
 - 列表响应保留 `stats`（含 `open_high`），供 KPI 使用。
+- `total` 必须是**当前过滤条件**下的总数（`status/risk_level/entity_id/event_id`），不是本页条数；UI 用 `page/page_size` 做服务端分页，筛选变化时回到第 1 页。
 - 告警 Drawer 通过 `event_id` 调 `GET /events/{id}`。
 - 扫描产生的 MCP 告警 `event_id=null`，通过 `detail.kind` 区分：`mcp_tool_poisoning` / `mcp_tool_drift`；`detail` 只含工具名、哈希、隐藏字符计数与注入类别，不含原始描述。同一 `(kind, ref, tool, desc_hash)` 连续扫描只保留一条告警（稳定去重键）。
 

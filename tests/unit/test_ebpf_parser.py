@@ -6,7 +6,7 @@ tests/fixtures/tetragon/sample.jsonl holds the canonical lines.
 import json
 from pathlib import Path
 
-from agent_detector.monitoring.collectors.ebpf.parser import (_rfc3339_to_epoch,
+from agent_detector.domains.monitoring.collectors.ebpf.parser import (_rfc3339_to_epoch,
                                                               parse_event_json)
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "tetragon" / "sample.jsonl"

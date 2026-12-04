@@ -6,11 +6,14 @@ an explicit fake home.
 from __future__ import annotations
 
 import json
+import os
+import shlex
+import subprocess
 
-from agent_detector.core.enums import HookState
-from agent_detector.interception.hooks.installer import (bridge_command, events_for, inspect, install,
+from agent_detector.contracts.enums import HookState
+from agent_detector.domains.interception.hooks.installer import (bridge_command, events_for, inspect, install,
                                             plan, uninstall)
-from agent_detector.interception.hooks.registry import get_adapter
+from agent_detector.domains.interception.hooks.registry import get_adapter
 
 USER_SETTINGS = {
     "permissions": {"allow": ["Bash(git status)"]},
@@ -35,6 +38,24 @@ def test_inspect_reports_not_installed_for_an_empty_home(home):
     assert state.state is HookState.NOT_INSTALLED
     assert state.entries == 0
     assert state.config_path == home / ".claude" / "settings.json"
+
+
+def test_config_digest_tracks_only_the_hooks_section(home):
+    path = home / ".claude" / "settings.json"
+    _write(path, USER_SETTINGS)
+    first = inspect(get_adapter("claude_code"), home).config_digest
+    assert first
+
+    same_hooks = json.loads(json.dumps(USER_SETTINGS))
+    same_hooks["env"] = {"ANTHROPIC_MODEL": "changed"}
+    _write(path, same_hooks)
+    assert inspect(get_adapter("claude_code"), home).config_digest == first
+
+    same_hooks["hooks"]["PreToolUse"].append(
+        {"matcher": "Write", "hooks": [{"type": "command",
+                                        "command": "echo second"}]})
+    _write(path, same_hooks)
+    assert inspect(get_adapter("claude_code"), home).config_digest != first
 
 
 def test_install_is_a_dry_run_until_apply_is_set(home):
@@ -118,17 +139,44 @@ def test_cursor_config_gets_a_version_field(home):
     assert result["written"] is True
 
 
+def test_codex_fragment_uses_event_matcher_handler_shape(home):
+    """Codex 0.167 只执行 event -> matcher -> hooks[] 里的 handler。"""
+    result = install("codex_cli", home=home, apply=True)
+    written = json.loads(
+        (home / ".codex" / "hooks.json").read_text(encoding="utf-8"))
+    entries = written["hooks"]["PreToolUse"]
+    ours = [entry for entry in entries if entry.get("__agentDetector")]
+    assert len(ours) == 1
+    assert ours[0]["matcher"] == "*"
+    handler = ours[0]["hooks"][0]
+    assert handler["type"] == "command"
+    assert "hook_bridge" in handler["command"]
+    assert "failClosed" not in handler and "command_windows" not in handler
+    assert result["written"] is True
+
+
 def test_fail_closed_flag_is_configurable(home):
     result = plan("claude_code", home=home, fail_closed=False)
     entries = result["merged"]["hooks"]["PreToolUse"]
     assert all("onFailure" not in entry for entry in entries)
 
 
-def test_bridge_command_quotes_the_interpreter():
-    command = bridge_command(python=r"C:\Program Files\Python\python.exe",
-                             agent_type="claude_code")
-    assert command.startswith('"C:\\Program Files\\Python\\python.exe"')
-    assert "-m hook_bridge.entry" in command and "--agent claude_code" in command
+def test_bridge_command_uses_dash_s_and_runtime_file(tmp_path):
+    runtime = tmp_path / "hook-runtime.json"
+    interpreter = r"C:\Program Files\Python\python.exe"
+    command = bridge_command(python=interpreter,
+                             agent_type="claude_code",
+                             runtime_file=str(runtime), timeout=15)
+    if os.name == "nt":
+        expected_prefix = subprocess.list2cmdline([interpreter])
+    else:
+        expected_prefix = shlex.quote(interpreter)
+    assert command.startswith(expected_prefix)
+    assert " -S " in command
+    assert "hook_bridge" in command and "entry.py" in command
+    assert "--agent claude_code" in command
+    assert "--runtime-file" in command and "hook-runtime.json" in command
+    assert "--timeout 8" in command
 
 
 def test_unknown_agent_has_no_adapter(home):

@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from agent_detector.core.enums import AssetState, AssetType
-from agent_detector.core.models import DetectedAsset, HostFacts, VersionInfo
-from agent_detector.discovery.scanner import scan as scan_service
-from agent_detector.storage import EntityRepository
-from agent_detector.storage.database import make_engine
+from agent_detector.contracts.enums import AssetState, AssetType
+from agent_detector.contracts.models import DetectedAsset, HostFacts, VersionInfo
+from agent_detector.domains.discovery import stages as scan_service
+from agent_detector.application.workflows.scan.runner import run_scan
+from agent_detector.infra.db.repositories import EntityRepository
+from agent_detector.infra.db.engine import make_engine
 
 
 class _Detector:
@@ -31,7 +32,7 @@ def test_scan_stats_key_agent_rows_by_entity_id(tmp_path, monkeypatch):
                         lambda: HostFacts("h", (), ()))
     monkeypatch.setattr(scan_service, "CONTROLLED_TRACE_PATH", "")
     engine = make_engine(tmp_path / "db.sqlite3")
-    result = scan_service.run_scan(engine, detectors=[_Detector()],
+    result = run_scan(engine, detectors=[_Detector()],
                                    docker_enabled=False)
 
     inventory = result["entity_inventory"]

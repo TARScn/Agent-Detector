@@ -7,7 +7,7 @@ loopback targets only: no real Agent config and no outbound network.
 ## Run
 
 ```bash
-cd J:\Agent-Detector-mcp-2026
+cd J:\Agent-Detector
 python scripts/mcp-verify/run_verify.py --report mcp-verify-report.md
 ```
 

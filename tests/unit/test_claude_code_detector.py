@@ -1,15 +1,14 @@
-"""Claude Code detection tests: rule loaded from the packaged YAML, run against
-a fabricated home directory. Proves the YAML rule drives the engine."""
+"""Claude Code detection tests: the packaged manifest runs against a fabricated
+home directory. Proves the YAML manifest (not code) drives detection."""
 import json
 
-from agent_detector.discovery.fingerprints.engine import ClientRuleDetector
-from agent_detector.discovery.fingerprints.loader import load_rules
-from agent_detector.core.enums import AssetState, AssetType, VersionSource
-from agent_detector.core.models import HostFacts, ProcessInfo
+from agent_detector.contracts.enums import AssetState, AssetType, VersionSource
+from agent_detector.contracts.models import HostFacts, ProcessInfo
+from manifest_support import ManifestDetector, manifest_for
 
 
-def claude_rule():
-    return next(r for r in load_rules().client_rules if r.id == "claude-code")
+def claude_manifest():
+    return manifest_for("claude_code")
 
 
 def make_facts(processes=(), hostname="host-a"):
@@ -47,9 +46,8 @@ def build_home(tmp_path, npm=None, native=False, claude_dir=False,
 
 def detector_for(home):
     # Explicit npm root + no lookup keeps tests away from the real machine state.
-    return ClientRuleDetector(claude_rule(), home=home,
-                              npm_global_root=home / "npm-root" / "node_modules",
-                              run_npm_lookup=False)
+    return ManifestDetector(claude_manifest(), home,
+                            npm_global_root=home / "npm-root" / "node_modules")
 
 
 def test_full_install_with_running_process(tmp_path):
@@ -193,20 +191,23 @@ def test_config_file_contents_never_stored(tmp_path):
 
 
 def test_rule_data_drives_matching(tmp_path):
-    """Editing the rule (not code) must change behavior — the point of YAML rules."""
+    """Editing the manifest (not code) must change behavior."""
     home = build_home(tmp_path, native=True)
-    modified = claude_rule().model_copy(deep=True)
-    modified.name = "Renamed Product"
-    modified.install.paths = []           # binary no longer counts as install
-    modified.install.dirs = []
-    modified.process.executable_names = ["totally-not-claude"]
-    detector = ClientRuleDetector(modified, home=home, run_npm_lookup=False)
-    # The real claude.exe no longer matches under the edited rule…
+    manifest = claude_manifest().model_copy(deep=True)
+    manifest.name = "Renamed Product"
+    manifest.identity_steps = [step for step in manifest.identity_steps
+                               if step.id not in ("native_bin", "native_bin_exe",
+                                                  "data_dir")]
+    for step in manifest.identity_steps:
+        if step.tool == "process_match":
+            step.params["executable_names"] = ["totally-not-claude"]
+    detector = ManifestDetector(manifest, home)
+    # The real claude.exe no longer matches under the edited manifest…
     assert detector.detect(
         make_facts([ProcessInfo(20, "claude.exe", ("claude", "--help"))])) == []
-    # …while the name the rule now declares does.
+    # …while the name the manifest now declares does.
     (asset,) = detector.detect(
         make_facts([ProcessInfo(21, "totally-not-claude", ("totally-not-claude",))]))
-    assert AssetState.INSTALLED not in asset.states   # install probes removed by rule
+    assert AssetState.INSTALLED not in asset.states   # install probes removed
     assert asset.running_pids == [21]                 # match follows the new exe name
     assert asset.name == "Renamed Product"

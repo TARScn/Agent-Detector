@@ -22,20 +22,25 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from agent_detector.aggregation.replay import replay_scan_evidence  # noqa: E402
+from agent_detector.application.workflows.replay_workflow import replay_scan_evidence  # noqa: E402
 from agent_detector.console.api.app import create_app  # noqa: E402
-from agent_detector.console.api.deps import Services, set_services  # noqa: E402
-from agent_detector.core.enums import AssetState, AssetType  # noqa: E402
-from agent_detector.core.models import (DetectedAsset, HostFacts,  # noqa: E402
+from agent_detector.application.container import AppContainer as Services  # noqa: E402
+from agent_detector.contracts.enums import AssetState, AssetType  # noqa: E402
+from agent_detector.contracts.models import (DetectedAsset, HostFacts,  # noqa: E402
                                         ProcessInfo, VersionInfo)
-from agent_detector.discovery.scanner import scan as scan_service  # noqa: E402
-from agent_detector.discovery.scanner.scan import run_scan  # noqa: E402
-from agent_detector.discovery.sources.mcp import scan_mcp_configs  # noqa: E402
-from agent_detector.storage.alert_repository import AlertRepository  # noqa: E402
-from agent_detector.storage.database import make_engine  # noqa: E402
-from agent_detector.storage.identity_repository import IdentityRepository  # noqa: E402
-from agent_detector.storage.mcp_repository import McpConfigRefRepository  # noqa: E402
-from agent_detector.storage.models import (McpConfigRefRow,  # noqa: E402
+from agent_detector.domains.discovery import stages as scan_service  # noqa: E402
+from agent_detector.application.workflows.scan.runner import run_scan  # noqa: E402
+from agent_detector.domains.discovery.manifest.loader import load_manifests  # noqa: E402
+from agent_detector.domains.discovery.providers.workspace_mcp import (  # noqa: E402
+    load_workspace_sources)
+from agent_detector.domains.discovery.tools.runtime import ToolRuntime  # noqa: E402
+from agent_detector.domains.discovery.tools.structured_mcp import (  # noqa: E402
+    StructuredMcpExtractTool, StructuredMcpParams)
+from agent_detector.infra.db.repositories.alert_repository import AlertRepository  # noqa: E402
+from agent_detector.infra.db.engine import make_engine  # noqa: E402
+from agent_detector.infra.db.repositories.identity_repository import IdentityRepository  # noqa: E402
+from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository  # noqa: E402
+from agent_detector.infra.db.tables import (McpConfigRefRow,  # noqa: E402
                                            McpToolSnapshotRow, SecurityAlertRow,
                                            utc_now_iso)
 
@@ -354,11 +359,25 @@ def main() -> int:
     _write_json(project / ".vscode" / "mcp.json", {"servers": {
         "vscode-project": {"command": "npx", "args": [
             "-y", "@scope/vscode-project"]}}})
-    project_refs = scan_mcp_configs(home, project_roots=[project])
+    vscode_project = next(
+        source for source in load_workspace_sources()
+        if source.client == "vscode" and source.path == ".vscode/mcp.json")
+    project_runtime = ToolRuntime(hostname="verify-host",
+                                  facts=HostFacts("verify-host"),
+                                  home=home)
+    project_refs = StructuredMcpExtractTool().run(
+        project_runtime,
+        StructuredMcpParams(
+            client="vscode",
+            sources=[{"path": str(project / ".vscode" / "mcp.json"),
+                      "format": "jsonc",
+                      "entries": [entry.model_dump()
+                                  for entry in vscode_project.entries]}])
+    ).artifacts["mcp_refs"]
 
     engine = make_engine(work / "verify.sqlite3")
-    scan_service.collect_host_facts = lambda: _facts()
-    detectors = [_Detector("claude_code"), _Detector("opencode")]
+    manifests = load_manifests().manifests
+    detectors = []
     starts = []
     hash_history = []
     alert_history = []
@@ -369,7 +388,9 @@ def main() -> int:
                 poison.set_tool_description("drift_read", drift_description)
             started = time.perf_counter()
             result = run_scan(engine, active=True, home=home,
-                              docker_enabled=False, detectors=detectors)
+                              docker_enabled=False, detectors=detectors,
+                              manifests=manifests,
+                              facts_provider=lambda: _facts())
             starts.append(time.perf_counter() - started)
             if scan_id == 1:
                 first = result
@@ -415,16 +436,15 @@ def main() -> int:
         entity = IdentityRepository(session).resolve_alias("claude--1")
 
     services = Services(engine)
-    set_services(services)
     try:
-        client = TestClient(create_app(serve_console=False))
+        client = TestClient(create_app(serve_console=False,
+                                       container=services))
         mcp_api = client.get(f"/api/v1/agents/{entity}/mcp").json()
         alerts_api = client.get("/api/v1/alerts").json()
         api_text = json.dumps({"mcp": mcp_api, "alerts": alerts_api},
                               ensure_ascii=False)
     finally:
         services.shutdown()
-        set_services(None)
 
     failures = [row for row in rows if row["failures"]]
     probe_expected = [(k, v) for k, v in truth.items()
@@ -480,12 +500,12 @@ def main() -> int:
     }
     gaps = [
         "Shadow/undeclared MCP is not discovered (config-driven scan).",
-        "Container MCP endpoint is not attributed to the container entity; "
-        "DockerPortResolver is only used by netmon today.",
-        "Probe failure overwrites protocol/server_info; last-known + "
-        "'未复核' is not implemented.",
-        "replay_scan_evidence does not recreate MCP refs/probe snapshots; "
-        "it replays the asset/claim ledger only.",
+        "Container MCP attribution closes only when a published port maps to "
+        "a container; configs inside containers are not scanned.",
+        "MCP last-known is preserved (probe_verification=UNVERIFIED); the "
+        "console still shows the last verified protocol/server.",
+        "Replay restores MCP refs, probe state and tool snapshots; the "
+        "durable last-known fields come from the stored probe observation.",
         "observations/claims grow per scan by design; only refs/snapshots/"
         "alerts are idempotent.",
         "Frontend shows tool count/poison badges, not sanitized descriptions.",

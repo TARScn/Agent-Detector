@@ -1,0 +1,52 @@
+# =============================================================================
+# Dify（LLM 应用开发 + Agent 编排平台，docker compose 多容器）
+# =============================================================================
+# 迁移自 fingerprints/dify.yaml。容器内布局由 docker_layout 工具执行；
+# 宿主侧无安装/进程特征。
+# =============================================================================
+kind: agent_manifest
+id: dify
+asset_key: dify
+name: Dify
+vendor: LangGenius
+asset_type: AGENT_PLATFORM
+revision: 2
+aliases: [dify-ai, langgenius-dify]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+identity_scope: compose
+
+identity_steps:
+  - id: dify_containers
+    tool: docker_layout
+    provides: [installed, configured, running, version]
+    source: package-metadata
+    confidence: 0.9
+    params:
+      image_keywords: [dify]
+      python_roots: ["/app/api"]
+      config_existing: ["/app/api/storage"]
+      process_tokens:
+        - "app:socketio_app"
+        - "celery_entrypoint"
+        - "dify_agent.server"
+      compose_scope: true
+
+container:
+  python_roots:
+    - "/app/api"
+  config_existing:
+    - "/app/api/storage"
+  process_tokens:
+    - "app:socketio_app"
+    - "celery_entrypoint"
+    - "dify_agent.server"
+  image_keywords:
+    - dify
+  compose_scope: true
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.15
+  running: 0.25
+  cap: 0.95

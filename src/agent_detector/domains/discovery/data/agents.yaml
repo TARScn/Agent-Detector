@@ -1,0 +1,87 @@
+# Agent 支持矩阵（设计文档 §1.2）
+#
+# 具名产品的身份、能力、别名与 Hook 适配器已收口到 Agent Manifest
+# （data/manifests/*.yaml）。本文件只保留两类条目：
+#   * unknown_agent —— 未适配 Agent 的诚实兜底；
+#   * framework_rule —— 自建 Agent 框架（依赖元数据匹配），矩阵只提供展示元数据。
+#
+# 产品界面对未知 Agent 一律显示"不保证"，不会把计划当成能力。
+kind: agent_matrix
+revision: 2
+
+agents:
+  - id: unknown_agent
+    name: 其他未知 Agent
+    vendor: ""
+    aliases: []
+    discovery: P2
+    monitor: P2
+    protect: PLANNED
+    hook: null
+    notes:
+      - 未适配的 Agent 只能被动监测，产品不会声称已保护。
+
+  # ---------------------------------------------------------------------------
+  # 自建 Agent 框架（framework_rule 识别，依赖元数据匹配；设计 §2.2）
+  # 这里的 id 与 fingerprints/framework_*.yaml 的 rule id 一一对应：
+  # 识别由项目依赖驱动，hook 一律未适配（框架本身没有 Hook 事件）。
+  # ---------------------------------------------------------------------------
+  - id: langchain
+    name: LangChain
+    vendor: LangChain
+    aliases: [lang-chain]
+    discovery: P1
+    monitor: P1
+    protect: PLANNED
+    hook: null
+    docs: https://python.langchain.com/docs/
+    notes:
+      - 自建框架：依赖命中只证明框架环境；运行归属依赖进程-项目关联。
+
+  - id: langgraph
+    name: LangGraph
+    vendor: LangChain
+    aliases: [lang-graph]
+    discovery: P1
+    monitor: P1
+    protect: PLANNED
+    hook: null
+    docs: https://langchain-ai.github.io/langgraph/
+    notes:
+      - 可脱离 langchain 独立使用，按独立框架识别。
+
+  - id: crewai
+    name: CrewAI
+    vendor: CrewAI
+    aliases: [crew-ai]
+    discovery: P1
+    monitor: P1
+    protect: PLANNED
+    hook: null
+    docs: https://docs.crewai.com/
+    notes:
+      - 自建框架：多 Agent 协作运行时。
+
+  - id: autogen
+    name: AutoGen
+    vendor: Microsoft
+    aliases: [auto-gen, pyautogen]
+    discovery: P1
+    monitor: P1
+    protect: PLANNED
+    hook: null
+    docs: https://microsoft.github.io/autogen/
+    notes:
+      - 包名跨代（pyautogen / autogen-agentchat），依赖规则已合并。
+
+  - id: langflow
+    name: Langflow
+    vendor: Langflow
+    aliases: [lang-flow]
+    discovery: P1
+    monitor: P1
+    protect: PLANNED
+    hook: null
+    docs: https://docs.langflow.org/
+    notes:
+      - 以 framework_rule 承载的应用：依赖命中识别为框架资产。

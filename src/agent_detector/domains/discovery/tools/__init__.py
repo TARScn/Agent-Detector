@@ -1,0 +1,1 @@
+"""Atomic, read-only discovery tools shared by every Agent Manifest."""

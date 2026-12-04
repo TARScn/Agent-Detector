@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from agent_detector.monitoring.detection.process_graph import ProcessGraph
-from agent_detector.monitoring.services.ingest import (BehaviorIngestError,
+from agent_detector.domains.monitoring.detection.process_graph import ProcessGraph
+from agent_detector.application.runtime.ingest import (BehaviorIngestError,
                                                        BehaviorIngestService)
-from agent_detector.storage.database import make_engine
+from agent_detector.infra.db.engine import make_engine
 
 AUDIT_LINE = Path(__file__).resolve().parents[1] / "fixtures" / "audit" / "scenario.log"
 

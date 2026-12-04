@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from agent_detector.storage.database import ensure_schema, make_engine
+from agent_detector.infra.db.engine import ensure_schema, make_engine
 
 
 def _columns(connection, table: str) -> set[str]:

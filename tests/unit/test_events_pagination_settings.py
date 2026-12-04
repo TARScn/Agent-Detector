@@ -3,16 +3,16 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from agent_detector.core.config import BEHAVIOR_RETENTION_DAYS
-from agent_detector.monitoring.services.retention import (
+from agent_detector.infra.config import BEHAVIOR_RETENTION_DAYS
+from agent_detector.application.runtime.retention import (
     clamp_retention_days,
     get_retention_days,
     purge_behavior_events,
     set_retention_days,
 )
-from agent_detector.storage import BehaviorEventRepository
-from agent_detector.storage.database import make_engine
-from agent_detector.storage.models import BehaviorEventRow, utc_now_iso
+from agent_detector.infra.db.repositories import BehaviorEventRepository
+from agent_detector.infra.db.engine import make_engine
+from agent_detector.infra.db.tables import BehaviorEventRow, utc_now_iso
 
 
 def _insert_event(engine, **overrides) -> None:
@@ -71,6 +71,14 @@ def test_offset_rejects_cursor_mix(client, engine):
     streamed = client.get("/api/v1/events",
                           params={"after_id": 1, "limit": 10}).json()
     assert streamed["total_matches"] is None  # cursor mode skips the count
+
+
+def test_cursor_exact_page_has_no_next_cursor(client, engine):
+    for index in range(2):
+        _insert_event(engine, observed_at=f"2026-11-{10 + index:02d}T00:00:00+00:00")
+    payload = client.get("/api/v1/events", params={"limit": 2}).json()
+    assert len(payload["items"]) == 2
+    assert payload["next_before_id"] is None
 
 
 def test_retention_roundtrip_and_purge(tmp_path):

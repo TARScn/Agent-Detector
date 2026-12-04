@@ -1,0 +1,108 @@
+# =============================================================================
+# GitHub Copilot CLI（copilot）
+# =============================================================================
+# npm 包 @github/copilot 启动原生二进制；配置在 ~/.copilot。
+# 支持 BYOK（providers.json 或 COPILOT_PROVIDER_* 环境变量），但 Hook 适配器
+# 尚未实现，protect 保持 PLANNED。
+# =============================================================================
+kind: agent_manifest
+id: copilot_cli
+asset_key: copilot-cli
+name: GitHub Copilot CLI
+vendor: GitHub
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [copilot, github-copilot]
+capabilities: {discovery: P1, monitor: P1, protect: P0}
+hook_adapter: copilot_cli
+docs: https://docs.github.com/en/copilot
+notes:
+  - npm 安装入口是 ~/.npm-global/bin/copilot，启动后是包内原生二进制。
+  - 用户级 MCP 配置是 ~/.copilot/mcp-config.json；Hook 用独立文件 ~/.copilot/hooks/agent-detector.json。
+  - 支持 BYOK：providers.json 或 COPILOT_PROVIDER_BASE_URL，不强制 GitHub 登录。
+  - 1.0.119 已实测：preToolUse 的 allow 必须空 stdout，deny/ask 用顶层 permissionDecision；postToolUse 回执映射 succeeded/failed。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "@github/copilot"}
+
+  - id: bin_npm
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.npm-global/bin/copilot"], kind: any,
+             evidence: install}
+
+  - id: bin_local
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.local/bin/copilot"], kind: any, evidence: install}
+
+  - id: config_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.copilot/config.json"], kind: any, evidence: file}
+
+  - id: mcp_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.copilot/mcp-config.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [copilot]
+      cmdline_tokens:
+        - ".npm-global/bin/copilot"
+        - "@github/copilot"
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "@github/copilot"}
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      paths: ["~/.npm-global/bin/copilot"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.copilot/mcp-config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: copilot_cli}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9
