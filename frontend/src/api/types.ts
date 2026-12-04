@@ -11,21 +11,12 @@ export type Verification =
   | "NOT_CHECKED"
   | "STALE";
 export type Lifecycle = "ACTIVE" | "WATCH" | "ARCHIVED";
-export type RunState =
-  | "RUNNING"
-  | "READY"
-  | "INSTALLED_ONLY"
-  | "GONE"
-  | "UNIDENTIFIED"
-  | "NOT_PROJECTED";
+export type RunState = "RUNNING" | "STOPPED" | "REMOVED";
 export type ProtectionDisplay =
-  | "ENFORCED"
-  | "ATTACHED_OBSERVED"
-  | "ATTACHED_UNTRIGGERED"
-  | "ATTACH_FAULT"
-  | "MONITOR_ONLY"
+  | "PROTECTED"
+  | "CONFIGURED"
   | "UNPROTECTED"
-  | "UNKNOWN";
+  | "MONITOR_ONLY";
 export type FreshnessNoticeCode =
   | "not_projected"
   | "stale_snapshot"
@@ -98,6 +89,8 @@ export interface ProtectionView {
   summary: ProtectionSummary;
   hook_state: HookState;
   display: ProtectionDisplay;
+  substate: string;
+  hook_supported: boolean;
   basis: {
     enforcement_verified: boolean;
     hook_observed_at: string | null;
@@ -121,7 +114,9 @@ export interface AgentRow {
   verification: Verification;
   lifecycle: Lifecycle;
   run_state: RunState;
+  residual_config: boolean;
   protection_display: ProtectionDisplay;
+  protection_substate: string;
   freshness_notice: FreshnessNotice | null;
   attention_reasons: AttentionReason[];
   bucket: InventoryBucket;
@@ -529,6 +524,7 @@ export interface OverviewView {
     by_type: Record<string, number>;
     protection: Record<string, number>;
     protection_summary: Record<ProtectionSummary, number>;
+    protection_display_counts: Record<ProtectionDisplay, number>;
     hook_states: Partial<Record<HookState, number>>;
   };
   behavior: {

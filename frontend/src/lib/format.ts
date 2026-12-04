@@ -15,37 +15,59 @@ import type {
 
 export const RUN_STATE: Record<RunState, { label: string; tone: string }> = {
   RUNNING: { label: "运行中", tone: "success" },
-  READY: { label: "已就绪（未运行）", tone: "info" },
-  INSTALLED_ONLY: { label: "仅安装", tone: "neutral" },
-  GONE: { label: "已消失", tone: "neutral" },
-  UNIDENTIFIED: { label: "未识别", tone: "neutral" },
-  NOT_PROJECTED: { label: "状态待确认", tone: "neutral" },
+  STOPPED: { label: "未运行", tone: "neutral" },
+  REMOVED: { label: "已移除", tone: "warning" },
 };
 
-const CONFIGURED_KIND_LABEL: Record<string, string> = {
+export function runStatusNote(row: Pick<AgentRow, "residual_config">): string {
+  return row.residual_config ? "仅存残留配置" : "";
+}
+
+const DEPLOYMENT_LABEL: Record<string, string> = {
   PRODUCT_INSTALL: "本地有配置",
   COMPOSE_DEPLOYMENT: "编排已停",
   CONTAINER_DEPLOYMENT: "编排已停",
   SELF_BUILT_APPLICATION: "仅有源码",
 };
 
-/** READY keeps one filter label but reads naturally per entity kind. */
-export function runStateLabel(row: Pick<AgentRow, "run_state" | "entity_kind">): string {
-  if (row.run_state === "READY") {
-    return CONFIGURED_KIND_LABEL[row.entity_kind] || RUN_STATE.READY.label;
+/** Detail-only deployment shape; the list badge stays at 运行中/未运行. */
+export function deploymentLabel(
+  row: Pick<AgentRow, "agent_status" | "entity_kind">,
+): string {
+  if (row.agent_status === "CONFIGURED") {
+    return DEPLOYMENT_LABEL[row.entity_kind] || "已就绪（未运行）";
   }
-  return (RUN_STATE[row.run_state] || RUN_STATE.UNIDENTIFIED).label;
+  if (row.agent_status === "INSTALLED") return "仅安装";
+  if (row.agent_status === "RUNNING") return "运行中";
+  return "—";
 }
 
 export const PROTECTION_DISPLAY: Record<ProtectionDisplay, { label: string; tone: string }> = {
-  ENFORCED: { label: "阻断生效", tone: "success" },
-  ATTACHED_OBSERVED: { label: "已挂载（仅见放行）", tone: "info" },
-  ATTACHED_UNTRIGGERED: { label: "已挂载（未触发）", tone: "info" },
-  ATTACH_FAULT: { label: "挂载异常", tone: "warning" },
-  MONITOR_ONLY: { label: "仅监测", tone: "info" },
+  PROTECTED: { label: "已防护", tone: "success" },
+  CONFIGURED: { label: "已接入", tone: "info" },
   UNPROTECTED: { label: "未防护", tone: "danger" },
-  UNKNOWN: { label: "无法确认", tone: "neutral" },
+  MONITOR_ONLY: { label: "仅监测", tone: "neutral" },
 };
+
+export function protectionHint(
+  row: Pick<AgentRow, "protection">,
+): string {
+  const protection = row.protection;
+  if (protection.display === "MONITOR_ONLY") {
+    return "不支持前置拦截，仅做发现与审计";
+  }
+  if (protection.display === "PROTECTED") return "Hook 阻断已实证生效";
+  if (protection.display === "CONFIGURED") {
+    return protection.hook_state === "HOOK_OBSERVED"
+      ? "Hook 已接入，仅见放行"
+      : "Hook 已接入，尚未触发";
+  }
+  if (protection.substate === "PARTIAL" || protection.substate === "CONFLICT") {
+    return "Hook 配置异常，未形成有效防护";
+  }
+  if (protection.substate === "NOT_CONFIGURED") return "支持 Hook，但未接入";
+  return "尚无 Hook 状态证据";
+}
 
 export const FRESHNESS_LABEL: Record<Verification, { label: string; tone: string }> = {
   VERIFIED: { label: "本轮已扫全", tone: "success" },
@@ -74,24 +96,17 @@ export const ATTENTION_REASON: Record<AttentionReason, string> = {
   watch: "需关注",
   evidence_conflict: "证据冲突",
   identity_conflict: "身份冲突",
-  hook_attach_fault: "挂载异常",
-};
-
-export const PROTECTION: Record<ProtectionSummary, { label: string; tone: string; hint: string }> = {
-  PROTECTED: { label: "阻断生效", tone: "success", hint: "有真实前置阻断证据" },
-  MONITOR_ONLY: { label: "仅监测", tone: "info", hint: "可观察，未完成执行前阻断证明" },
-  UNPROTECTED: { label: "未防护", tone: "danger", hint: "无 Hook 也无采集覆盖" },
-  UNKNOWN: { label: "无法确认", tone: "neutral", hint: "保护状态无法确认" },
+  hook_attach_fault: "配置异常",
 };
 
 export const HOOK_STATE: Record<HookState, { label: string; tone: string }> = {
-  NOT_CONFIGURED: { label: "未挂载", tone: "neutral" },
-  PARTIAL: { label: "挂载不完整", tone: "warning" },
-  CONFLICT: { label: "挂载冲突", tone: "danger" },
-  CONFIGURED: { label: "已挂载（未触发）", tone: "info" },
-  HOOK_OBSERVED: { label: "已挂载（仅见放行）", tone: "info" },
-  ENFORCEMENT_VERIFIED: { label: "阻断生效", tone: "success" },
-  UNKNOWN: { label: "无法确认", tone: "neutral" },
+  NOT_CONFIGURED: { label: "未接入", tone: "neutral" },
+  PARTIAL: { label: "配置异常", tone: "danger" },
+  CONFLICT: { label: "配置冲突", tone: "danger" },
+  CONFIGURED: { label: "已接入（未触发）", tone: "info" },
+  HOOK_OBSERVED: { label: "已接入（仅见放行）", tone: "info" },
+  ENFORCEMENT_VERIFIED: { label: "已防护", tone: "success" },
+  UNKNOWN: { label: "未探测", tone: "neutral" },
 };
 
 export const RISK: Record<RiskLevel, { label: string; tone: string }> = {
@@ -154,14 +169,14 @@ export const CHANNEL_STATE: Record<string, { label: string; tone: string }> = {
   STOPPED: { label: "未运行", tone: "neutral" },
   UNAVAILABLE: { label: "不可用", tone: "neutral" },
   DOWN: { label: "异常", tone: "danger" },
-  UNKNOWN: { label: "无法确认", tone: "neutral" },
+  UNKNOWN: { label: "未探测", tone: "neutral" },
 };
 
 export const HEALTH_STATE: Record<string, { label: string; tone: string }> = {
   OK: { label: "采集正常", tone: "success" },
   DEGRADED: { label: "部分通道异常", tone: "warning" },
   NOT_RUNNING: { label: "未开启采集", tone: "neutral" },
-  UNKNOWN: { label: "无法确认", tone: "neutral" },
+  UNKNOWN: { label: "暂无数据", tone: "neutral" },
 };
 
 export const ENTITY_KIND: Record<string, string> = {

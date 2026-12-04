@@ -118,8 +118,11 @@ def test_overview_exposes_contract_counts(client, services):
     assert payload["archived_total"] == 0
     assert payload["bucket_counts"] == {"current": 1, "attention": 1,
                                         "archived": 0}
-    assert payload["protection_summary"]["MONITOR_ONLY"] == 1
-    assert payload["protection_summary"]["UNKNOWN"] == 1
+    assert payload["protection_summary"]["MONITOR_ONLY"] == 2
+    assert payload["protection_summary"]["UNKNOWN"] == 0
+    assert payload["protection_display_counts"] == {
+        "PROTECTED": 0, "CONFIGURED": 1, "UNPROTECTED": 0,
+        "MONITOR_ONLY": 1}
     assert payload["hook_states"]["CONFIGURED"] == 1
     assert payload["by_entity_kind"]["PRODUCT_INSTALL"] == 2
 
@@ -136,27 +139,50 @@ def test_agent_filters_and_protection(client, services):
 
 def test_agent_display_fields_buckets_and_filters(client, services):
     _seed(services)
-    rows = {item["entity_id"]: item
-            for item in client.get("/api/v1/agents").json()["items"]}
+    payload = client.get("/api/v1/agents").json()
+    rows = {item["entity_id"]: item for item in payload["items"]}
+    assert payload["run_counts"] == {"all": 2, "running": 1, "stopped": 1,
+                                     "removed": 0}
     conflict = rows["ent-1"]
     assert conflict["run_state"] == "RUNNING"
-    assert conflict["protection_display"] == "ATTACHED_UNTRIGGERED"
+    assert conflict["protection_display"] == "CONFIGURED"
+    assert conflict["protection_substate"] == "CONFIGURED"
     assert conflict["bucket"] == "attention"
     assert conflict["attention_reasons"] == ["evidence_conflict"]
     assert conflict["freshness_notice"] is None
 
     clean = rows["ent-2"]
-    assert clean["run_state"] == "UNIDENTIFIED"
-    assert clean["protection_display"] == "UNKNOWN"
+    assert clean["run_state"] == "STOPPED"
+    assert clean["protection_display"] == "MONITOR_ONLY"
+    assert clean["protection_substate"] == "UNSUPPORTED"
+    assert clean["residual_config"] is False
     assert clean["bucket"] == "current"
     assert clean["attention_reasons"] == []
 
     assert client.get("/api/v1/agents?bucket=current").json()["total"] == 1
     assert client.get("/api/v1/agents?bucket=attention").json()["total"] == 1
     assert client.get("/api/v1/agents?bucket=archived").json()["total"] == 0
-    assert client.get("/api/v1/agents?run_state=RUNNING").json()["total"] == 1
-    attached = client.get("/api/v1/agents?protection_display=ATTACHED").json()
-    assert [item["entity_id"] for item in attached["items"]] == ["ent-1"]
+    assert client.get("/api/v1/agents?run_status=running").json()["total"] == 1
+    assert client.get("/api/v1/agents?run_status=stopped").json()["total"] == 1
+    configured = client.get(
+        "/api/v1/agents?protection_status=configured").json()
+    assert [item["entity_id"] for item in configured["items"]] == ["ent-1"]
+    monitor = client.get(
+        "/api/v1/agents?protection_status=monitor_only").json()
+    assert [item["entity_id"] for item in monitor["items"]] == ["ent-2"]
+
+
+def test_residual_config_flag(client, services):
+    _seed(services)
+    with Session(services.engine) as session:
+        snapshot = session.scalars(select(EntitySnapshotRow).where(
+            EntitySnapshotRow.entity_id == "ent-2",
+            EntitySnapshotRow.generation_id == 1)).one()
+        snapshot.status_basis_json = json.dumps(
+            {"basis_version": 3, "installed": False, "configured": True})
+        session.commit()
+    row = client.get("/api/v1/agents/ent-2").json()
+    assert row["residual_config"] is True
 
 
 def test_freshness_notice_and_filter(client, services):

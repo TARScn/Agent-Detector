@@ -26,7 +26,7 @@ import {
   DECISION,
   EXECUTION,
   ENTITY_KIND,
-  PROTECTION,
+  PROTECTION_DISPLAY,
   RISK,
   axisTime,
   number,
@@ -162,7 +162,7 @@ export function OverviewPage() {
   }
   const data = overview.data!;
   const agents = data.agents;
-  const protection = agents.protection_summary;
+  const protection = agents.protection_display_counts;
   const openHigh = data.alerts.open_high;
 
   const runScan = async () => {
@@ -236,12 +236,12 @@ export function OverviewPage() {
         />
         <KpiCard
           icon={<LockOnIcon size="22px" />}
-          label="已验证阻断"
+          label="已防护"
           value={number(protection.PROTECTED)}
           meta={
             <span>
-              仅监测 {number(protection.MONITOR_ONLY)} · 未防护{" "}
-              {number(protection.UNPROTECTED)} · 无法确认 {number(protection.UNKNOWN)}
+              已接入 {number(protection.CONFIGURED)} · 未防护{" "}
+              {number(protection.UNPROTECTED)} · 仅监测 {number(protection.MONITOR_ONLY)}
             </span>
           }
           tone="warning"

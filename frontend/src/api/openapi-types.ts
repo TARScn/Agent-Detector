@@ -918,14 +918,24 @@ export interface components {
             lifecycle: string;
             /**
              * Run State
-             * @default UNIDENTIFIED
+             * @default STOPPED
              */
             run_state: string;
             /**
+             * Residual Config
+             * @default false
+             */
+            residual_config: boolean;
+            /**
              * Protection Display
-             * @default UNKNOWN
+             * @default MONITOR_ONLY
              */
             protection_display: string;
+            /**
+             * Protection Substate
+             * @default UNSUPPORTED
+             */
+            protection_substate: string;
             /** Freshness Notice */
             freshness_notice?: {
                 [key: string]: unknown;
@@ -964,6 +974,10 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /** Run Counts */
+            run_counts?: {
+                [key: string]: number;
+            };
             /** Matrix Errors */
             matrix_errors?: string[];
         } & {
@@ -1021,14 +1035,24 @@ export interface components {
             lifecycle: string;
             /**
              * Run State
-             * @default UNIDENTIFIED
+             * @default STOPPED
              */
             run_state: string;
             /**
+             * Residual Config
+             * @default false
+             */
+            residual_config: boolean;
+            /**
              * Protection Display
-             * @default UNKNOWN
+             * @default MONITOR_ONLY
              */
             protection_display: string;
+            /**
+             * Protection Substate
+             * @default UNSUPPORTED
+             */
+            protection_substate: string;
             /** Freshness Notice */
             freshness_notice?: {
                 [key: string]: unknown;
@@ -1710,8 +1734,8 @@ export interface operations {
                 verification?: string | null;
                 needs_verification?: boolean;
                 bucket?: string | null;
-                run_state?: string | null;
-                protection_display?: string | null;
+                run_status?: string | null;
+                protection_status?: string | null;
                 freshness_not_verified?: boolean;
                 include_stopped?: boolean;
                 include_removed?: boolean;

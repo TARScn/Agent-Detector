@@ -126,33 +126,40 @@
 
 | 字段 | 取值 | 用途 |
 | --- | --- | --- |
-| `run_state` | `RUNNING / READY / INSTALLED_ONLY / GONE / UNIDENTIFIED / NOT_PROJECTED` | 列表/详情主徽章 1：运行中 / 已就绪（未运行）/ 仅安装 / 已消失 / 未识别 / 状态待确认 |
-| `protection_display` | `ENFORCED / ATTACHED_OBSERVED / ATTACHED_UNTRIGGERED / ATTACH_FAULT / MONITOR_ONLY / UNPROTECTED / UNKNOWN` | 主徽章 2：阻断生效 / 已挂载（仅见放行）/ 已挂载（未触发）/ 挂载异常 / 仅监测 / 未防护 / 无法确认 |
+| `run_state` | `RUNNING / STOPPED / REMOVED` | 主徽章 1：运行中 / 未运行 / 已移除；部署形态留在详情页 |
+| `residual_config` | bool | 程序已卸载但残留配置（`installed=false` 且 `configured=true`）时显示“仅存残留配置”副标 |
+| `protection_display` | `PROTECTED / CONFIGURED / UNPROTECTED / MONITOR_ONLY` | 主徽章 2：已防护 / 已接入 / 未防护 / 仅监测 |
+| `protection_substate` | Hook 原始状态或 `UNSUPPORTED` | Tooltip 与“配置异常”副标；PARTIAL/CONFLICT 归入未防护并进入需关注 |
 | `freshness_notice` | `{code, age_seconds?, reason_code?}`，`VERIFIED` 时为 `null` | 异常辅显：`stale_snapshot / stale_result / partial_scan / not_scanned / scan_failed / not_projected` |
 | `attention_reasons` | `watch / evidence_conflict / identity_conflict / hook_attach_fault` | “需关注”分桶与列表关注项；新鲜度不属于关注原因 |
 | `bucket` | `current / attention / archived` | 顶层 Tab：当前资产 / 需关注 / 已归档；三者互斥 |
 
-`CONFIGURED` 的 `run_state=READY` 在行内按 `entity_kind` 显示：`PRODUCT_INSTALL` → 本地有配置；`COMPOSE_DEPLOYMENT`/`CONTAINER_DEPLOYMENT` → 编排已停；`SELF_BUILT_APPLICATION` → 仅有源码；其他 → 已就绪（未运行）。筛选器统一使用“已就绪（未运行）”。
+`CONFIGURED` / `INSTALLED` / `UNKNOWN` / `null` 在列表统一显示灰色“未运行”；具体部署形态（本地有配置 / 编排已停 / 仅有源码 / 仅安装）只在详情页“部署形态”展示。筛选器使用 `run_status=running|stopped|removed`，防护筛选使用 `protection_status=protected|configured|unprotected|monitor_only`。
 
-### 2.2 保护摘要 `protection.summary`
+### 2.2 保护摘要 `protection.summary`（兼容字段）
 
-| 值 | UI 文案 | 判定 |
+UI 主徽章使用 `protection_display`（已防护 / 已接入 / 未防护 / 仅监测），`summary` 仅保留给旧调用方。
+
+| 值 | 兼容摘要 | 判定 |
 | --- | --- | --- |
-| `PROTECTED` | 已验证阻断 | `hook_state=ENFORCEMENT_VERIFIED`，有真实触发/强制证据 |
-| `MONITOR_ONLY` | 仅监测 | Hook 已配置但尚无阻断证据，或有遥测但无前置拦截 |
-| `UNPROTECTED` | 未保护 | 无 Hook 且无遥测覆盖 |
-| `UNKNOWN` | 未知 | 数据不足或 Hook 状态冲突 |
+| `PROTECTED` | 已防护 | `hook_state=ENFORCEMENT_VERIFIED`，有真实触发/强制证据 |
+| `MONITOR_ONLY` | 仅监测/已接入 | 无原生 Hook 适配器，或 Hook 已接入但尚无阻断证据 |
+| `UNPROTECTED` | 未防护 | 支持 Hook 但未接入，或 Hook 状态异常/不可得 |
+| `UNKNOWN` | 保留枚举 | 新投影不再产出；UI 不展示 |
 
-**禁止文案**：“已启用防护”“拦截能力已生效”“已保护”，除非 `summary=PROTECTED`。
+**禁止文案**：“已启用防护”“拦截能力已生效”“已保护”，除非 `protection_display=PROTECTED`。
 
-### 2.3 Hook 状态 `protection.hook_state`
+### 2.3 Hook 状态 `protection.hook_state`（详情/Tooltip 子状态）
 
-| 值 | UI 文案 | 说明 |
+| 值 | 子状态文案 | 说明 |
 | --- | --- | --- |
-| `NOT_CONFIGURED` | 未配置 | 没有本工具的 Hook 条目 |
-| `PARTIAL` | 部分接入 | 配置存在但事件条目不完整 |
+| `NOT_CONFIGURED` | 未接入 | 没有本工具的 Hook 条目 |
+| `PARTIAL` | 配置异常 | 配置存在但事件条目不完整 |
 | `CONFLICT` | 配置冲突 | 文件不可解析/被其他条目占用 |
-| `CONFIGURED` | 已挂载（未触发） | 配置完整，尚无运行时触发证据 |
+| `CONFIGURED` | 已接入（未触发） | 配置完整，尚无运行时触发证据 |
+| `HOOK_OBSERVED` | 已接入（仅见放行） | 已观测 Hook 事件，尚无强制阻断证据 |
+| `ENFORCEMENT_VERIFIED` | 已防护 | 有真实前置阻断证据 |
+| `UNKNOWN` | 未探测 | 支持 Hook 但本轮未取得状态；不进入主徽章 |
 | `HOOK_OBSERVED` | 已观测触发 | 收到过该 Agent 的真实 Hook 事件 |
 | `ENFORCEMENT_VERIFIED` | 已验证阻断 | 有前置阻断成功的证据 |
 | `UNKNOWN` | 未知 | 无法判断 |

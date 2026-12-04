@@ -20,7 +20,7 @@ const INSTALL_STATE: Record<string, { label: string; tone: string }> = {
   CONFLICT: { label: "配置冲突", tone: "danger" },
   NOT_INSTALLED: { label: "未安装", tone: "neutral" },
   UNSUPPORTED: { label: "不支持", tone: "neutral" },
-  UNKNOWN: { label: "无法确认", tone: "neutral" },
+  UNKNOWN: { label: "未探测", tone: "neutral" },
 };
 
 const INSTALL_HINTS: Record<string, string> = {
@@ -29,7 +29,7 @@ const INSTALL_HINTS: Record<string, string> = {
   CONFLICT: "配置文件无法解析，或被其他条目占用",
   NOT_INSTALLED: "尚未写入本工具的 Hook 配置",
   UNSUPPORTED: "该 Agent 不支持原生 Hook 接入",
-  UNKNOWN: "无法确认 Hook 安装状态",
+  UNKNOWN: "尚未取得 Hook 安装状态",
 };
 
 const CHANNEL_HINTS: Record<string, string> = {

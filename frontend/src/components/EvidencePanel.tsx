@@ -16,10 +16,10 @@ import {
   EVIDENCE_CLASS_LABEL,
   FRESHNESS_LABEL,
   PREDICATE_LABEL,
+  RUN_STATE,
   SOURCE_LABEL,
   VERSION_SOURCE_LABEL,
   evidenceClassLabel,
-  runStateLabel,
   scopeLabel,
   shortId,
   shortPath,
@@ -141,7 +141,7 @@ function buildFacts(agent: AgentDetail, items: ClaimView[]): FactRow[] {
 
 function buildConclusion(agent: AgentDetail, items: ClaimView[]): string {
   const basis = agent.status_basis || {};
-  const statusLabel = runStateLabel(agent);
+  const statusLabel = (RUN_STATE[agent.run_state] || RUN_STATE.STOPPED).label;
 
   if (!agent.snapshot_current) {
     return `上次判定：${statusLabel}。本轮未覆盖。`;

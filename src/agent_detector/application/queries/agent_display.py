@@ -1,7 +1,7 @@
 """Display-only derivations for the asset read model.
 
 Each helper answers exactly one question; none of them changes the stored
-state.  They are applied after ``attach_protection`` so the console list,
+state. They are applied after ``attach_protection`` so the console list,
 detail and overview all render the same vocabulary.
 """
 from __future__ import annotations
@@ -9,34 +9,29 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 RUNNING = "RUNNING"
-READY = "READY"
-INSTALLED_ONLY = "INSTALLED_ONLY"
-GONE = "GONE"
-UNIDENTIFIED = "UNIDENTIFIED"
-NOT_PROJECTED = "NOT_PROJECTED"
+STOPPED = "STOPPED"
+REMOVED = "REMOVED"
 
 CURRENT = "current"
 ATTENTION = "attention"
 ARCHIVED = "archived"
 
-_ATTACHED_HOOK_STATES = ("CONFIGURED", "HOOK_OBSERVED")
-_FAULT_HOOK_STATES = ("PARTIAL", "CONFLICT")
+_FAULT_SUBSTATES = ("PARTIAL", "CONFLICT")
 
 
 def run_state(row: dict) -> str:
-    """One primary badge: is the asset running, ready, installed, or gone?"""
+    """Two main run states plus removal; deployment shape stays in detail."""
     if row.get("presence") == "ABSENT":
-        return GONE
-    status = row.get("agent_status")
-    if status == "RUNNING":
+        return REMOVED
+    if row.get("agent_status") == "RUNNING":
         return RUNNING
-    if status == "CONFIGURED":
-        return READY
-    if status == "INSTALLED":
-        return INSTALLED_ONLY
-    if status is None:
-        return NOT_PROJECTED
-    return UNIDENTIFIED
+    return STOPPED
+
+
+def residual_config(row: dict) -> bool:
+    """True when the program is gone but configuration residue remains."""
+    basis = row.get("status_basis") or {}
+    return basis.get("installed") is False and basis.get("configured") is True
 
 
 def freshness_notice(row: dict, *, now: datetime | None = None) -> dict | None:
@@ -82,8 +77,8 @@ def attention_reasons(row: dict) -> list[str]:
         reasons.append("evidence_conflict")
     if row.get("entity_alias_status") not in (None, "OK"):
         reasons.append("identity_conflict")
-    hook_state = str((row.get("protection") or {}).get("hook_state") or "")
-    if hook_state in _FAULT_HOOK_STATES:
+    substate = str((row.get("protection") or {}).get("substate") or "")
+    if substate in _FAULT_SUBSTATES:
         reasons.append("hook_attach_fault")
     return reasons
 
@@ -98,8 +93,11 @@ def bucket(row: dict) -> str:
 def enrich_agent_row(row: dict) -> dict:
     """Attach all display derivations in place and return the row."""
     row["run_state"] = run_state(row)
+    row["residual_config"] = residual_config(row)
     row["protection_display"] = (row.get("protection") or {}).get(
-        "display") or "UNKNOWN"
+        "display") or "MONITOR_ONLY"
+    row["protection_substate"] = (row.get("protection") or {}).get(
+        "substate") or "UNSUPPORTED"
     row["freshness_notice"] = freshness_notice(row)
     row["attention_reasons"] = attention_reasons(row)
     row["bucket"] = bucket(row)
@@ -120,7 +118,7 @@ def _age_seconds(value: str | None, *, now: datetime | None) -> int | None:
 
 
 __all__ = [
-    "RUNNING", "READY", "INSTALLED_ONLY", "GONE", "UNIDENTIFIED",
-    "NOT_PROJECTED", "CURRENT", "ATTENTION", "ARCHIVED", "run_state",
-    "freshness_notice", "attention_reasons", "bucket", "enrich_agent_row",
+    "RUNNING", "STOPPED", "REMOVED", "CURRENT", "ATTENTION", "ARCHIVED",
+    "run_state", "residual_config", "freshness_notice", "attention_reasons",
+    "bucket", "enrich_agent_row",
 ]

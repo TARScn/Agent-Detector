@@ -34,8 +34,10 @@ class AgentRow(Loose):
     presence: str = "UNKNOWN"
     verification: str = "STALE"
     lifecycle: str = "ACTIVE"
-    run_state: str = "UNIDENTIFIED"
-    protection_display: str = "UNKNOWN"
+    run_state: str = "STOPPED"
+    residual_config: bool = False
+    protection_display: str = "MONITOR_ONLY"
+    protection_substate: str = "UNSUPPORTED"
     freshness_notice: dict[str, Any] | None = None
     attention_reasons: list[str] = Field(default_factory=list)
     bucket: str = "current"
@@ -49,6 +51,7 @@ class AgentListResponse(Loose):
     total: int
     limit: int
     offset: int
+    run_counts: dict[str, int] = Field(default_factory=dict)
     matrix_errors: list[str] = Field(default_factory=list)
 
 

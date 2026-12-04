@@ -50,8 +50,8 @@ def list_agents(session: Session, services, *, q: str | None = None,
                 verification: str | None = None,
                 needs_verification: bool = False,
                 bucket: str | None = None,
-                run_state: str | None = None,
-                protection_display: str | None = None,
+                run_status: str | None = None,
+                protection_status: str | None = None,
                 freshness_not_verified: bool = False,
                 include_stopped: bool = False, include_removed: bool = False,
                 limit: int = 100, offset: int = 0) -> dict:
@@ -66,13 +66,27 @@ def list_agents(session: Session, services, *, q: str | None = None,
         protection=protection, alias_status=alias_status, origin=origin,
         lifecycle=lifecycle, verification=verification,
         needs_verification=needs_verification, bucket=bucket,
-        run_state=run_state, protection_display=protection_display,
+        protection_status=protection_status,
         freshness_not_verified=freshness_not_verified)]
+    run_counts = _run_counts(items)
+    if run_status:
+        items = [item for item in items
+                 if str(item.get("run_state") or "").lower() == run_status]
     items.sort(key=_agent_sort_key)
     total = len(items)
     return {"items": items[offset:offset + limit], "total": total,
             "limit": limit, "offset": offset,
+            "run_counts": run_counts,
             "matrix_errors": services.matrix.errors}
+
+
+def _run_counts(items: list[dict]) -> dict[str, int]:
+    counts = {"all": len(items), "running": 0, "stopped": 0, "removed": 0}
+    for item in items:
+        key = str(item.get("run_state") or "").lower()
+        if key in counts:
+            counts[key] += 1
+    return counts
 
 
 def archive_agent(session: Session, entity_id: str) -> dict:
@@ -225,8 +239,7 @@ def _matches(item: dict, *, q: str | None, agent_type: str | None,
              verification: str | None = None,
              needs_verification: bool = False,
              bucket: str | None = None,
-             run_state: str | None = None,
-             protection_display: str | None = None,
+             protection_status: str | None = None,
              freshness_not_verified: bool = False) -> bool:
     if q:
         needle = q.casefold()
@@ -253,15 +266,9 @@ def _matches(item: dict, *, q: str | None, agent_type: str | None,
         return False
     if bucket and item.get("bucket") != bucket:
         return False
-    if run_state and item.get("run_state") != run_state:
-        return False
-    if protection_display:
-        display = item.get("protection_display")
-        attached = ("ATTACHED_OBSERVED", "ATTACHED_UNTRIGGERED")
-        if protection_display == "ATTACHED":
-            if display not in attached:
-                return False
-        elif display != protection_display:
+    if protection_status:
+        display = str(item.get("protection_display") or "").lower()
+        if display != protection_status:
             return False
     if freshness_not_verified and item.get("verification") == "VERIFIED":
         return False

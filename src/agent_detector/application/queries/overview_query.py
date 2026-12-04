@@ -47,6 +47,9 @@ def overview(services) -> dict:
     for agent in entities:
         key = agent["protection"]["summary"]
         protection[key] = protection.get(key, 0) + 1
+    protection_displays = _zeroed(
+        ("PROTECTED", "CONFIGURED", "UNPROTECTED", "MONITOR_ONLY"),
+        [agent["protection"]["display"] for agent in entities])
     running_legacy = sum(1 for agent in entities if agent["instance_count"] > 0)
 
     protection_summary = _zeroed(
@@ -99,6 +102,7 @@ def overview(services) -> dict:
                    "by_type": _counts(
                        agent.get("agent_type") or "UNKNOWN" for agent in entities),
                    "protection_summary": protection_summary,
+                   "protection_display_counts": protection_displays,
                    "hook_states": hook_states},
         "behavior": {"events_today": summary["events_since"],
                      "blocked_today": summary["blocked_since"],

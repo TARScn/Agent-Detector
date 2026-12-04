@@ -83,8 +83,8 @@ export interface AgentFilters {
   verification?: string;
   needs_verification?: boolean;
   bucket?: string;
-  run_state?: string;
-  protection_display?: string;
+  run_status?: string;
+  protection_status?: string;
   freshness_not_verified?: boolean;
   include_removed?: boolean;
   limit?: number;
@@ -165,9 +165,13 @@ export const api = {
     request<TimeseriesView>(`/events/timeseries${query({ window, bucket })}`),
 
   agents: (filters: AgentFilters = {}) =>
-    request<{ items: AgentRow[]; total: number; limit: number; offset: number }>(
-      `/agents${query(filters)}`,
-    ),
+    request<{
+      items: AgentRow[];
+      total: number;
+      limit: number;
+      offset: number;
+      run_counts: { all: number; running: number; stopped: number; removed: number };
+    }>(`/agents${query(filters)}`),
   agent: (entityId: string) =>
     request<AgentDetail>(`/agents/${encodeURIComponent(entityId)}`),
   archiveAgent: (entityId: string) =>

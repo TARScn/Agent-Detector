@@ -22,7 +22,8 @@ import {
   RUN_STATE,
   freshnessNoticeText,
   number,
-  runStateLabel,
+  protectionHint,
+  runStatusNote,
   time,
 } from "../lib/format";
 
@@ -36,28 +37,27 @@ export function AssetsPage() {
     ? (bucketParam as InventoryBucket)
     : "current";
   const [q, setQ] = useState(params.get("q") || "");
-  const [runState, setRunState] = useState(params.get("run_state") || "");
-  const [protectionDisplay, setProtectionDisplay] = useState(
-    params.get("protection_display") || "",
+  const [protectionStatus, setProtectionStatus] = useState(
+    params.get("protection_status") || "",
   );
   const [staleOnly, setStaleOnly] = useState(
     params.get("freshness_not_verified") === "true",
   );
+  const runStatus = params.get("run_status") || "";
   const page = readPage(params);
   const pageSize = readPageSize(params);
 
   const filterKey = [
     params.get("q"),
-    params.get("run_state"),
-    params.get("protection_display"),
+    params.get("run_status"),
+    params.get("protection_status"),
     params.get("freshness_not_verified"),
     bucket,
   ].join("|");
 
   useEffect(() => {
     setQ(params.get("q") || "");
-    setRunState(params.get("run_state") || "");
-    setProtectionDisplay(params.get("protection_display") || "");
+    setProtectionStatus(params.get("protection_status") || "");
     setStaleOnly(params.get("freshness_not_verified") === "true");
     // Sync drafts on back/forward, but not when only page/page_size changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,8 +67,8 @@ export function AssetsPage() {
     () => ({
       q: params.get("q") || undefined,
       bucket,
-      run_state: params.get("run_state") || undefined,
-      protection_display: params.get("protection_display") || undefined,
+      run_status: params.get("run_status") || undefined,
+      protection_status: params.get("protection_status") || undefined,
       freshness_not_verified:
         params.get("freshness_not_verified") === "true" || undefined,
       limit: pageSize,
@@ -105,8 +105,8 @@ export function AssetsPage() {
     event.preventDefault();
     const next = new URLSearchParams();
     if (q.trim()) next.set("q", q.trim());
-    if (runState) next.set("run_state", runState);
-    if (protectionDisplay) next.set("protection_display", protectionDisplay);
+    if (runStatus) next.set("run_status", runStatus);
+    if (protectionStatus) next.set("protection_status", protectionStatus);
     if (staleOnly) next.set("freshness_not_verified", "true");
     if (bucket !== "current") next.set("bucket", bucket);
     setParams(withListParams(next, 1, pageSize));
@@ -114,11 +114,17 @@ export function AssetsPage() {
 
   const reset = () => {
     setQ("");
-    setRunState("");
-    setProtectionDisplay("");
+    setProtectionStatus("");
     setStaleOnly(false);
     const next = new URLSearchParams();
     if (bucket !== "current") next.set("bucket", bucket);
+    setParams(withListParams(next, 1, pageSize));
+  };
+
+  const setRunStatus = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("run_status", value);
+    else next.delete("run_status");
     setParams(withListParams(next, 1, pageSize));
   };
 
@@ -134,6 +140,12 @@ export function AssetsPage() {
     { id: "current", label: "当前资产", count: counts?.current },
     { id: "attention", label: "需关注", count: counts?.attention },
     { id: "archived", label: "已归档", count: counts?.archived },
+  ];
+  const runCounts = agents.data?.run_counts;
+  const segments = [
+    { value: "", label: "全部", count: runCounts?.all ?? 0 },
+    { value: "running", label: "运行中", count: runCounts?.running ?? 0 },
+    { value: "stopped", label: "未运行", count: runCounts?.stopped ?? 0 },
   ];
   const items = agents.data?.items || [];
 
@@ -178,29 +190,34 @@ export function AssetsPage() {
             placeholder="名称 / 类型 / 厂商"
           />
         </label>
-        <label className="field">
+        <div className="field run-segments">
           <span>运行状态</span>
-          <select value={runState} onChange={(event) => setRunState(event.target.value)}>
-            <option value="">全部</option>
-            <option value="RUNNING">运行中</option>
-            <option value="READY">已就绪（未运行）</option>
-            <option value="INSTALLED_ONLY">仅安装</option>
-            <option value="GONE">已消失</option>
-          </select>
-        </label>
+          <div className="segmented" role="group" aria-label="运行状态">
+            {segments.map((segment) => (
+              <button
+                type="button"
+                key={segment.value || "all"}
+                className={`segment ${runStatus === segment.value ? "active" : ""}`}
+                aria-pressed={runStatus === segment.value}
+                onClick={() => setRunStatus(segment.value)}
+              >
+                {segment.label}
+                <span className="segment-count">{segment.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <label className="field">
           <span>防护状态</span>
           <select
-            value={protectionDisplay}
-            onChange={(event) => setProtectionDisplay(event.target.value)}
+            value={protectionStatus}
+            onChange={(event) => setProtectionStatus(event.target.value)}
           >
             <option value="">全部</option>
-            <option value="ENFORCED">阻断生效</option>
-            <option value="ATTACHED">已挂载待生效</option>
-            <option value="MONITOR_ONLY">仅监测</option>
-            <option value="UNPROTECTED">未防护</option>
-            <option value="ATTACH_FAULT">挂载异常</option>
-            <option value="UNKNOWN">无法确认</option>
+            <option value="protected">已防护</option>
+            <option value="configured">已接入</option>
+            <option value="unprotected">未防护</option>
+            <option value="monitor_only">仅监测</option>
           </select>
         </label>
         <label className="field checkbox-field" title="筛选本轮扫不全或沿用上次结果的资产">
@@ -268,9 +285,12 @@ export function AssetsPage() {
 }
 
 function AssetRow({ agent, onClick }: { agent: AgentRow; onClick: () => void }) {
-  const run = RUN_STATE[agent.run_state] || RUN_STATE.UNIDENTIFIED;
+  const run = RUN_STATE[agent.run_state] || RUN_STATE.STOPPED;
   const protection = PROTECTION_DISPLAY[agent.protection_display]
-    || PROTECTION_DISPLAY.UNKNOWN;
+    || PROTECTION_DISPLAY.MONITOR_ONLY;
+  const configFault = agent.protection_substate === "PARTIAL"
+    || agent.protection_substate === "CONFLICT";
+  const runNote = runStatusNote(agent);
   const attention: string[] = (agent.attention_reasons || []).map(
     (reason) => ATTENTION_REASON[reason] || reason,
   );
@@ -287,7 +307,8 @@ function AssetRow({ agent, onClick }: { agent: AgentRow; onClick: () => void }) 
         </div>
       </td>
       <td>
-        <Tag tone={run.tone}>{runStateLabel(agent)}</Tag>
+        <Tag tone={run.tone}>{run.label}</Tag>
+        {runNote ? <div className="state-note">{runNote}</div> : null}
         {agent.freshness_notice ? (
           <div className="freshness-note">
             {freshnessNoticeText(agent.freshness_notice)}
@@ -295,9 +316,10 @@ function AssetRow({ agent, onClick }: { agent: AgentRow; onClick: () => void }) 
         ) : null}
       </td>
       <td>
-        <Tag tone={protection.tone} title={agent.protection.basis.reason}>
+        <Tag tone={protection.tone} title={protectionHint(agent)}>
           {protection.label}
         </Tag>
+        {configFault ? <div className="state-note">配置异常</div> : null}
       </td>
       <td className="mono">{agent.version || "UNKNOWN"}</td>
       <td className="num">

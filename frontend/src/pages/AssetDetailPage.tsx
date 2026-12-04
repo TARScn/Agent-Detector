@@ -39,9 +39,11 @@ import {
   MCP_RUN_STATUS,
   PROTECTION_DISPLAY,
   RUN_STATE,
+  deploymentLabel,
   freshnessNoticeText,
   number,
-  runStateLabel,
+  protectionHint,
+  runStatusNote,
   shortId,
   text,
   time,
@@ -77,14 +79,15 @@ export function AssetDetailPage() {
     );
   }
   const data = agent.data!;
-  const run = RUN_STATE[data.run_state] || RUN_STATE.UNIDENTIFIED;
+  const run = RUN_STATE[data.run_state] || RUN_STATE.STOPPED;
   const protection = PROTECTION_DISPLAY[data.protection_display]
-    || PROTECTION_DISPLAY.UNKNOWN;
+    || PROTECTION_DISPLAY.MONITOR_ONLY;
   const hook = HOOK_STATE[data.protection.hook_state] || {
     label: data.protection.hook_state,
     tone: "neutral",
   };
   const freshness = FRESHNESS_LABEL[data.verification] || FRESHNESS_LABEL.STALE;
+  const runNote = runStatusNote(data);
   const scopeChecks = data.status_basis.scope_checks || [];
   const incompleteScopes = scopeChecks.filter((check) => check.status !== "COMPLETE").length;
   const scopeKpi = scopeChecks.length
@@ -123,7 +126,7 @@ export function AssetDetailPage() {
     });
   }
   if ((data.attention_reasons || []).includes("hook_attach_fault")) {
-    notices.push({ text: `Hook 挂载异常：${data.protection.basis.reason}` });
+    notices.push({ text: `Hook 配置异常：${data.protection.basis.reason}` });
   }
   if (data.entity_alias_status !== "OK") {
     notices.push({
@@ -219,9 +222,9 @@ export function AssetDetailPage() {
       />
       <div className="detail-tags">
         <Tag tone={run.tone} title={data.reason || undefined}>
-          {runStateLabel(data)}
+          {run.label}
         </Tag>
-        <Tag tone={protection.tone} title={data.protection.basis.reason}>
+        <Tag tone={protection.tone} title={protectionHint(data)}>
           {protection.label}
         </Tag>
       </div>
@@ -255,7 +258,9 @@ export function AssetDetailPage() {
             <SectionCard title="身份与状态">
               <KeyValue
                 items={[
-                  { label: "运行状态", value: runStateLabel(data) },
+                  { label: "运行状态", value: run.label },
+                  { label: "部署形态", value: deploymentLabel(data) },
+                  { label: "状态说明", value: runNote || "—" },
                   {
                     label: "扫描新鲜度",
                     value: data.freshness_notice

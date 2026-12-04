@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-BANNED = ("未核实", "未复核", "未验证", "未确认", "待复核")
+BANNED = ("未核实", "未复核", "未验证", "未确认", "待复核", "无法确认")
 FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 

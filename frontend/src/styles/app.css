@@ -1053,6 +1053,65 @@ a {
   height: 14px;
 }
 
+.run-segments {
+  min-width: 250px;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.segment:hover {
+  color: var(--brand);
+}
+
+.segment.active {
+  color: var(--brand);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  font-weight: 600;
+}
+
+.segment-count {
+  min-width: 16px;
+  color: var(--text-4);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.segment.active .segment-count {
+  color: var(--brand);
+}
+
+.state-note {
+  margin-top: 4px;
+  color: var(--text-4);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .detail-notice {
   display: flex;
   flex-direction: column;

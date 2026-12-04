@@ -354,37 +354,37 @@
             }
           },
           {
-            "name": "run_state",
+            "name": "run_status",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^(RUNNING|READY|INSTALLED_ONLY|GONE|UNIDENTIFIED|NOT_PROJECTED)$"
+                  "pattern": "^(running|stopped|removed)$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Run State"
+              "title": "Run Status"
             }
           },
           {
-            "name": "protection_display",
+            "name": "protection_status",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^(ENFORCED|ATTACHED|ATTACHED_OBSERVED|ATTACHED_UNTRIGGERED|ATTACH_FAULT|MONITOR_ONLY|UNPROTECTED|UNKNOWN)$"
+                  "pattern": "^(protected|configured|unprotected|monitor_only)$"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Protection Display"
+              "title": "Protection Status"
             }
           },
           {
@@ -2957,12 +2957,22 @@
           "run_state": {
             "type": "string",
             "title": "Run State",
-            "default": "UNIDENTIFIED"
+            "default": "STOPPED"
+          },
+          "residual_config": {
+            "type": "boolean",
+            "title": "Residual Config",
+            "default": false
           },
           "protection_display": {
             "type": "string",
             "title": "Protection Display",
-            "default": "UNKNOWN"
+            "default": "MONITOR_ONLY"
+          },
+          "protection_substate": {
+            "type": "string",
+            "title": "Protection Substate",
+            "default": "UNSUPPORTED"
           },
           "freshness_notice": {
             "anyOf": [
@@ -3031,6 +3041,13 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "run_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Run Counts"
           },
           "matrix_errors": {
             "items": {
@@ -3130,12 +3147,22 @@
           "run_state": {
             "type": "string",
             "title": "Run State",
-            "default": "UNIDENTIFIED"
+            "default": "STOPPED"
+          },
+          "residual_config": {
+            "type": "boolean",
+            "title": "Residual Config",
+            "default": false
           },
           "protection_display": {
             "type": "string",
             "title": "Protection Display",
-            "default": "UNKNOWN"
+            "default": "MONITOR_ONLY"
+          },
+          "protection_substate": {
+            "type": "string",
+            "title": "Protection Substate",
+            "default": "UNSUPPORTED"
           },
           "freshness_notice": {
             "anyOf": [
