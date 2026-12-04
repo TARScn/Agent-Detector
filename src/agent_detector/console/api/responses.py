@@ -34,6 +34,11 @@ class AgentRow(Loose):
     presence: str = "UNKNOWN"
     verification: str = "STALE"
     lifecycle: str = "ACTIVE"
+    run_state: str = "UNIDENTIFIED"
+    protection_display: str = "UNKNOWN"
+    freshness_notice: dict[str, Any] | None = None
+    attention_reasons: list[str] = Field(default_factory=list)
+    bucket: str = "current"
     instance_count: int = 0
     session_count: int = 0
     protection: dict[str, Any] = Field(default_factory=dict)

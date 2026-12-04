@@ -31,6 +31,7 @@ def protection_view(row: dict, *, telemetry_running: bool,
     return {
         "summary": summary,
         "hook_state": hook_state,
+        "display": _protection_display(summary, hook_state),
         "basis": {
             "enforcement_verified": hook_state == "ENFORCEMENT_VERIFIED",
             "hook_observed_at": None,
@@ -39,6 +40,23 @@ def protection_view(row: dict, *, telemetry_running: bool,
             "reason": reason,
         },
     }
+
+
+def _protection_display(summary: str, hook_state: str) -> str:
+    """One badge vocabulary for the UI; ``summary`` stays the API enum."""
+    if hook_state == "ENFORCEMENT_VERIFIED":
+        return "ENFORCED"
+    if hook_state == "HOOK_OBSERVED":
+        return "ATTACHED_OBSERVED"
+    if hook_state == "CONFIGURED":
+        return "ATTACHED_UNTRIGGERED"
+    if hook_state in ("PARTIAL", "CONFLICT"):
+        return "ATTACH_FAULT"
+    if summary == "MONITOR_ONLY":
+        return "MONITOR_ONLY"
+    if summary == "UNPROTECTED":
+        return "UNPROTECTED"
+    return "UNKNOWN"
 
 
 def attach_protection(rows: list[dict], *, telemetry_running: bool,

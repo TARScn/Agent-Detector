@@ -540,6 +540,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policies/{policy_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Policy */
+        post: operations["reset_policy_api_v1_policies__policy_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -765,6 +782,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hooks/{agent_type}/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hook Doctor */
+        post: operations["hook_doctor_api_v1_hooks__agent_type__doctor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/v1/hooks/decide": {
         parameters: {
             query?: never;
@@ -883,6 +917,27 @@ export interface components {
              */
             lifecycle: string;
             /**
+             * Run State
+             * @default UNIDENTIFIED
+             */
+            run_state: string;
+            /**
+             * Protection Display
+             * @default UNKNOWN
+             */
+            protection_display: string;
+            /** Freshness Notice */
+            freshness_notice?: {
+                [key: string]: unknown;
+            } | null;
+            /** Attention Reasons */
+            attention_reasons?: string[];
+            /**
+             * Bucket
+             * @default current
+             */
+            bucket: string;
+            /**
              * Instance Count
              * @default 0
              */
@@ -964,6 +1019,27 @@ export interface components {
              * @default ACTIVE
              */
             lifecycle: string;
+            /**
+             * Run State
+             * @default UNIDENTIFIED
+             */
+            run_state: string;
+            /**
+             * Protection Display
+             * @default UNKNOWN
+             */
+            protection_display: string;
+            /** Freshness Notice */
+            freshness_notice?: {
+                [key: string]: unknown;
+            } | null;
+            /** Attention Reasons */
+            attention_reasons?: string[];
+            /**
+             * Bucket
+             * @default current
+             */
+            bucket: string;
             /**
              * Instance Count
              * @default 0
@@ -1633,6 +1709,10 @@ export interface operations {
                 lifecycle?: string | null;
                 verification?: string | null;
                 needs_verification?: boolean;
+                bucket?: string | null;
+                run_state?: string | null;
+                protection_display?: string | null;
+                freshness_not_verified?: boolean;
                 include_stopped?: boolean;
                 include_removed?: boolean;
                 limit?: number;
@@ -2453,6 +2533,37 @@ export interface operations {
             };
         };
     };
+    reset_policy_api_v1_policies__policy_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loose"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_alerts_api_v1_alerts_get: {
         parameters: {
             query?: {
@@ -2846,6 +2957,37 @@ export interface operations {
                 timeout?: number | null;
                 fail_closed?: boolean;
             };
+            header?: never;
+            path: {
+                agent_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loose"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hook_doctor_api_v1_hooks__agent_type__doctor_post: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 agent_type: string;

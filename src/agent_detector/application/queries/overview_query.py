@@ -4,6 +4,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from agent_detector.application.queries.protection import attach_protection
+from agent_detector.application.queries.agent_display import (ARCHIVED, ATTENTION,
+                                                              CURRENT,
+                                                              enrich_agent_row)
 from agent_detector.infra.db.repositories.alert_repository import AlertRepository
 from agent_detector.infra.db.repositories.behavior_event_repository import (
     BehaviorEventRepository)
@@ -34,8 +37,12 @@ def overview(services) -> dict:
             components_by_type[key] = components_by_type.get(key, 0) + 1
         latest_scan = ScanRepository(session).latest_id()
     telemetry_running, telemetry_scope = services.telemetry_context()
-    attach_protection(entities, telemetry_running=telemetry_running,
+    attach_protection(all_entities, telemetry_running=telemetry_running,
                       telemetry_scope=telemetry_scope)
+    bucket_counts = {CURRENT: 0, ATTENTION: 0, ARCHIVED: 0}
+    for agent in all_entities:
+        enrich_agent_row(agent)
+        bucket_counts[agent["bucket"]] += 1
     protection = {}
     for agent in entities:
         key = agent["protection"]["summary"]
@@ -83,6 +90,7 @@ def overview(services) -> dict:
                    "running_unconfirmed": running_unconfirmed,
                    "needs_verification": needs_verification,
                    "archived_total": archived_total,
+                   "bucket_counts": bucket_counts,
                    "running_basis": running_basis,
                    "new_24h": new_24h,
                    "unknown_status": unknown_status,

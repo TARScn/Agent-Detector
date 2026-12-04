@@ -126,7 +126,7 @@ def test_degraded_presence_is_watch_not_active(tmp_path):
         state = resolve(
             session, entity_id="ent-1", generation_id=5,
             coverage=_coverage(docker_status=CoverageStatus.FAILED),
-            unverified={"reason": "容器仍在（本轮枚举确认），深探测失联未复核",
+            unverified={"reason": "容器仍在（本轮枚举确认），深探测未完成",
                         "verification": "FAILED",
                         "reason_code": "deep_probe_stalled"})
     assert state.presence == PRESENT
@@ -135,7 +135,7 @@ def test_degraded_presence_is_watch_not_active(tmp_path):
     assert state.agent_status == INSTALLED  # last_known，绝不冒充 RUNNING
     assert state.basis["running"] is False
     assert state.reason_code == "deep_probe_stalled"
-    assert "深探测失联" in state.reason
+    assert "深探测未完成" in state.reason
 
 
 def test_unverified_run_keeps_last_durable_status(tmp_path):
@@ -226,6 +226,7 @@ def test_partial_coverage_with_presence_is_partial(tmp_path):
                         coverage=graph)
     assert state.presence == PRESENT
     assert state.verification == PARTIAL
+    assert state.basis["verified"] is False  # strict: PARTIAL is not verified
     # Running was still observed in this generation; partial coverage is
     # about the static scopes, not about the process evidence.
     assert state.agent_status == RUNNING

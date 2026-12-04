@@ -337,6 +337,67 @@
             }
           },
           {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(current|attention|archived)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "name": "run_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(RUNNING|READY|INSTALLED_ONLY|GONE|UNIDENTIFIED|NOT_PROJECTED)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run State"
+            }
+          },
+          {
+            "name": "protection_display",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(ENFORCED|ATTACHED|ATTACHED_OBSERVED|ATTACHED_UNTRIGGERED|ATTACH_FAULT|MONITOR_ONLY|UNPROTECTED|UNKNOWN)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Protection Display"
+            }
+          },
+          {
+            "name": "freshness_not_verified",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Freshness Not Verified"
+            }
+          },
+          {
             "name": "include_stopped",
             "in": "query",
             "required": false,
@@ -1931,6 +1992,48 @@
         }
       }
     },
+    "/api/v1/policies/{policy_id}/reset": {
+      "post": {
+        "tags": [
+          "policies"
+        ],
+        "summary": "Reset Policy",
+        "operationId": "reset_policy_api_v1_policies__policy_id__reset_post",
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loose"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -2638,6 +2741,48 @@
         }
       }
     },
+    "/api/v1/hooks/{agent_type}/doctor": {
+      "post": {
+        "tags": [
+          "hooks"
+        ],
+        "summary": "Hook Doctor",
+        "operationId": "hook_doctor_api_v1_hooks__agent_type__doctor_post",
+        "parameters": [
+          {
+            "name": "agent_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loose"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/hooks/decide": {
       "post": {
         "tags": [
@@ -2809,6 +2954,40 @@
             "title": "Lifecycle",
             "default": "ACTIVE"
           },
+          "run_state": {
+            "type": "string",
+            "title": "Run State",
+            "default": "UNIDENTIFIED"
+          },
+          "protection_display": {
+            "type": "string",
+            "title": "Protection Display",
+            "default": "UNKNOWN"
+          },
+          "freshness_notice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Notice"
+          },
+          "attention_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attention Reasons"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": "current"
+          },
           "instance_count": {
             "type": "integer",
             "title": "Instance Count",
@@ -2947,6 +3126,40 @@
             "type": "string",
             "title": "Lifecycle",
             "default": "ACTIVE"
+          },
+          "run_state": {
+            "type": "string",
+            "title": "Run State",
+            "default": "UNIDENTIFIED"
+          },
+          "protection_display": {
+            "type": "string",
+            "title": "Protection Display",
+            "default": "UNKNOWN"
+          },
+          "freshness_notice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Notice"
+          },
+          "attention_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attention Reasons"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": "current"
           },
           "instance_count": {
             "type": "integer",

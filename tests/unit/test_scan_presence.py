@@ -216,7 +216,7 @@ def test_degraded_round_reconfirms_compose_presence(tmp_path):
         visible = EntityRepository(session).list_agents()
     assert observation["presence"] == "PRESENT"
     assert observation["verification"] == "FAILED"
-    assert "深探测失联" in observation["reason"]
+    assert "深探测未完成" in observation["reason"]
     assert snapshot.presence == "PRESENT"
     assert snapshot.verification == "FAILED"
     assert snapshot.lifecycle == "WATCH"
@@ -262,7 +262,7 @@ def test_degraded_round_reconfirms_container_presence(tmp_path):
             EntitySnapshotRow.entity_id == "ent-n8n",
             EntitySnapshotRow.generation_id == 9)).one()
     assert observation["presence"] == "PRESENT"
-    assert "深探测失联" in observation["reason"]
+    assert "深探测未完成" in observation["reason"]
     assert snapshot.presence == "PRESENT"
     assert snapshot.verification == "FAILED"
     assert snapshot.lifecycle == "WATCH"

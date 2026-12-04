@@ -76,8 +76,8 @@
 | C3 | 保护状态与 Agent 状态**正交**。`PROTECTED` 只在 `ENFORCEMENT_VERIFIED` 时出现。 | Hook 配置文件存在 ≠ 已验证阻断 |
 | C4 | `decision`（放行/阻断）与 `execution_status`（是否执行）**是两个字段**。 | `allow` 不得显示为“成功” |
 | C5 | `Coverage PARTIAL/FAILED` 只表示“这次采集不完整”，**不表示资产不存在**。 | 不得据此隐藏或删除资产 |
-| C6 | `lifecycle=WATCH` 是“可能已不存在、尚待复核”，**默认可见**；`lifecycle=ARCHIVED` 是“覆盖完整且确认不存在”，默认隐藏但历史保留。`include_removed=true` 才返回 ARCHIVED。 | 不得显示为“已删除”；不得因一次不完整扫描隐藏资产 |
-| C7 | 身份歧义（`AMBIGUOUS/CONFLICT`）时 `entity_id=null`，UI 显示“待复核”，**不自动合并**。 | 不得把两个资产折叠成一个 |
+| C6 | `lifecycle=WATCH` 是“可能已不存在、需要关注”，**在“需关注”Tab 可见**；`lifecycle=ARCHIVED` 是“覆盖完整且确认不存在”，在“已归档”Tab 可见。`include_removed=true` 仅用于旧接口调用；新 Tab 由 `bucket=archived` 承担。 | 不得显示为“已删除”；不得因一次不完整扫描隐藏资产 |
+| C7 | 身份歧义（`AMBIGUOUS/CONFLICT`）时 `entity_id=null`，UI 显示“身份冲突”，**不自动合并**。 | 不得把两个资产折叠成一个 |
 | C8 | E1–E5 是证据类别，**不是可求和的分数**。 | 不得显示“置信度 85%” |
 | C9 | 事件 `actor` 与 `target` 分离；无法归属时显示“未归属”，不得把 target 填成 actor。 | 见 §5.7 |
 | C10 | 不返回文件内容、对话内容、凭据原文、环境变量、MCP 命令/参数。 | 见 §8 |
@@ -91,9 +91,9 @@
 | 值 | UI 文案 | 含义 | 允许的辅助信息 |
 | --- | --- | --- | --- |
 | `RUNNING` | 运行中 | 有**身份已验证**的运行实例 | 实例数、最近确认时间 |
-| `CONFIGURED` | 已配置 | 有配置/声明证据，当前未确认运行 | `installed=true/false` |
-| `INSTALLED` | 已安装 | 只有安装工件证据 | 版本来源 |
-| `UNKNOWN` | 未知 | 无正证据、证据冲突、覆盖不足或**本轮未能复核** | `status_basis.conflicts`、`status_basis.unverified_reason` |
+| `CONFIGURED` | 已就绪（未运行）；行内按 `entity_kind` 细分 | 有配置/声明证据，当前没有运行证据 | `installed=true/false` |
+| `INSTALLED` | 仅安装 | 只有安装工件证据 | 版本来源 |
+| `UNKNOWN` | 未识别 | 无正证据、证据冲突、覆盖不足或**本轮未能复核** | `status_basis.conflicts`、`status_basis.unverified_reason` |
 | `null` | 状态待确认 | 该资产还没有 V1.2 投影 | 不得当作 `UNKNOWN` 之外的任何值 |
 
 > UI 不得用 `states[]` 渲染状态列。`states` 只允许出现在详情/证据区，并标注“兼容字段”。
@@ -112,22 +112,34 @@
 判定规则：
 
 1. **RUNNING 只属于本轮**：只有本 generation 写入的运行 Claim 且 `verification in (VERIFIED, PARTIAL)` 时才投影 `RUNNING`。上一轮仍在 TTL 内的运行 Claim 不算本轮结论。
-2. **未复核保留上次状态**：某实体本轮所在 scope 失败/未运行（docker 引擎不可达、产品规则崩溃）时，`presence=UNKNOWN`、`verification=FAILED/NOT_CHECKED`、`agent_status=last_known_status`（只可能是 `CONFIGURED/INSTALLED/UNKNOWN`，**绝无 `RUNNING`**），并写入 `status_basis.unverified_reason`。UI 在状态后加“（未复核）”。
-3. **旧快照不冒充当前**：读取侧的 `snapshot_current=false` 表示该行不是最近一次覆盖的结果；此时 `verification=STALE`，`agent_status` 回落到 `last_known_status`，`status_basis.stale=true`。
-4. **缺席分级**：`presence=ABSENT` 且实体所需 scope 全部 `COMPLETE` → `lifecycle=ARCHIVED`，同时失效旧的 `installed/configured/running` Claim；scope 不完整 → `lifecycle=WATCH`（可见）。没有完整枚举，不得归档。
-5. **未知且不可复核 → WATCH**：`presence=UNKNOWN`、`verification=NOT_CHECKED` 且历史上没有任何持久状态（`last_known_status=UNKNOWN`）的实体进入 `WATCH`（“待复核”，可见），而不是伪装成在用的 `ACTIVE`。
-6. **新鲜度按 owner scope**：快照记录 `owner_scope_type/owner_scope_key`；读取时与该 scope 最近一次被评估的 run 比较，而不是全局最大 generation。一个无关 scope 的运行不会让所有实体变“未复核”。
+2. **沿用上次结果保留上次状态**：某实体本轮所在 scope 失败/未运行（docker 引擎不可达、产品规则崩溃）时，`presence=UNKNOWN`、`verification=FAILED/NOT_CHECKED`、`agent_status=last_known_status`（只可能是 `CONFIGURED/INSTALLED/UNKNOWN`，**绝无 `RUNNING`**），并写入 `status_basis.unverified_reason`。UI 不再拼接“（未复核）”，改为独立的 `freshness_notice` 副标/提示条。
+3. **旧快照不冒充当前**：读取侧的 `snapshot_current=false` 表示该行不是最近一次覆盖的结果；此时 `verification=STALE`，`agent_status` 回落到 `last_known_status`，`status_basis.stale=true`，`freshness_notice.code=stale_snapshot`。
+4. **缺席分级**：`presence=ABSENT` 且实体所需 scope 全部 `COMPLETE` → `lifecycle=ARCHIVED`，同时失效旧的 `installed/configured/running` Claim；scope 不完整 → `lifecycle=WATCH`（进入“需关注”Tab）。没有完整枚举，不得归档。
+5. **未知且不可复核 → WATCH**：`presence=UNKNOWN`、`verification=NOT_CHECKED` 且历史上没有任何持久状态（`last_known_status=UNKNOWN`）的实体进入 `WATCH`（“需关注”Tab 可见），而不是伪装成在用的 `ACTIVE`。
+6. **新鲜度按 owner scope**：快照记录 `owner_scope_type/owner_scope_key`；读取时与该 scope 最近一次被评估的 run 比较，而不是全局最大 generation。一个无关 scope 的运行不会让所有实体变为沿用上次结果。
 6. **每轮全量投影**：本轮看到的、复核到的、以及无法复核的实体都会写当轮快照；读取侧不需要猜。
-7. **降级复核（docker 通道，T2）**：docker 深探测失联但 `containers/list` 枚举成功时，被枚举确认仍在的容器/compose 项目出 `presence=PRESENT` + `verification=FAILED`（`reason_code=deep_probe_stalled`，中文理由“容器仍在（本轮枚举确认），深探测失联未复核”），`lifecycle=WATCH`（可见待复核）。`agent_status` 保持 `last_known_status`，`basis.running=false`——枚举层面的事实**绝不**升级出 INSTALLED/RUNNING。缺席/归档结论在失联轮一律不出（规则 4/5 的守卫优先）。
+7. **降级复核（docker 通道，T2）**：docker 深探测失联但 `containers/list` 枚举成功时，被枚举确认仍在的容器/compose 项目出 `presence=PRESENT` + `verification=FAILED`（`reason_code=deep_probe_stalled`，中文理由“容器仍在（本轮枚举确认），深探测未完成”），`lifecycle=WATCH`（进入“需关注”）。`agent_status` 保持 `last_known_status`，`basis.running=false`——枚举层面的事实**绝不**升级出 INSTALLED/RUNNING。缺席/归档结论在失联轮一律不出（规则 4/5 的守卫优先）。
 
-> 升级到 V1.3 后，旧快照没有四维列，读取侧按 `verification=STALE` 处理并显示“（未复核）”，下一次扫描会重写。
+> 升级到 V1.3 后，旧快照没有四维列，读取侧按 `verification=STALE` 处理并通过 `freshness_notice` 显示“沿用上次扫描结果”，下一次扫描会重写。
+
+### 2.1.2 展示派生字段（只读，不改变存储）
+
+| 字段 | 取值 | 用途 |
+| --- | --- | --- |
+| `run_state` | `RUNNING / READY / INSTALLED_ONLY / GONE / UNIDENTIFIED / NOT_PROJECTED` | 列表/详情主徽章 1：运行中 / 已就绪（未运行）/ 仅安装 / 已消失 / 未识别 / 状态待确认 |
+| `protection_display` | `ENFORCED / ATTACHED_OBSERVED / ATTACHED_UNTRIGGERED / ATTACH_FAULT / MONITOR_ONLY / UNPROTECTED / UNKNOWN` | 主徽章 2：阻断生效 / 已挂载（仅见放行）/ 已挂载（未触发）/ 挂载异常 / 仅监测 / 未防护 / 无法确认 |
+| `freshness_notice` | `{code, age_seconds?, reason_code?}`，`VERIFIED` 时为 `null` | 异常辅显：`stale_snapshot / stale_result / partial_scan / not_scanned / scan_failed / not_projected` |
+| `attention_reasons` | `watch / evidence_conflict / identity_conflict / hook_attach_fault` | “需关注”分桶与列表关注项；新鲜度不属于关注原因 |
+| `bucket` | `current / attention / archived` | 顶层 Tab：当前资产 / 需关注 / 已归档；三者互斥 |
+
+`CONFIGURED` 的 `run_state=READY` 在行内按 `entity_kind` 显示：`PRODUCT_INSTALL` → 本地有配置；`COMPOSE_DEPLOYMENT`/`CONTAINER_DEPLOYMENT` → 编排已停；`SELF_BUILT_APPLICATION` → 仅有源码；其他 → 已就绪（未运行）。筛选器统一使用“已就绪（未运行）”。
 
 ### 2.2 保护摘要 `protection.summary`
 
 | 值 | UI 文案 | 判定 |
 | --- | --- | --- |
 | `PROTECTED` | 已验证阻断 | `hook_state=ENFORCEMENT_VERIFIED`，有真实触发/强制证据 |
-| `MONITOR_ONLY` | 仅监测 | Hook 已配置但未验证，或有遥测但无前置拦截 |
+| `MONITOR_ONLY` | 仅监测 | Hook 已配置但尚无阻断证据，或有遥测但无前置拦截 |
 | `UNPROTECTED` | 未保护 | 无 Hook 且无遥测覆盖 |
 | `UNKNOWN` | 未知 | 数据不足或 Hook 状态冲突 |
 
@@ -140,7 +152,7 @@
 | `NOT_CONFIGURED` | 未配置 | 没有本工具的 Hook 条目 |
 | `PARTIAL` | 部分接入 | 配置存在但事件条目不完整 |
 | `CONFLICT` | 配置冲突 | 文件不可解析/被其他条目占用 |
-| `CONFIGURED` | 已配置（未验证） | 配置完整，尚无运行时触发证据 |
+| `CONFIGURED` | 已挂载（未触发） | 配置完整，尚无运行时触发证据 |
 | `HOOK_OBSERVED` | 已观测触发 | 收到过该 Agent 的真实 Hook 事件 |
 | `ENFORCEMENT_VERIFIED` | 已验证阻断 | 有前置阻断成功的证据 |
 | `UNKNOWN` | 未知 | 无法判断 |
@@ -174,7 +186,7 @@ Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分�
 | 值 | UI 文案 |
 | --- | --- |
 | `pending` | 待执行 |
-| `allowed` | 已放行（未确认结果） |
+| `allowed` | 已放行（结果未回传） |
 | `blocked_by_hook` | 被 Hook 阻断 |
 | `succeeded` | 执行成功 |
 | `failed` | 执行失败 |
@@ -187,7 +199,7 @@ Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分�
 | 字段 | 值 | UI 文案 |
 | --- | --- | --- |
 | `risk_level` | `low/medium/high/critical` | 低/中/高/严重 |
-| `entity_alias_status` | `OK/AMBIGUOUS/CONFLICT/MISSING` | 已确认/待复核/身份冲突/未映射 |
+| `entity_alias_status` | `OK/AMBIGUOUS/CONFLICT/MISSING` | 已确认/身份冲突/身份冲突/未映射 |
 | `removal_verdict` | `NONE/CANDIDATE/CONFIRMED` | 正常/移除候选/已确认不存在 |
 | 关系 `status` | `confirmed/candidate/expired` | 已确认/待关联/已失效 |
 | 告警 `status` | `open/acknowledged/resolved` | 未处理/已确认/已解决 |
@@ -217,7 +229,7 @@ Coverage 是**扫描范围**的完整度，不是资产状态，也不是百分�
 ### 3.1 `entity_id` 与身份复核
 
 - 列表/详情/事件只返回 `entity_id`；`asset_id`、`app_id`、旧容器绑定 ID 不再暴露给前端。
-- `AMBIGUOUS/MISSING/CONFLICT` 的历史身份不进入资产列表，也不生成详情路由；它们写入 `identity_review_cases`，在 `/attention` 中只显示待复核数量，不显示旧 ID。
+- `AMBIGUOUS/MISSING/CONFLICT` 的历史身份不进入资产列表，也不生成详情路由；它们写入 `identity_review_cases`，在 `/attention` 中只显示身份冲突数量，不显示旧 ID。
 - `entity_id` 一旦返回即为 `OK`；不返回 `null` 的列表行。
 - 旧版控制台不再作为回滚路径；`CONSOLE_UI=legacy` 在切换完成后下线。
 
@@ -257,13 +269,13 @@ export interface StatusBasis {
   lifecycle: Lifecycle;
   reason_code: string;                 // 机器可读的判定原因
   reason: string;                      // 面向用户的短句
-  last_known_status: AgentStatus;      // 未复核/陈旧时保留的持久状态
+  last_known_status: AgentStatus;      // 沿用上次结果时保留的持久状态
   installed: boolean | null;           // null = 无证据/未知；false 只能来自反驳证据
   configured: boolean | null;
   running: boolean | null;             // true 仅当本 generation 观察到运行
   conflicts: string[];                 // 冲突的 predicate
   claim_ids: Record<string, string[]>; // predicate -> [claim_id]
-  verified: boolean;                   // verification in (VERIFIED, PARTIAL)
+  verified: boolean;                   // 严格：verification === VERIFIED
   unverified_reason?: string;          // verified=false 时的短句原因
   unverified_code?: string;            // scope_failed / scope_not_run / ...
   stale?: boolean;                     // true = 快照来自更早的覆盖
@@ -309,7 +321,7 @@ export interface AgentRow {
   lifecycle: Lifecycle;
   reason_code: string;
   reason: string;
-  last_known_status: AgentStatus;      // 未复核/陈旧时展示的状态
+  last_known_status: AgentStatus;      // 沿用上次结果时展示的状态
   status_basis: Partial<StatusBasis>;  // 无投影时为 {}
   snapshot_generation_id: number | null; // 该行状态来自哪一轮
   snapshot_current: boolean;           // 该行是否属于其 owner scope 最近一次覆盖
@@ -317,7 +329,7 @@ export interface AgentRow {
   verified_scopes: Array<{ scope_type: string; scope_key: string;
                            predicate: string; status: string }>;
   owner_scope: { scope_type: string; scope_key: string } | null;
-  removal_verdict: RemovalVerdict | null;  // 兼容别名：ARCHIVED→CONFIRMED，WATCH→CANDIDATE
+  removal_verdict: RemovalVerdict | null;  // deprecated 兼容列：ARCHIVED→CONFIRMED，WATCH→CANDIDATE
   capability_tags: string[];
   protection: ProtectionView;
   instance_count: number;
@@ -743,7 +755,7 @@ export interface OverviewView {
 - 空结果 200 + `items: []`。
 - 非法枚举 422。
 
-**UI**：列表只渲染 5–6 列（名称、状态、保护、最近确认、关注项）；`states`、MCP、实例/会话不放列表。筛选栏只保留状态、保护、清单（lifecycle）三类；身份别名不在列表筛选，未收敛身份走 `/attention`。列表按存在层级排序（运行中 → 已配置 → 已安装 → 未知/待复核），不在前端重排。分页使用服务端 `limit/offset`，`page/page_size` 写入 URL，筛选变化时回到第 1 页；不得先拉固定大页再在浏览器内切片。
+**UI**：资产页顶层为三个互斥 Tab——`当前资产`（ACTIVE 且无关注项）、`需关注`（WATCH 或存在 `attention_reasons`）、`已归档`（ARCHIVED）；侧栏“资产”徽章显示当前资产数。列表只渲染 6–7 列（名称、运行状态、防护状态、版本、实例/会话、最近确认、关注项）；运行状态列在 `freshness_notice` 非空时显示浅灰新鲜度副标，正常态不占标签位。筛选栏只保留运行状态、防护状态和“仅看数据过期或扫不全”勾选框；身份别名不在列表筛选，未收敛身份走 `/attention`。列表按存在层级排序（运行中 → 已就绪 → 仅安装 → 未识别/已消失），不在前端重排。分页使用服务端 `limit/offset`，`page/page_size/bucket` 写入 URL，筛选变化时回到第 1 页；不得先拉固定大页再在浏览器内切片。
 
 **合并行的保护语义**：`merge_agent_rows` 可能把框架行折叠进应用/容器实体。合并后的 `protection` 只能来自**该实体自身**的 Hook/覆盖证据；不得把某个依赖框架的 Hook 状态提升为整个应用“已保护”。无法确定时返回 `UNKNOWN`。  
 同理，`agent_status` 只能取该实体自身的投影；不得从依赖成员“取最大值”推断应用运行中。没有投影时返回 `null`，由 UI 显示“状态待确认”。
@@ -808,11 +820,11 @@ export interface OverviewView {
 | `hook_state` | `summary` | `reason` 示例 |
 | --- | --- | --- |
 | `ENFORCEMENT_VERIFIED` | `PROTECTED` | 已验证工具调用被前置阻断 |
-| `HOOK_OBSERVED` | `MONITOR_ONLY` | 已观测 Hook 事件，尚未验证强制阻断 |
+| `HOOK_OBSERVED` | `MONITOR_ONLY` | 已观测 Hook 事件，尚无强制阻断证据 |
 | `CONFIGURED` | `MONITOR_ONLY` | Hook 已配置，尚未观测到实际触发 |
 | `PARTIAL/CONFLICT` | 有遥测：`MONITOR_ONLY`；无遥测：`UNKNOWN` | Hook 配置不完整/冲突 |
 | `NOT_CONFIGURED` + 遥测（`telemetry_scope=asset`） | `MONITOR_ONLY` | 该资产被采集覆盖，仅监测 |
-| `NOT_CONFIGURED` + 遥测（仅 `telemetry_scope=global`） | `MONITOR_ONLY`，`reason` 标注“全局采集已开启，资产覆盖未确认” | 不得声称该资产被监测 |
+| `NOT_CONFIGURED` + 遥测（仅 `telemetry_scope=global`） | `MONITOR_ONLY`，`reason` 标注“全局采集已开启，资产级覆盖尚未建立” | 不得声称该资产被监测 |
 | `NOT_CONFIGURED` + 无遥测 | `UNPROTECTED` | 无 Hook 也无采集覆盖 |
 | `UNKNOWN` | `UNKNOWN` | 保护状态无法判断 |
 
@@ -1375,17 +1387,17 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 | # | 场景 | 期望 API | 期望 UI |
 | --- | --- | --- | --- |
-| 1 | Hook 配置完整，从未触发 | `protection.summary=MONITOR_ONLY`, `hook_state=CONFIGURED` | “仅监测（Hook 已配置，未验证阻断）” |
+| 1 | Hook 配置完整，从未触发 | `protection.summary=MONITOR_ONLY`, `hook_state=CONFIGURED` | “仅监测（Hook 已挂载，未触发）” |
 | 2 | 有前置阻断成功证据 | `summary=PROTECTED`, `hook_state=ENFORCEMENT_VERIFIED` | “已验证阻断” |
 | 3 | `agent_status=null`，有实例 | `running_unconfirmed+1` | “状态待确认”，不显示“运行中” |
 | 4 | `agent_status=UNKNOWN` | 状态原样 | 灰色“未知”，不显示红色故障 |
 | 4a | 没有任何安装证据 | `status_basis.installed=null` | “未知”，不显示“未安装” |
-| 4b | 本轮所在 scope 无法复核（docker 引擎不可达） | `presence=UNKNOWN`, `verification=FAILED/NOT_CHECKED`, `agent_status=last_known_status`, `status_basis.verified=false` + `unverified_reason`，实例 `status=unverified` | “已配置（未复核）”；不显示“运行中”，也不把实例算进运行数 |
-| 4b-1 | docker 深探测失联，但容器被枚举确认仍在（T2 降级复核） | `presence=PRESENT`, `verification=FAILED`, `reason_code=deep_probe_stalled`, `lifecycle=WATCH`, `agent_status=last_known_status`, `basis.running=false` | 可见，标“（未复核）”与中文降级理由；既不消失/归档，也不显示“运行中” |
-| 4c | 快照不属于其 owner scope 最近一次覆盖 | `verification=STALE`, `agent_status=last_known_status`, `snapshot_current=false`, `status_basis.stale=true` | “（未复核）”；不沿用上一轮的 `RUNNING` |
-| 4d | `presence=ABSENT` 且所需 scope 全部完整 | `lifecycle=ARCHIVED`, `removal_verdict=CONFIRMED` | 默认隐藏；`include_removed=true` 可见 |
-| 4e | `presence=ABSENT` 但 scope 不完整 | `lifecycle=WATCH`, `verification=NOT_CHECKED` | 可见，标“待复核” |
-| 5 | alias `AMBIGUOUS` | `entity_id=null`，claims `available=false` | “待复核”；不合并、不隐藏 |
+| 4b | 本轮所在 scope 无法复核（docker 引擎不可达） | `presence=UNKNOWN`, `verification=FAILED/NOT_CHECKED`, `agent_status=last_known_status`, `status_basis.verified=false` + `unverified_reason`，实例 `status=unverified` | 主徽章显示上次运行态 + 新鲜度副标“沿用上次结果”；不显示“运行中”，也不把实例算进运行数 |
+| 4b-1 | docker 深探测失联，但容器被枚举确认仍在（T2 降级复核） | `presence=PRESENT`, `verification=FAILED`, `reason_code=deep_probe_stalled`, `lifecycle=WATCH`, `agent_status=last_known_status`, `basis.running=false` | 进入“需关注”，显示新鲜度副标“本轮扫描失败”与中文降级理由；既不消失/归档，也不显示“运行中” |
+| 4c | 快照不属于其 owner scope 最近一次覆盖 | `verification=STALE`, `agent_status=last_known_status`, `snapshot_current=false`, `status_basis.stale=true` | 新鲜度副标“沿用上次扫描结果”；不沿用上一轮的 `RUNNING` |
+| 4d | `presence=ABSENT` 且所需 scope 全部完整 | `lifecycle=ARCHIVED`, `removal_verdict=CONFIRMED`（兼容列） | 默认隐藏；“已归档”Tab 可见 |
+| 4e | `presence=ABSENT` 但 scope 不完整 | `lifecycle=WATCH`, `verification=NOT_CHECKED` | 进入“需关注” |
+| 5 | alias `AMBIGUOUS` | `entity_id=null`，claims `available=false` | “身份冲突”；不合并、不隐藏 |
 | 6 | Coverage PARTIAL | attention `coverage_gap` | “覆盖不足”，不显示“不存在” |
 | 7 | `decision=allow`, `execution_status=failed` | 两字段独立 | “放行” + “执行失败” |
 | 8 | `decision=deny`, `execution_status=blocked_by_hook` | 两字段独立 | “已阻断” + “被 Hook 阻断” |
@@ -1498,7 +1510,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 - “未发现 = 不存在”——Coverage 不完整时只能说“未发现”。
 - “已删除”——`removal_verdict` 最多是“已确认不存在”。
 - “置信度 85%”——E1–E5 不是分数。
-- “自动合并”“同一资产”——`candidate/AMBIGUOUS` 只能显示“待关联/待复核”。
+- “自动合并”“同一资产”——`candidate/AMBIGUOUS` 只能显示“待关联/身份冲突”。
 - “扫描 60%”——同步扫描没有进度；只显示“扫描中”。
 - “已安装 Hook”作为“已保护”——Hook 配置只是配置。
 

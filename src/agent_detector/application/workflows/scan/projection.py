@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from agent_detector.infra.db.repositories.evidence_ledger import EvidenceLedger
 from agent_detector.application.workflows.scan.state_resolver import (ResolvedState, ScopeRef,
                                                        entity_context,
-                                                       removal_for, resolve)
+                                                       legacy_removal_verdict,
+                                                       resolve)
 from agent_detector.contracts.enums import AgentStatus  # noqa: F401 (re-exported)
 
 
@@ -49,7 +50,7 @@ def write_resolved(session: Session, state: ResolvedState, *,
                    hook_config_since: str | None = None) -> dict:
     """Persist an already-resolved state (scan_evidence resolves once)."""
     capability_tags = _capability_tags(session, state.entity_id)
-    verdict = removal_for(state)
+    verdict = legacy_removal_verdict(state)
     EvidenceLedger(session).upsert_snapshot(
         entity_id=state.entity_id, generation_id=generation_id,
         agent_status=state.agent_status, status_basis=state.basis,

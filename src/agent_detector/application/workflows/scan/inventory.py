@@ -331,7 +331,7 @@ class InventoryBuilder:
                 self._observe(
                     attr, presence=PRESENT, predicate="compose_membership",
                     reason=(f"compose 项目仍在（本轮枚举确认）：{project}，"
-                            "深探测失联未复核"),
+                            "深探测未完成"),
                     required=required, entity_kind="COMPOSE_DEPLOYMENT",
                     verification=FAILED, reason_code="deep_probe_stalled")
                 return
@@ -385,7 +385,7 @@ class InventoryBuilder:
                 # 容器内部。正存在性证据 + FAILED 标记，可见、待复核。
                 self._observe(
                     attr, presence=PRESENT, predicate="container_presence",
-                    reason="容器仍在（本轮枚举确认），深探测失联未复核",
+                    reason="容器仍在（本轮枚举确认），深探测未完成",
                     required=required, entity_kind="CONTAINER_DEPLOYMENT",
                     verification=FAILED, reason_code="deep_probe_stalled")
                 return
