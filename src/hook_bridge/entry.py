@@ -37,6 +37,10 @@ from hook_bridge.transport import DEFAULT_URL, TransportError, post_decision, re
 
 _DEFAULT_HTTP_TIMEOUT = 8.0
 
+# Clients whose contract is a process exit code, not stdout JSON. Kiro's
+# PreToolUse blocks only on exit 2 and returns stderr to the agent.
+_EXIT_CODE_AGENTS = {"kiro_cli"}
+
 # Platform response shapes for the failure path. The service owns the real
 # mapping (hooks/adapters); this table exists only so the bridge can answer
 # when the service is down, and must stay in sync with the adapters.
@@ -45,9 +49,18 @@ _FAILURE_RESPONSE = {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny" if decision == "block" else "allow",
         "permissionDecisionReason": f"[Agent Detector] {reason}"}},
-    "codex_cli": lambda decision, reason: {
-        "decision": "deny" if decision == "block" else "allow",
-        "reason": f"[Agent Detector] {reason}"},
+    "cline": lambda decision, reason: (
+        {"cancel": True,
+         "errorMessage": f"[Agent Detector] fail-closed: {reason}"}
+        if decision == "block" else {"cancel": False}),
+    "codex_cli": lambda decision, reason: (
+        {"decision": "block",
+         "reason": f"[Agent Detector] {reason}"}
+        if decision == "block" else {}),
+    "copilot_cli": lambda decision, reason: (
+        {"permissionDecision": "deny",
+         "permissionDecisionReason": f"[Agent Detector] {reason}"}
+        if decision == "block" else {}),
     "cursor": lambda decision, reason: {
         "permission": "deny" if decision == "block" else "allow",
         "user_message": f"Agent Detector 决策服务不可用：{reason}",
@@ -61,7 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="hook_bridge", add_help=True,
                                      description="Agent Detector hook bridge")
     parser.add_argument("--agent", default=None,
-                        help="agent type (claude_code / codex_cli / cursor)")
+                        help="agent type (claude_code / cline / codex_cli / "
+                             "cursor / copilot_cli / kiro_cli / opencode)")
+    parser.add_argument("--event", default=None,
+                        help="event name when the payload omits it "
+                             "(Copilot preToolUse/postToolUse)")
     parser.add_argument("--url", default=None)
     parser.add_argument("--runtime-file",
                         default=os.getenv("AGENT_DETECTOR_HOOK_RUNTIME_FILE"),
@@ -107,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(args, f"hook 载荷不是合法 JSON: {exc}")
     if not isinstance(payload, dict):
         return _fail(args, "hook 载荷不是对象")
+    if args.event and not payload.get("hook_event_name"):
+        payload["hook_event_name"] = args.event
     if args.dump_payload:
         print(json.dumps(payload, ensure_ascii=False)[:2000], file=sys.stderr)
 
@@ -122,9 +141,14 @@ def main(argv: list[str] | None = None) -> int:
     response = result.get("response")
     if not isinstance(response, dict):
         response = {}
-    print(json.dumps(response, ensure_ascii=False))
+    exit_code = int(result.get("exit_code") or 0)
+    stderr = str(result.get("stderr") or "")
+    if stderr:
+        print(stderr, file=sys.stderr)
+    if response:
+        print(json.dumps(response, ensure_ascii=False))
     _print_timing(args)
-    return 0
+    return exit_code
 
 
 def _print_timing(args) -> None:
@@ -139,9 +163,16 @@ def _print_timing(args) -> None:
 
 def _fail(args, reason: str) -> int:
     """Answer in the platform's own shape when the decision cannot be obtained."""
+    if args.agent in _EXIT_CODE_AGENTS:
+        print(f"[agent-detector] {reason}", file=sys.stderr)
+        return 0 if args.failure_mode == "allow" else 2
     render = _FAILURE_RESPONSE.get(args.agent or "", _DEFAULT_RESPONSE)
+    body = render(args.failure_mode, reason)
     print(f"[agent-detector] {reason}", file=sys.stderr)
-    print(json.dumps(render(args.failure_mode, reason), ensure_ascii=False))
+    # Codex's allow convention is an empty stdout with exit 0; printing "{}"
+    # would be parsed as a failed hook run.
+    if body:
+        print(json.dumps(body, ensure_ascii=False))
     _print_timing(args)
     return 0
 

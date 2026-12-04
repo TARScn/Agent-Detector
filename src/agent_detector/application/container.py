@@ -205,16 +205,21 @@ def build_container(engine) -> AppContainer:
     return AppContainer(engine)
 
 
-def create_default_container() -> AppContainer:
-    """Production container: DB + detached collector manager."""
+def create_default_container(db_path: Path | str | None = None) -> AppContainer:
+    """Production container: DB + detached collector manager.
+
+    ``db_path`` is the CLI's global ``--db`` override; ``None`` keeps the
+    configured ``DB_PATH``.
+    """
     from agent_detector.infra.config import COLLECTOR_STATUS_PATH, DB_PATH
     from agent_detector.infra.db.engine import make_engine
     from agent_detector.application.runtime.collector_process import (
         CollectorProcessManager)
 
+    path = Path(db_path) if db_path else DB_PATH
     return AppContainer(
-        make_engine(DB_PATH),
-        collector=CollectorProcessManager(DB_PATH),
+        make_engine(path),
+        collector=CollectorProcessManager(path),
         collector_status_path=COLLECTOR_STATUS_PATH)
 
 

@@ -136,6 +136,22 @@ def test_cursor_config_gets_a_version_field(home):
     assert result["written"] is True
 
 
+def test_codex_fragment_uses_event_matcher_handler_shape(home):
+    """Codex 0.167 只执行 event -> matcher -> hooks[] 里的 handler。"""
+    result = install("codex_cli", home=home, apply=True)
+    written = json.loads(
+        (home / ".codex" / "hooks.json").read_text(encoding="utf-8"))
+    entries = written["hooks"]["PreToolUse"]
+    ours = [entry for entry in entries if entry.get("__agentDetector")]
+    assert len(ours) == 1
+    assert ours[0]["matcher"] == "*"
+    handler = ours[0]["hooks"][0]
+    assert handler["type"] == "command"
+    assert "hook_bridge" in handler["command"]
+    assert "failClosed" not in handler and "command_windows" not in handler
+    assert result["written"] is True
+
+
 def test_fail_closed_flag_is_configurable(home):
     result = plan("claude_code", home=home, fail_closed=False)
     entries = result["merged"]["hooks"]["PreToolUse"]

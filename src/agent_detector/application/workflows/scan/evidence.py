@@ -348,7 +348,8 @@ def _mcp_ref_entity(ref, type_entity: dict[str, str]) -> str:
 
 
 _LEGACY_CLIENT_TYPE = {"claude_code": "claude_code", "cursor": "cursor",
-                       "codex_cli": "codex_cli"}
+                       "codex_cli": "codex_cli",
+                       "copilot_cli": "copilot_cli"}
 
 
 def _mcp_invoked_server_names(session) -> set[str]:

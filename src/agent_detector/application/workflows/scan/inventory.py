@@ -49,8 +49,12 @@ from agent_detector.infra.db.tables import (AgentInstanceRow, EntityAttributeRow
 # tell "never installed" from "was installed and disappeared".
 _HOOK_TRACE = {
     "claude_code": "~/.claude/settings.json",
+    "cline": "~/.cline/hooks",
     "codex_cli": "~/.codex/hooks.json",
+    "copilot_cli": "~/.copilot/hooks/agent-detector.json",
     "cursor": "~/.cursor/hooks.json",
+    "kiro_cli": "~/.kiro/hooks/agent-detector.json",
+    "opencode": "~/.config/opencode/plugins/agent-detector.js",
 }
 
 

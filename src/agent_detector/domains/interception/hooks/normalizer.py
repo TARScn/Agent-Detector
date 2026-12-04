@@ -26,6 +26,15 @@ def detect_agent_type(payload: dict) -> str | None:
         return "codex_cli"
     if "permission_mode" in hints or "transcript_path" in hints:
         return "claude_code"
+    if "toolcallid" in hints:
+        return "copilot_cli"
+    if "pretooluse" in hints or "posttooluse" in hints:
+        return "cline"
+    if "taskid" in hints and "workspaceroots" in hints:
+        return "cline"
+    if ("sessionid" in hints and "messageid" in hints and "tool" in hints
+            and "input" in hints):
+        return "opencode"
     if event in ("pretooluse", "posttooluse"):
         if payload.get("tool_name") in ("Bash", "Read", "Write", "Edit", "Glob", "Grep"):
             return "claude_code"
@@ -51,13 +60,14 @@ def describe_event(call: ToolCall) -> tuple[str, str]:
     normalized = tool.lower()
     command = call.command
     if normalized in ("bash", "shell", "powershell", "cmd", "local_shell",
-                      "execute_command", "run_command") and command:
+                      "execute_command", "run_command", "run_commands") and command:
         return "shell.exec", command
-    if normalized in ("read", "read_file", "get_file_contents"):
+    if normalized in ("read", "read_file", "read_files", "get_file_contents"):
         return "file.read", _first_path(call)
-    if normalized in ("write", "create_file", "str_replace_editor"):
+    if normalized in ("write", "create_file", "write_to_file", "str_replace_editor"):
         return "file.write", _first_path(call)
-    if normalized in ("edit", "multiedit", "replace_string_in_file", "apply_patch"):
+    if normalized in ("edit", "multiedit", "replace_in_file",
+                      "replace_string_in_file", "apply_patch"):
         return "file.edit", _first_path(call)
     if normalized.startswith("mcp__") or normalized == "mcp":
         return "mcp.call", tool
@@ -76,7 +86,8 @@ def mcp_server_name(tool_name: str | None) -> str | None:
 
 
 def _first_path(call: ToolCall) -> str:
-    for key in ("file_path", "filepath", "path", "notebook_path", "url"):
+    for key in ("file_path", "filepath", "filePath", "path", "notebook_path",
+                "url"):
         value = call.tool_input.get(key)
         if isinstance(value, str) and value:
             return value

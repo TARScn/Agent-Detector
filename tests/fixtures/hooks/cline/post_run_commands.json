@@ -1,0 +1,29 @@
+{
+  "clineVersion": "",
+  "timestamp": "2026-12-03T14:21:59.146Z",
+  "taskId": "conv_fixture",
+  "sessionContext": {"rootSessionId": "session_fixture"},
+  "workspaceRoots": ["/tmp/cline-hook-lab"],
+  "workspaceInfo": {"rootPath": "/tmp/cline-hook-lab", "hint": "cline-hook-lab"},
+  "userId": "fixture",
+  "agent_id": "agent_fixture",
+  "parent_agent_id": null,
+  "hookName": "tool_result",
+  "iteration": 1,
+  "tool_result": {
+    "id": "call_fixture",
+    "name": "run_commands",
+    "input": {"commands": ["ls -la /tmp/cline-hook-lab"]},
+    "output": [{"query": "ls -la /tmp/cline-hook-lab", "result": "total 0\n", "success": true}],
+    "durationMs": 19,
+    "startedAt": "2026-12-03T14:21:59.127Z",
+    "endedAt": "2026-12-03T14:21:59.146Z"
+  },
+  "postToolUse": {
+    "toolName": "run_commands",
+    "parameters": {"commands": "[\"ls -la /tmp/cline-hook-lab\"]"},
+    "result": "[{\"query\":\"ls -la /tmp/cline-hook-lab\",\"result\":\"total 0\\n\",\"success\":true}]",
+    "success": true,
+    "executionTimeMs": 19
+  }
+}

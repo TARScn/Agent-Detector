@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from agent_detector.contracts.enums import HookEvent, HookState, SupportLevel
 from agent_detector.contracts.models import PolicyVerdict, ToolCall
@@ -26,6 +26,15 @@ class HookSpec:
     config_format: str          # "claude_settings" | "codex_hooks" | "cursor_hooks"
     support: SupportLevel
     schema_verified: bool       # True only when checked against a real install
+    # ``merge`` edits one shared JSON file in place; ``dropin`` owns a single
+    # dedicated file (e.g. ~/.copilot/hooks/agent-detector.json) and never
+    # touches the user's other hook files; ``dropin_list`` is the same idea but
+    # the dedicated file's ``hooks`` key is a list of trigger entries (Kiro);
+    # ``plugin`` owns one generated module; ``script`` owns one executable file
+    # per event in a hooks directory (Cline).
+    config_mode: Literal["merge", "dropin", "dropin_list", "plugin",
+                         "script"] = "merge"
+    config_marker: str = ""
     docs_url: str = ""
     notes: str = ""
     events: tuple[HookEvent, ...] = (HookEvent.PRE_TOOL_USE,)

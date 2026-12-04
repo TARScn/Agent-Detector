@@ -1,14 +1,14 @@
 """Codex CLI hook adapter (design section 5.3).
 
-Config: ``%USERPROFILE%\\.codex\\hooks.json`` with a ``command_windows`` entry
-so the same hook works on Windows. Codex ships a PreToolUse lifecycle hook
-covering shell, ``apply_patch``, MCP and other local tools.
+Config: ``$CODEX_HOME/hooks.json`` (``~/.codex/hooks.json``), using the
+three-level shape Codex 0.167 expects: event -> matcher group -> handlers.
+Codex ships a PreToolUse lifecycle hook covering shell, ``apply_patch``, MCP
+and other local tools.
 
-**Schema status: unverified.** The OpenAI hook schema is versioned, and this
-adapter has not been checked against an installed Codex build — the UI reports
-it as 待验证 (``schema_verified = False``) and the installer writes a fragment
-only after the operator confirms the shape. Treat the response body below as
-the shape to *verify*, not as a guarantee.
+Codex has no PreToolUse "ask" verdict, so ASK maps to deny. On 0.167 the only
+working allow is an empty stdout with exit 0; a JSON ``approve`` is parsed but
+treated as a failed hook, and ``hookSpecificOutput`` is not honored. Deny is
+``{"decision": "block", "reason": ...}`` with a non-empty reason.
 """
 from __future__ import annotations
 
@@ -19,9 +19,21 @@ from agent_detector.contracts.models import PolicyVerdict, ToolCall
 from agent_detector.domains.interception.hooks.base import HookSpec
 from agent_detector.domains.interception.hooks.installer_support import MARKER
 
+# Codex supports allow/deny on PreToolUse. "ask" is not a wire value; a
+# policy that needs human confirmation fails closed instead of silently
+# letting the tool run.
 _DECISION_MAP = {Decision.ALLOW: "allow", Decision.AUDIT: "allow",
-                 Decision.ASK: "ask", Decision.DENY: "deny",
+                 Decision.ASK: "deny", Decision.DENY: "deny",
                  Decision.ERROR: "deny"}
+
+
+def _response(decision: str, reason: str) -> dict:
+    # Codex 0.167: allow = exit 0 with no stdout; deny = decision:block with a
+    # non-empty reason. "approve" is parsed but unsupported (failed run) and
+    # hookSpecificOutput is not honored by this build.
+    if decision == "allow":
+        return {}
+    return {"decision": "block", "reason": reason}
 
 
 class CodexAdapter:
@@ -32,9 +44,10 @@ class CodexAdapter:
         config_path="~/.codex/hooks.json",
         config_format="codex_hooks",
         support=SupportLevel.P0,
-        schema_verified=False,
+        schema_verified=True,
         docs_url="https://developers.openai.com/codex/hooks",
-        notes="Hook Schema 随版本变化：响应字段需按已安装版本核对；"
+        notes="已按 0.167.0 实测：allow 必须空 stdout + exit 0，deny 用 "
+              "decision:block + 非空 reason；approve 会被当作失败 Hook。"
               "Codex 官方说明部分执行路径可能绕过 Hook，不能当作完整安全边界。",
         events=(HookEvent.PRE_TOOL_USE,))
 
@@ -65,19 +78,20 @@ class CodexAdapter:
                         raw_event=str(payload.get("hook_event_name", "PreToolUse")))
 
     def response(self, verdict: PolicyVerdict, call: ToolCall | None = None) -> dict:
-        return {"decision": _DECISION_MAP.get(verdict.decision, "deny"),
-                "reason": f"[Agent Detector] {verdict.reason}"}
+        return _response(_DECISION_MAP.get(verdict.decision, "deny"),
+                         f"[Agent Detector] {verdict.reason}")
 
     def failure_response(self, reason: str, *, fail_closed: bool) -> dict:
-        return {"decision": "deny" if fail_closed else "allow",
-                "reason": f"[Agent Detector] {reason}"}
+        return _response("deny" if fail_closed else "allow",
+                         f"[Agent Detector] {reason}")
 
     def install_fragment(self, command: str, *, timeout: float,
                          fail_closed: bool) -> dict:
-        return {"type": "command", "command": command,
-                "command_windows": command,
-                "timeout": int(max(1, round(timeout))),
-                "failClosed": bool(fail_closed), MARKER: True}
+        # Codex 0.167 reads event -> matcher group -> handlers. A bare handler
+        # at the event level is ignored, so the group is part of the contract.
+        entry = {"type": "command", "command": command,
+                 "timeout": int(max(1, round(timeout)))}
+        return {"matcher": "*", "hooks": [entry], MARKER: True}
 
     def owns_entry(self, entry: dict) -> bool:
         if entry.get(MARKER):

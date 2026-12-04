@@ -1,0 +1,11 @@
+{
+  "tool": "shell",
+  "codemode": false,
+  "sessionID": "ses_fixture",
+  "agent": "build",
+  "messageID": "msg_fixture",
+  "id": "call_fixture_error",
+  "input": {"command": "false"},
+  "status": "error",
+  "error": {"message": "exit code 1"}
+}

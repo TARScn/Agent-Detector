@@ -7,12 +7,22 @@ be intercepted — the product says so instead of pretending otherwise.
 """
 from __future__ import annotations
 
-from agent_detector.domains.interception.hooks import ClaudeCodeAdapter, CodexAdapter, CursorAdapter
+from agent_detector.domains.interception.hooks import (ClaudeCodeAdapter,
+                                                       ClineAdapter,
+                                                       CodexAdapter,
+                                                       CopilotCliAdapter,
+                                                       CursorAdapter,
+                                                       KiroCliAdapter,
+                                                       OpenCodeAdapter)
 
 ADAPTERS = {
     "claude_code": ClaudeCodeAdapter(),
+    "cline": ClineAdapter(),
     "codex_cli": CodexAdapter(),
+    "copilot_cli": CopilotCliAdapter(),
     "cursor": CursorAdapter(),
+    "kiro_cli": KiroCliAdapter(),
+    "opencode": OpenCodeAdapter(),
 }
 
 
@@ -26,7 +36,9 @@ def get_adapter(agent_type: str):
     # adapter keys so an installed Agent is never reported as "unknown" just
     # because its rule id is spelled differently.
     aliases = {"codex": "codex_cli", "claude": "claude_code",
-               "claude-code": "claude_code", "cursor_agent": "cursor"}
+               "claude-code": "claude_code", "cursor_agent": "cursor",
+               "copilot": "copilot_cli", "github-copilot": "copilot_cli",
+               "cline_cli": "cline", "kiro": "kiro_cli"}
     return ADAPTERS.get(aliases.get(key, ""))
 
 

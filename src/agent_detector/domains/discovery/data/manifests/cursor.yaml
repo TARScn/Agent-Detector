@@ -17,6 +17,8 @@ docs: https://cursor.com/docs/hooks
 notes:
   - 首期只接入 beforeShellExecution 与 beforeMCPExecution。
   - Cursor 内部未经过检查点的文件操作无法提前阻断。
+  - 2026.12 起主命令改为 agent，安装器仍保留 cursor-agent 软链；判定 installed
+    依赖 ~/.local/share/cursor-agent 与 cursor-agent 路径，避免通用名 agent 误报。
 
 identity_steps:
   - id: bin_link
@@ -25,6 +27,12 @@ identity_steps:
     confidence: 0.85
     params: {paths: ["~/.local/bin/cursor-agent"], kind: any,
              evidence: install}
+
+  - id: bin_agent
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.7
+    params: {paths: ["~/.local/bin/agent"], kind: any, evidence: install}
 
   - id: versions_unix
     tool: fs_stat
@@ -52,7 +60,7 @@ identity_steps:
     provides: [running]
     confidence: 0.85
     params:
-      executable_names: [cursor-agent, cursor-agent.exe]
+      executable_names: [cursor-agent, cursor-agent.exe, cursor-agent-sea]
       cmdline_tokens:
         - "cursor-agent/versions"
         - "local/cursor-agent"
@@ -89,6 +97,17 @@ version_steps:
     confidence: 0.7
     params:
       paths: ["~/.local/bin/cursor-agent"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+  - id: ver_agent
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      paths: ["~/.local/bin/agent"]
       argv: ["--version"]
       pattern: '(\d+\.\d+\.\d+)'
 

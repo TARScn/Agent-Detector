@@ -201,7 +201,8 @@ def _serve(args, engine, app_factory=None) -> int:
         return EXIT_ERROR
     print(f"Agent Detector 控制台： http://{host}:{port}  （Ctrl+C 退出）")
     print(f"Hook 决策接口：{runtime['url']}（Token: {runtime['token_file']}）")
-    uvicorn.run(app_factory(), host=host, port=port, log_level="info")
+    uvicorn.run(app_factory(db_path=getattr(args, "db", None)),
+                host=host, port=port, log_level="info")
     return EXIT_OK
 
 
@@ -537,7 +538,7 @@ def _hooks(args, engine) -> int:
         for result in results:
             status = "OK" if result.get("ok") else "FAIL"
             print(f"{result.get('agent_type', '-'):<14} {status:<4} "
-                  f"decision={result.get('decision', '-'):<6} "
+                  f"decision={result.get('decision') or '-':<6} "
                   f"latency={result.get('latency_ms', '-')}ms")
             if result.get("error"):
                 print(f"    error: {result['error']}")

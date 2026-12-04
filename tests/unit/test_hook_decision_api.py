@@ -64,10 +64,15 @@ def test_allowed_call_is_recorded_without_an_alert(client, services):
     assert alerts == []
 
 
-def test_ask_decision_is_passed_through_as_ask(client):
+def test_ask_decision_is_passed_through_as_ask(client, services):
     body = decide(client, pre_tool_use("npm install -g typescript")).json()
     assert body["decision"] == "ask"
     assert body["response"]["hookSpecificOutput"]["permissionDecision"] == "ask"
+    with Session(services.engine) as session:
+        events = BehaviorEventRepository(session).list_events(source="native_hook")
+    assert events[0]["decision"] == "ask"
+    # ask has no one to confirm in a non-interactive run, so it is a block.
+    assert events[0]["execution_status"] == "blocked_by_hook"
 
 
 def test_missing_token_is_rejected(client):
@@ -175,3 +180,21 @@ def test_secret_material_is_redacted_before_storage(client, services):
         blobs += wal_path.read_bytes()
     assert secret.encode() not in blobs
     assert pat.encode() not in blobs
+
+def test_kiro_deny_carries_exit_code_and_stderr(client):
+    payload = {"hook_event_name": "PreToolUse", "session_id": "kiro-1",
+               "cwd": "D:/Project-K", "tool_name": "shell",
+               "tool_input": {"command": r"rm -rf D:\ImportantData"}}
+    body = decide(client, payload, agent_type="kiro_cli").json()
+    assert body["decision"] == "deny"
+    assert body["response"] == {}
+    assert body["exit_code"] == 2
+    assert "受保护" in body["stderr"]
+
+
+def test_kiro_allow_is_silent_exit_zero(client):
+    payload = pre_tool_use("git status", session="kiro-2")
+    body = decide(client, payload, agent_type="kiro_cli").json()
+    assert body["decision"] == "allow"
+    assert body["exit_code"] == 0
+    assert body["stderr"] == ""

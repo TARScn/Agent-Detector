@@ -1,0 +1,85 @@
+# =============================================================================
+# Google Antigravity CLI（单文件 agy）
+# =============================================================================
+# 安装器只落一个 ~/.local/bin/agy；运行态与配置在 ~/.gemini 下。
+# Hook 符号（hooks.json / HooksPanel）在二进制中存在，但激活路径尚未按登录态
+# 核对，因此 protect 保持 PLANNED。
+# =============================================================================
+kind: agent_manifest
+id: antigravity
+asset_key: antigravity
+name: Google Antigravity CLI
+vendor: Google
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [agy, antigravity-cli]
+capabilities: {discovery: P1, monitor: P1, protect: PLANNED}
+docs: https://antigravity.google/
+notes:
+  - 单文件二进制，无 Node/Python 运行时依赖。
+  - 运行态目录是 ~/.gemini/antigravity-cli，共享 MCP 配置在 ~/.gemini/config/mcp_config.json。
+  - 未登录时只能识别安装与目录，模型/账号信息要等 sign-in 后才可见。
+
+identity_steps:
+  - id: bin_agy
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.9
+    params: {paths: ["~/.local/bin/agy"], kind: any, evidence: install}
+
+  - id: state_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.gemini/antigravity-cli"], kind: dir, evidence: file}
+
+  - id: config_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.gemini/config/config.json"], kind: any, evidence: file}
+
+  - id: mcp_config
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.7
+    params: {paths: ["~/.gemini/config/mcp_config.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [agy]
+      cmdline_tokens: [".local/bin/agy"]
+
+version_steps:
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.8
+    params:
+      paths: ["~/.local/bin/agy"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.gemini/config/mcp_config.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

@@ -1,0 +1,112 @@
+# =============================================================================
+# Cline CLI（cline）
+# =============================================================================
+# npm 包 cline 的终端 Agent；配置与状态在 ~/.cline，provider 凭据在
+# data/settings/providers.json，MCP 在 data/settings/cline_mcp_settings.json。
+# Hook 是 ~/.cline/hooks 下的可执行事件脚本（PreToolUse / PostToolUse），
+# 不是 JSON 配置；安装器按托管标记写入并校验 SHA-256。
+# =============================================================================
+kind: agent_manifest
+id: cline
+asset_key: cline
+name: Cline CLI
+vendor: Cline
+asset_type: AGENT_CLIENT
+revision: 1
+aliases: [cline, cline-cli]
+capabilities: {discovery: P1, monitor: P1, protect: P0}
+hook_adapter: cline
+docs: https://docs.cline.bot/cli
+notes:
+  - npm 安装入口是 ~/.npm-global/bin/cline。
+  - providers.json 里可读 provider 的 model/baseUrl；支持任意 OpenAI 兼容端点。
+  - 3.0.76 实测：Hook 目录 ~/.cline/hooks，文件名即事件名，cancel=true 阻断。
+
+identity_steps:
+  - id: npm_install
+    tool: npm_package
+    provides: [installed]
+    confidence: 0.9
+    params: {package: "cline"}
+
+  - id: bin_npm
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.85
+    params: {paths: ["~/.npm-global/bin/cline"], kind: any,
+             evidence: install}
+
+  - id: config_dir
+    tool: fs_stat
+    provides: [installed]
+    confidence: 0.8
+    params: {paths: ["~/.cline"], kind: dir, evidence: file}
+
+  - id: providers_json
+    tool: fs_stat
+    provides: [configured]
+    confidence: 0.8
+    params: {paths: ["~/.cline/data/settings/providers.json"], kind: any,
+             evidence: file}
+
+  - id: live_process
+    tool: process_match
+    provides: [running]
+    confidence: 0.85
+    params:
+      executable_names: [cline]
+      cmdline_tokens: [".npm-global/bin/cline"]
+
+version_steps:
+  - id: ver_npm
+    tool: npm_package
+    provides: [version]
+    source: package-metadata
+    confidence: 0.9
+    params: {package: "cline"}
+
+  - id: ver_cli
+    tool: cli_version_probe
+    when: installed
+    provides: [version]
+    source: installer-metadata
+    confidence: 0.7
+    params:
+      paths: ["~/.npm-global/bin/cline"]
+      argv: ["--version"]
+      pattern: '(\d+\.\d+\.\d+)'
+
+enrichers:
+  - id: llm_providers
+    tool: structured_llm_extract
+    when: any_present
+    params:
+      sources:
+        - path: "~/.cline/data/settings/providers.json"
+          format: json
+          fields:
+            model: "providers.*.settings.model"
+            base_url: "providers.*.settings.baseUrl"
+            provider_id: "providers.*.settings.provider"
+
+  - id: mcp_user
+    tool: structured_mcp_extract
+    when: always
+    params:
+      sources:
+        - path: "~/.cline/data/settings/cline_mcp_settings.json"
+          format: json
+          entries:
+            - {key_chain: [mcpServers], scope: user}
+
+  - id: hook_state
+    tool: hook_config_inspect
+    when: any_present
+    params: {adapter: cline}
+
+confidence:
+  base: 0.5
+  installed: 0.2
+  configured: 0.2
+  running: 0.25
+  cap: 0.9

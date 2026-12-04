@@ -270,7 +270,13 @@ class PolicyVerdict:
 
     @property
     def blocked(self) -> bool:
+        # "definitely blocked" for alerts/state: ask is a confirmation flow.
         return self.decision in (Decision.DENY, Decision.ERROR)
+
+    @property
+    def blocks_execution(self) -> bool:
+        # Without an interactive approval channel, ask must not execute.
+        return self.decision in (Decision.DENY, Decision.ERROR, Decision.ASK)
 
 
 __all__ = [
