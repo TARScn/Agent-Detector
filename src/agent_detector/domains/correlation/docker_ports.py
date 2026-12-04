@@ -42,7 +42,9 @@ class DockerPortResolver:
         self._cache_seconds = max(1.0, cache_seconds)
         self._enabled = DOCKER_ENABLED if enabled is None else enabled
         self._bindings: list[DockerPortBinding] = []
-        self._loaded_at = 0.0
+        # -inf, not 0.0: time.monotonic() can be below the cache TTL on a
+        # freshly booted host, which would suppress the very first load.
+        self._loaded_at = float("-inf")
         self._cache: dict[tuple[str, int, str], tuple[float, DockerPortBinding | None]] = {}
 
     def resolve(self, host_ip: str, host_port: int,
