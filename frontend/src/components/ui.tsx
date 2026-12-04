@@ -1,6 +1,26 @@
 import type { ReactNode } from "react";
-import { Loading } from "tdesign-react";
+import { Loading, Tooltip } from "tdesign-react";
 import { ErrorCircleIcon, InfoCircleIcon } from "tdesign-icons-react";
+
+/** Label with the same hover treatment used by the settings page. */
+export function HintLabel({ label, hint }: { label: ReactNode; hint?: string }) {
+  const content = (
+    <span className="hint-label">
+      <span className="hint-label-text">{label}</span>
+    </span>
+  );
+  if (!hint) return content;
+  return (
+    <Tooltip
+      content={hint}
+      placement="top-left"
+      showArrow={false}
+      delay={[300, 0]}
+    >
+      {content}
+    </Tooltip>
+  );
+}
 
 export type Tone =
   | "success"
@@ -82,6 +102,7 @@ export function KpiCard({
 
 export function SectionCard({
   title,
+  hint,
   subtitle,
   extra,
   children,
@@ -89,6 +110,7 @@ export function SectionCard({
   flush = false,
 }: {
   title?: ReactNode;
+  hint?: string;
   subtitle?: ReactNode;
   extra?: ReactNode;
   children: ReactNode;
@@ -100,7 +122,20 @@ export function SectionCard({
       {title ? (
         <div className="card-head">
           <div>
-            <h2>{title}</h2>
+            <h2>
+              {hint ? (
+                <Tooltip
+                  content={hint}
+                  placement="top-left"
+                  showArrow={false}
+                  delay={[300, 0]}
+                >
+                  <span className="card-title-with-hint">{title}</span>
+                </Tooltip>
+              ) : (
+                title
+              )}
+            </h2>
             {subtitle ? <div className="card-subtitle">{subtitle}</div> : null}
           </div>
           {extra ? <div className="card-extra">{extra}</div> : null}

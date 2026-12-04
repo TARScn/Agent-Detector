@@ -1585,6 +1585,72 @@ details.ledger > .card-body {
   background: #fff;
 }
 
+/* Hover hints and collectors list */
+.hint-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: default;
+}
+
+.hint-label-text {
+  min-width: 0;
+}
+
+.collector-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.collector-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(150px, 220px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 4px 0;
+}
+
+.collector-row + .collector-row {
+  border-top: 1px solid #f0f1f3;
+}
+
+.collector-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.collector-sub {
+  color: var(--text-4);
+  font-size: 11px;
+}
+
+.collector-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collector-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collector-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-self: end;
+}
+
 /* Settings */
 .settings {
   display: flex;
@@ -1616,15 +1682,6 @@ details.ledger > .card-body {
   color: var(--text);
   font-size: 13px;
   cursor: default;
-}
-
-.setting-hint {
-  flex: 0 0 auto;
-  color: var(--text-4);
-}
-
-.setting-label:hover .setting-hint {
-  color: var(--brand);
 }
 
 .setting-control {
@@ -1831,6 +1888,17 @@ details.ledger > .card-body {
   .setting-status {
     justify-content: flex-start;
     text-align: left;
+  }
+
+  .collector-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 12px 0;
+  }
+
+  .collector-detail {
+    grid-column: 1 / -1;
+    white-space: normal;
   }
 }
 

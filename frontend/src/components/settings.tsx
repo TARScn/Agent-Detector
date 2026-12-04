@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Tooltip } from "tdesign-react";
-import { ChevronDownIcon, InfoCircleIcon } from "tdesign-icons-react";
+import { ChevronDownIcon } from "tdesign-icons-react";
 import { Tag } from "./ui";
 
 /**
@@ -9,12 +9,7 @@ import { Tag } from "./ui";
  * itself carries no prose.
  */
 export function SettingLabel({ label, hint }: { label: string; hint?: string }) {
-  const content = (
-    <span className="setting-label">
-      <span>{label}</span>
-      {hint ? <InfoCircleIcon size="14px" className="setting-hint" /> : null}
-    </span>
-  );
+  const content = <span className="setting-label">{label}</span>;
   if (!hint) return content;
   return (
     <Tooltip
