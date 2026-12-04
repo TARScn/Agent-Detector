@@ -47,6 +47,12 @@ class AgentListResponse(Loose):
     matrix_errors: list[str] = Field(default_factory=list)
 
 
+class AgentMutationResponse(Loose):
+    entity_id: str
+    lifecycle: str | None = None
+    deleted: bool = False
+
+
 class AgentDetailResponse(AgentRow):
     pass
 

@@ -5,16 +5,41 @@ import json
 
 from sqlalchemy.orm import Session
 
-from agent_detector.application.queries.errors import NotFoundError
+from agent_detector.application.queries.errors import ConflictError, NotFoundError
 from agent_detector.application.queries.evidence_query import (
     claims_for_entity, coverage_for_entity, entity_or_404, relations_for_entity)
 from agent_detector.application.queries.protection import attach_protection
+from agent_detector.infra.db.repositories.agent_lifecycle_repository import (
+    AgentLifecycleRepository)
 from agent_detector.infra.db.repositories.behavior_event_repository import BehaviorEventRepository
 from agent_detector.infra.db.repositories.claim_repository import ClaimRepository
 from agent_detector.infra.db.repositories.component_repository import ComponentRepository
 from agent_detector.infra.db.repositories.entity_repository import EntityRepository
 from agent_detector.infra.db.repositories.mcp_repository import McpConfigRefRepository
 from agent_detector.infra.db.tables import EntityAttributeRow
+
+# Inventory order: stronger presence evidence first (running > configured >
+# installed > unknown), then review state and evidence quality. Archived rows
+# always sink to the end, even when include_removed=true.
+_AGENT_STATUS_ORDER = {
+    "RUNNING": 0, "CONFIGURED": 1, "INSTALLED": 2, "UNKNOWN": 3}
+_LIFECYCLE_ORDER = {"ACTIVE": 0, "WATCH": 1, "ARCHIVED": 2}
+_VERIFICATION_ORDER = {
+    "VERIFIED": 0, "PARTIAL": 1, "FAILED": 2, "NOT_CHECKED": 3, "STALE": 4}
+_PRESENCE_ORDER = {"PRESENT": 0, "UNKNOWN": 1, "ABSENT": 2}
+
+
+def _agent_sort_key(item: dict) -> tuple:
+    lifecycle = item.get("lifecycle")
+    return (
+        1 if lifecycle == "ARCHIVED" else 0,
+        _AGENT_STATUS_ORDER.get(item.get("agent_status"), 9),
+        _LIFECYCLE_ORDER.get(lifecycle, 9),
+        _VERIFICATION_ORDER.get(item.get("verification"), 9),
+        _PRESENCE_ORDER.get(item.get("presence"), 9),
+        (item.get("name") or "").casefold(),
+        item.get("entity_id") or "",
+    )
 
 
 def list_agents(session: Session, services, *, q: str | None = None,
@@ -34,11 +59,37 @@ def list_agents(session: Session, services, *, q: str | None = None,
         protection=protection, alias_status=alias_status, origin=origin,
         lifecycle=lifecycle, verification=verification,
         needs_verification=needs_verification)]
-    items.sort(key=lambda item: (item.get("name") or "").casefold())
+    items.sort(key=_agent_sort_key)
     total = len(items)
     return {"items": items[offset:offset + limit], "total": total,
             "limit": limit, "offset": offset,
             "matrix_errors": services.matrix.errors}
+
+
+def archive_agent(session: Session, entity_id: str) -> dict:
+    """Hide an entity from the default inventory until it is deleted."""
+    if EntityRepository(session).get_agent(entity_id) is None:
+        raise NotFoundError("未找到该 Agent 实体")
+    if not AgentLifecycleRepository(session).archive(entity_id):
+        raise NotFoundError("未找到该 Agent 实体")
+    return {"entity_id": entity_id, "lifecycle": "ARCHIVED"}
+
+
+def delete_agent(session: Session, services, entity_id: str) -> dict:
+    """Hard-delete an archived entity and its entity-owned evidence."""
+    row = EntityRepository(session).get_agent(entity_id)
+    if row is None:
+        raise NotFoundError("未找到该 Agent 实体")
+    if row.get("lifecycle") != "ARCHIVED":
+        raise ConflictError("只能删除已归档的资产")
+    if not services.scan_lock.acquire(blocking=False):
+        raise ConflictError("扫描进行中，请稍后删除")
+    try:
+        if not AgentLifecycleRepository(session).delete(entity_id):
+            raise NotFoundError("未找到该 Agent 实体")
+    finally:
+        services.scan_lock.release()
+    return {"entity_id": entity_id, "deleted": True}
 
 
 def agent_detail(session: Session, services, entity_id: str) -> dict:
@@ -197,6 +248,7 @@ def _claims_summary(session: Session, entity_id: str) -> dict:
             "conflicts": [], "by_predicate": summary["by_predicate"]}
 
 
-__all__ = ["list_agents", "agent_detail", "instances_for_entity",
+__all__ = ["list_agents", "archive_agent", "delete_agent", "agent_detail",
+           "instances_for_entity",
            "sessions_for_entity", "events_for_entity", "evidence_for_entity",
            "mcp_for_entity", "mcp_claims"]

@@ -73,6 +73,14 @@ def test_offset_rejects_cursor_mix(client, engine):
     assert streamed["total_matches"] is None  # cursor mode skips the count
 
 
+def test_cursor_exact_page_has_no_next_cursor(client, engine):
+    for index in range(2):
+        _insert_event(engine, observed_at=f"2026-11-{10 + index:02d}T00:00:00+00:00")
+    payload = client.get("/api/v1/events", params={"limit": 2}).json()
+    assert len(payload["items"]) == 2
+    assert payload["next_before_id"] is None
+
+
 def test_retention_roundtrip_and_purge(tmp_path):
     engine = make_engine(tmp_path / "db.sqlite3")
     assert get_retention_days(engine) == BEHAVIOR_RETENTION_DAYS

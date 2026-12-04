@@ -96,6 +96,9 @@ _ADDITIVE_COLUMNS.setdefault("entity_attributes", {})["inventory_kind"] = (
     "VARCHAR(16) DEFAULT 'agent'")
 _ADDITIVE_COLUMNS.setdefault("entity_attributes", {})["listening_ports_json"] = (
     "TEXT DEFAULT '[]'")
+# Manual inventory override: ARCHIVED survives later scan projections.
+_ADDITIVE_COLUMNS.setdefault("entity_attributes", {})["manual_lifecycle"] = (
+    "VARCHAR(16)")
 
 # V1.3: orthogonal state dimensions + per-scope freshness on snapshots.
 _ADDITIVE_COLUMNS.setdefault("entity_snapshots", {}).update({

@@ -132,6 +132,10 @@ class EntityRepository:
         reason_code = view.reason_code
         last_known = view.last_known_status
         status_basis = view.status_basis
+        manual_archived = getattr(attr, "manual_lifecycle", None) == "ARCHIVED"
+        if manual_archived:
+            lifecycle = "ARCHIVED"
+            reason_code = "manual_archive"
         row = {
             "entity_id": attr.entity_id,
             "entity_kind": entity.entity_kind if entity else "UNKNOWN",
@@ -150,7 +154,8 @@ class EntityRepository:
             "verification": verification,
             "lifecycle": lifecycle,
             "reason_code": reason_code,
-            "reason": status_basis.get("reason") or "",
+            "reason": "手动归档" if manual_archived
+                      else status_basis.get("reason") or "",
             "last_known_status": last_known,
             "status_basis": status_basis,
             "verified_scopes": (_json(snapshot.verified_scopes_json, [])

@@ -23,15 +23,20 @@ def list_events(services, *, limit: int = 100, source: str | None = None,
         raise InvalidQueryError("offset 不能与 before_id/after_id 同时使用")
     if before_id is not None and after_id is not None:
         raise InvalidQueryError("before_id 与 after_id 不能同时使用")
-    with services.session() as session:
-        repo = BehaviorEventRepository(session)
+    with services.session() as context:
+        repo = BehaviorEventRepository(context)
+        # One extra row is enough to know whether another page exists; the
+        # public limit stays a page size, not a probe budget.
+        probe_limit = min(int(limit) + 1, 500)
         items = repo.list_events(
-            limit=limit, source=source, agent_label=agent_label,
+            limit=probe_limit, source=source, agent_label=agent_label,
             asset_id=asset_id, event_type=event_type, session_id=session_id,
             risk_level=risk_level, decision=decision,
             execution_status=execution_status, since=since, until=until,
             before_id=before_id, after_id=after_id, entity_id=entity_id,
             offset=offset)
+        has_more = len(items) > limit
+        items = items[:limit]
         total_matches = (repo.count_events(
             source=source, agent_label=agent_label, asset_id=asset_id,
             event_type=event_type, session_id=session_id,
@@ -40,9 +45,9 @@ def list_events(services, *, limit: int = 100, source: str | None = None,
             entity_id=entity_id)
             if not (before_id or after_id) else None)
     next_before = (items[-1]["id"]
-                   if (after_id is None and len(items) == limit) else None)
+                   if (after_id is None and has_more and items) else None)
     next_after = (items[-1]["id"]
-                  if (after_id is not None and len(items) == limit) else None)
+                  if (after_id is not None and has_more and items) else None)
     return {"items": items, "total": len(items),
             "total_matches": total_matches, "offset": offset,
             "next_before_id": next_before, "next_after_id": next_after}

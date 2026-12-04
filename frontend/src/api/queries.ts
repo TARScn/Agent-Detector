@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -37,6 +38,7 @@ export function useAgents(filters: AgentFilters) {
   return useQuery({
     queryKey: ["agents", filters],
     queryFn: () => api.agents(filters),
+    placeholderData: keepPreviousData,
     staleTime: 15_000,
   });
 }
@@ -50,19 +52,38 @@ export function useAgent(entityId: string | undefined) {
   });
 }
 
-export function useAgentClaims(entityId: string | undefined, enabled = true) {
-  return useQuery({
-    queryKey: ["agent", entityId, "claims"],
-    queryFn: () => api.agentClaims(entityId as string, true),
-    enabled: Boolean(entityId) && enabled,
-    staleTime: 30_000,
+export function useArchiveAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (entityId: string) => api.archiveAgent(entityId),
+    onSuccess: (_result, entityId) => {
+      queryClient.invalidateQueries({ queryKey: ["agent", entityId] });
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
   });
 }
 
-export function useAgentCoverage(entityId: string | undefined, enabled = true) {
+export function useDeleteAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (entityId: string) => api.deleteAgent(entityId),
+    onSuccess: (_result, entityId) => {
+      queryClient.removeQueries({ queryKey: ["agent", entityId] });
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["overview"] });
+    },
+  });
+}
+
+export function useAgentClaims(
+  entityId: string | undefined,
+  enabled = true,
+  limit = 20,
+) {
   return useQuery({
-    queryKey: ["agent", entityId, "coverage"],
-    queryFn: () => api.agentCoverage(entityId as string),
+    queryKey: ["agent", entityId, "claims", limit],
+    queryFn: () => api.agentClaims(entityId as string, true, limit),
     enabled: Boolean(entityId) && enabled,
     staleTime: 30_000,
   });
@@ -86,12 +107,14 @@ export function useAgentRelations(entityId: string | undefined, enabled = true) 
   });
 }
 
-export function useEvents(filters: EventFilters) {
-  return useQuery({
-    queryKey: ["events", filters],
-    queryFn: () => api.events(filters),
+export function useInfiniteEvents(filters: EventFilters, pageSize = 50) {
+  return useInfiniteQuery({
+    queryKey: ["events", "infinite", filters, pageSize],
+    queryFn: ({ pageParam }) =>
+      api.events({ ...filters, limit: pageSize, before_id: pageParam }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_before_id ?? undefined,
     staleTime: 5_000,
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -104,12 +127,24 @@ export function useEvent(eventId: number | null | undefined) {
   });
 }
 
-export function useAlerts(params: { status?: string; risk_level?: string }) {
+export function useAlerts(params: {
+  status?: string;
+  risk_level?: string;
+  page: number;
+  pageSize: number;
+}) {
   return useQuery({
     queryKey: ["alerts", params],
-    queryFn: () => api.alerts({ ...params, limit: 200 }),
+    queryFn: () =>
+      api.alerts({
+        status: params.status,
+        risk_level: params.risk_level,
+        limit: params.pageSize,
+        offset: (params.page - 1) * params.pageSize,
+      }),
+    placeholderData: keepPreviousData,
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: params.page === 1 ? 15_000 : false,
   });
 }
 

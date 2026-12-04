@@ -1,5 +1,5 @@
 import type { EventView } from "../api/types";
-import { DECISION, EXECUTION, RISK, SOURCE_LABEL, clock, text } from "../lib/format";
+import { DECISION, EXECUTION, RISK, SOURCE_LABEL, text, time } from "../lib/format";
 import { Tag } from "./ui";
 
 export function EventTable({
@@ -39,7 +39,7 @@ export function EventTable({
               className={onSelect ? "clickable" : ""}
               onClick={() => onSelect?.(event)}
             >
-              <td className="muted mono">{clock(event.observed_at)}</td>
+              <td className="muted mono">{time(event.observed_at)}</td>
               <td>
                 <div className="agent-cell">
                   <span className={`agent-dot ${unattributed ? "agent-dot-muted" : ""}`} />

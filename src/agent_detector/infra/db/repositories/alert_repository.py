@@ -63,12 +63,11 @@ class AlertRepository:
             self._session.flush()
         return row.id
 
-    def list_alerts(self, limit: int = 100, status: str | None = None,
-                    risk_level: str | None = None,
-                    entity_id: str | None = None,
-                    event_id: int | None = None,
-                    offset: int = 0) -> list[dict]:
-        statement = select(SecurityAlertRow)
+    @staticmethod
+    def _filtered(statement, *, status: str | None = None,
+                  risk_level: str | None = None,
+                  entity_id: str | None = None,
+                  event_id: int | None = None):
         if status:
             statement = statement.where(SecurityAlertRow.status == status)
         if risk_level:
@@ -77,9 +76,30 @@ class AlertRepository:
             statement = statement.where(SecurityAlertRow.entity_id == entity_id)
         if event_id is not None:
             statement = statement.where(SecurityAlertRow.event_id == event_id)
+        return statement
+
+    def list_alerts(self, limit: int = 100, status: str | None = None,
+                    risk_level: str | None = None,
+                    entity_id: str | None = None,
+                    event_id: int | None = None,
+                    offset: int = 0) -> list[dict]:
+        statement = self._filtered(
+            select(SecurityAlertRow), status=status, risk_level=risk_level,
+            entity_id=entity_id, event_id=event_id)
         statement = statement.order_by(SecurityAlertRow.id.desc()).offset(
             max(0, int(offset))).limit(min(max(int(limit), 1), 500))
         return [self._to_dict(row) for row in self._session.scalars(statement)]
+
+    def count_alerts(self, *, status: str | None = None,
+                     risk_level: str | None = None,
+                     entity_id: str | None = None,
+                     event_id: int | None = None) -> int:
+        """Filtered total for the same predicate set as ``list_alerts``."""
+        statement = self._filtered(
+            select(func.count()).select_from(SecurityAlertRow),
+            status=status, risk_level=risk_level, entity_id=entity_id,
+            event_id=event_id)
+        return int(self._session.scalar(statement) or 0)
 
     def get_alert(self, alert_id: int) -> dict | None:
         row = self._session.get(SecurityAlertRow, alert_id)

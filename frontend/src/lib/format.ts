@@ -151,6 +151,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   poll: "进程采样",
   netmon: "网络调用",
   scan: "扫描",
+  discovery: "资产扫描",
+  legacy_discovery: "历史扫描",
+  mcp: "MCP 扫描",
 };
 
 export const PREDICATE_LABEL: Record<string, string> = {
@@ -160,11 +163,81 @@ export const PREDICATE_LABEL: Record<string, string> = {
   installed: "已安装",
   product_identity: "产品身份",
   component_identity: "组件身份",
-  agent_capability: "Agent 能力",
+  component_presence: "组件存在",
+  component_installed: "组件安装",
   component_configured: "组件配置",
+  component_running: "组件运行",
+  compose_membership: "Compose 归属",
+  container_presence: "容器存在",
+  entity_presence: "资产存在",
+  agent_capability: "Agent 能力",
+  hook_configured: "Hook 配置",
   framework_installed: "框架安装",
+  framework_execution: "框架执行",
   process_correlated: "MCP 进程关联",
   protocol_verified: "MCP 协议验证",
+  protocol_tool_call: "协议工具调用",
+};
+
+/** Evidence classes are categories, never a score (contract C8). */
+export const EVIDENCE_CLASS_LABEL: Record<string, { label: string; hint: string }> = {
+  E1: { label: "声明线索", hint: "依赖声明或名称匹配，不能单独证明安装或运行" },
+  E2: { label: "静态确认", hint: "磁盘安装、配置项、可执行文件等可核验事实" },
+  E3: { label: "身份拓扑", hint: "进程、端口或容器归属已被证明" },
+  E4: { label: "系统操作", hint: "Sysmon / eBPF / Hook bridge 观察到的操作事实" },
+  E5: { label: "精确调用", hint: "可信工具、框架或协议调用被实际观察" },
+};
+
+export const VERIFICATION_METHOD_LABEL: Record<string, string> = {
+  scan_rule: "规则匹配",
+  package_metadata: "安装包元数据",
+  config_probe: "配置探测",
+  process_evidence: "进程取证",
+  capability_rule: "能力规则",
+  static_reconfirm: "静态复核",
+  hook_config: "Hook 配置",
+  hook_observed: "Hook 观测",
+  mcp_config: "MCP 配置",
+  mcp_protocol_probe: "MCP 协议探测",
+  execution_evidence: "执行实证",
+  service_endpoint: "服务端点",
+  process_correlation: "进程关联",
+  scan_listen_port: "监听端口扫描",
+  verified_session: "会话验证",
+  runtime_trace: "运行时跟踪",
+  protocol_trace: "协议跟踪",
+};
+
+export const CAPABILITY_LABEL: Record<string, string> = {
+  AGENT_CAPABLE: "具备 Agent 能力",
+  AI_RELATED: "AI 相关资产",
+  AGENT_EXECUTION_OBSERVED: "已观测到 Agent 执行",
+};
+
+export const ASSET_TYPE_LABEL: Record<string, string> = {
+  AGENT_CLIENT: "Agent 客户端",
+  AGENT_RUNTIME: "Agent 运行时",
+  AGENT_SERVICE: "Agent 服务",
+  AGENT_PLATFORM: "Agent 平台",
+  MCP_SERVER: "MCP 服务",
+  LLM_SERVICE: "模型服务",
+  AI_APPLICATION: "AI 应用",
+  UNKNOWN: "其他",
+};
+
+/** Coverage has five states; DISABLED means the scope is configured off. */
+export const COVERAGE_STATUS: Record<string, { label: string; tone: string }> = {
+  COMPLETE: { label: "完整", tone: "success" },
+  PARTIAL: { label: "部分覆盖", tone: "warning" },
+  FAILED: { label: "失败", tone: "danger" },
+  NOT_RUN: { label: "未运行", tone: "neutral" },
+  DISABLED: { label: "未启用", tone: "neutral" },
+};
+
+export const VERSION_SOURCE_LABEL: Record<string, string> = {
+  "installer-metadata": "安装器元数据",
+  "package-metadata": "包元数据",
+  unknown: "未知",
 };
 
 export const COVERAGE_SCOPE_LABEL: Record<string, string> = {
@@ -194,45 +267,65 @@ export function percent(value: number, total: number): string {
   return `${Math.round((value / total) * 100)}%`;
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** Every timestamp shown in the console carries the full calendar date. */
 export function time(iso: string | null | undefined): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return (
+    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ` +
+    `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+  );
 }
 
-export function clock(iso: string | null | undefined): string {
+/** Compact axis label: full date and year, seconds omitted to avoid clutter. */
+export function axisTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-export function relative(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
-  if (seconds < 60) return "刚刚";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
-  if (seconds < 86400 * 30) return `${Math.floor(seconds / 86400)} 天前`;
-  return time(iso);
+  return (
+    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ` +
+    `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+  );
 }
 
 export function shortId(value: string | null | undefined, length = 12): string {
   if (!value) return "—";
   return value.length > length ? `${value.slice(0, length)}…` : value;
+}
+
+/** Collapse the user's home prefix so evidence paths stay readable. */
+export function shortPath(value: string | null | undefined): string {
+  if (!value) return "—";
+  const collapsed = value
+    .replace(/^[A-Za-z]:\\Users\\[^\\]+/i, "~")
+    .replace(/^\/Users\/[^/]+/, "~")
+    .replace(/^\/home\/[^/]+/, "~");
+  return collapsed.replace(/\\/g, "/");
+}
+
+export function evidenceClassLabel(value: string | null | undefined): string {
+  return EVIDENCE_CLASS_LABEL[value || ""]?.label || text(value);
+}
+
+export function verificationMethodLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return VERIFICATION_METHOD_LABEL[value] || SOURCE_LABEL[value] || value;
+}
+
+export function coverageStatusLabel(value: string | null | undefined): string {
+  return COVERAGE_STATUS[value || ""]?.label || text(value);
+}
+
+export function scopeLabel(scopeType: string, scopeKey: string): string {
+  if (scopeType === "product_rule") {
+    return `${scopeKey} 产品规则`;
+  }
+  return COVERAGE_SCOPE_LABEL[scopeType] || scopeType;
 }
 
 export function toneForRisk(value: string | null | undefined): string {

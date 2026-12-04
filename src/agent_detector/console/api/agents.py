@@ -7,6 +7,7 @@ from agent_detector.application.queries import agent_query
 from agent_detector.console.api.deps import (Services, get_container)
 from agent_detector.console.api.responses import (AgentDetailResponse,
                                                   AgentListResponse,
+                                                  AgentMutationResponse,
                                                   ItemsResponse, McpResponse)
 
 router = APIRouter(prefix="/api/v1", tags=["agents"])
@@ -45,6 +46,24 @@ def list_agents(
 def agent_detail(entity_id: str, services: Services = Depends(_services)):
     with services.session() as session:
         return agent_query.agent_detail(session, services, entity_id)
+
+
+@router.post("/agents/{entity_id}/archive",
+             response_model=AgentMutationResponse)
+def archive_agent(entity_id: str, services: Services = Depends(_services)):
+    with services.session() as session:
+        result = agent_query.archive_agent(session, entity_id)
+        session.commit()
+    return result
+
+
+@router.delete("/agents/{entity_id}",
+               response_model=AgentMutationResponse)
+def delete_agent(entity_id: str, services: Services = Depends(_services)):
+    with services.session() as session:
+        result = agent_query.delete_agent(session, services, entity_id)
+        session.commit()
+    return result
 
 
 @router.get("/agents/{entity_id}/instances", response_model=ItemsResponse)

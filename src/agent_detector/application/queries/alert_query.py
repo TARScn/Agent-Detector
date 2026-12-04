@@ -14,8 +14,11 @@ def list_alerts(services, *, limit: int = 100, offset: int = 0,
         items = repository.list_alerts(
             limit=limit, status=status, risk_level=risk_level,
             entity_id=entity_id, event_id=event_id, offset=offset)
+        total = repository.count_alerts(
+            status=status, risk_level=risk_level, entity_id=entity_id,
+            event_id=event_id)
         stats = repository.stats()
-    return {"items": items, "total": len(items), "stats": stats,
+    return {"items": items, "total": total, "stats": stats,
             "limit": limit, "offset": offset}
 
 

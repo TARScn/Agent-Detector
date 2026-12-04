@@ -31,6 +31,9 @@ class EntityAttributeRow(Base):
     capabilities_json: Mapped[str] = mapped_column(Text, default="{}")
     inventory_kind: Mapped[str] = mapped_column(String(16), default="agent")
     status: Mapped[str] = mapped_column(String(24), default="active")
+    # Operator override that survives later scans: ARCHIVED hides the entity
+    # from the default inventory until it is explicitly deleted.
+    manual_lifecycle: Mapped[str | None] = mapped_column(String(16))
     first_seen_at: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
     last_seen_at: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
 

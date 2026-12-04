@@ -122,6 +122,24 @@ export interface paths {
         get: operations["agent_detail_api_v1_agents__entity_id__get"];
         put?: never;
         post?: never;
+        /** Delete Agent */
+        delete: operations["delete_agent_api_v1_agents__entity_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{entity_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive Agent */
+        post: operations["archive_agent_api_v1_agents__entity_id__archive_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -896,6 +914,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AgentMutationResponse */
+        AgentMutationResponse: {
+            /** Entity Id */
+            entity_id: string;
+            /** Lifecycle */
+            lifecycle?: string | null;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** AgentRow */
         AgentRow: {
             /** Entity Id */
@@ -1650,6 +1682,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_agent_api_v1_agents__entity_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_agent_api_v1_agents__entity_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMutationResponse"];
                 };
             };
             /** @description Validation Error */

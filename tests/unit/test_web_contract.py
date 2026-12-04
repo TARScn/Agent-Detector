@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from agent_detector.infra.db.tables import (AgentInstanceRow, ClaimEvidenceRow,
@@ -11,10 +12,11 @@ from agent_detector.infra.db.tables import (AgentInstanceRow, ClaimEvidenceRow,
                                            ComponentRow, CoveragePredicateStatusRow,
                                            CoverageScopeRow, EndpointRow,
                                            EntityAliasRow, EntityAttributeRow,
+                                           EntityKeyRow, EntityLocationRow,
                                            EntityRow, EntitySnapshotRow,
                                            ObservationRow, RelationRow,
-                                           RuleRevisionRow, SecurityAlertRow,
-                                           utc_now_iso)
+                                           RemovalCandidateRow, RuleRevisionRow,
+                                           SecurityAlertRow, utc_now_iso)
 
 
 def _seed(services):
@@ -277,6 +279,141 @@ def test_alerts_detail_and_event_filter(client, services):
     assert payload["items"][0]["entity_id"] == "ent-1"
     alert_id = payload["items"][0]["id"]
     assert client.get(f"/api/v1/alerts/{alert_id}").json()["id"] == alert_id
+
+
+def test_alert_pagination_uses_filtered_total(client, services):
+    _seed(services)
+    stamp = utc_now_iso()
+    with Session(services.engine) as session:
+        session.add(SecurityAlertRow(
+            risk_level="critical", decision="deny", status="open",
+            agent_label="Claude Code", entity_id="ent-1", event_id=2,
+            title="第二条未处理告警", reason="test", created_at=stamp))
+        session.add(SecurityAlertRow(
+            risk_level="low", decision="audit", status="acknowledged",
+            agent_label="n8n", entity_id="ent-2", event_id=3,
+            title="已确认低风险告警", reason="test", created_at=stamp))
+        session.commit()
+
+    first = client.get(
+        "/api/v1/alerts?status=open&limit=1&offset=0").json()
+    second = client.get(
+        "/api/v1/alerts?status=open&limit=1&offset=1").json()
+    assert first["total"] == 2
+    assert second["total"] == 2
+    assert len(first["items"]) == 1
+    assert len(second["items"]) == 1
+    assert first["items"][0]["id"] != second["items"][0]["id"]
+    assert client.get(
+        "/api/v1/alerts?risk_level=critical").json()["total"] == 1
+
+
+def test_agent_pagination_returns_distinct_pages(client, services):
+    _seed(services)
+    first = client.get("/api/v1/agents?limit=1&offset=0").json()
+    second = client.get("/api/v1/agents?limit=1&offset=1").json()
+    assert first["total"] == 2
+    assert second["total"] == 2
+    assert first["items"][0]["entity_id"] != second["items"][0]["entity_id"]
+
+
+def test_agents_sorted_by_presence_strength(client, services):
+    """Stronger existence evidence wins over the alphabetical name order."""
+    stamp = utc_now_iso()
+    rows = (
+        ("order-unknown", "Alpha Unknown", "UNKNOWN", "WATCH"),
+        ("order-installed", "Bravo Installed", "INSTALLED", "ACTIVE"),
+        ("order-configured", "Charlie Configured", "CONFIGURED", "ACTIVE"),
+        ("order-running", "Zulu Running", "RUNNING", "ACTIVE"),
+    )
+    with Session(services.engine) as session:
+        for entity_id, name, status, lifecycle in rows:
+            session.add(EntityRow(entity_id=entity_id,
+                                  entity_kind="PRODUCT_INSTALL",
+                                  scope_key="host"))
+            session.add(EntityAttributeRow(
+                entity_id=entity_id, agent_type="test_product", name=name,
+                version="1.0.0", version_source="unknown", origin="host",
+                status="active", first_seen_at=stamp, last_seen_at=stamp,
+                inventory_kind="agent"))
+            session.add(EntitySnapshotRow(
+                entity_id=entity_id, generation_id=1, agent_status=status,
+                status_basis_json="{}", hook_state="UNKNOWN",
+                removal_verdict="NONE", presence="PRESENT",
+                verification="VERIFIED", lifecycle=lifecycle,
+                last_known_status=status, coverage_summary_json="{}"))
+        session.commit()
+
+    items = client.get("/api/v1/agents?limit=100").json()["items"]
+    assert [item["entity_id"] for item in items] == [
+        "order-running", "order-configured", "order-installed",
+        "order-unknown"]
+
+
+def test_archive_hides_entity_and_survives_next_snapshot(client, services):
+    _seed(services)
+    response = client.post("/api/v1/agents/ent-1/archive")
+    assert response.status_code == 200
+    assert response.json()["entity_id"] == "ent-1"
+    assert response.json()["lifecycle"] == "ARCHIVED"
+
+    detail = client.get("/api/v1/agents/ent-1").json()
+    assert detail["lifecycle"] == "ARCHIVED"
+    assert detail["reason_code"] == "manual_archive"
+    default = client.get("/api/v1/agents").json()
+    assert [item["entity_id"] for item in default["items"]] == ["ent-2"]
+    archived = client.get(
+        "/api/v1/agents?lifecycle=ARCHIVED&include_removed=true").json()
+    assert [item["entity_id"] for item in archived["items"]] == ["ent-1"]
+
+    stamp = utc_now_iso()
+    with Session(services.engine) as session:
+        session.add(EntitySnapshotRow(
+            entity_id="ent-1", generation_id=2, agent_status="RUNNING",
+            status_basis_json="{}", hook_state="UNKNOWN",
+            removal_verdict="NONE", presence="PRESENT",
+            verification="VERIFIED", lifecycle="ACTIVE",
+            last_known_status="RUNNING", coverage_summary_json="{}",
+            projected_at=stamp))
+        session.commit()
+    assert client.get("/api/v1/agents/ent-1").json()["lifecycle"] == "ARCHIVED"
+
+
+def test_delete_requires_archive_and_removes_owned_rows(client, services):
+    _seed(services)
+    assert client.delete("/api/v1/agents/ent-1").status_code == 409
+
+    client.post("/api/v1/agents/ent-1/archive")
+    with services.scan_lock:
+        assert client.delete("/api/v1/agents/ent-1").status_code == 409
+
+    response = client.delete("/api/v1/agents/ent-1")
+    assert response.status_code == 200
+    assert response.json()["entity_id"] == "ent-1"
+    assert response.json()["deleted"] is True
+    assert client.get("/api/v1/agents/ent-1").status_code == 404
+    assert client.get("/api/v1/agents").json()["total"] == 1
+
+    with Session(services.engine) as session:
+        for model, column in (
+                (EntityAttributeRow, EntityAttributeRow.entity_id),
+                (EntityRow, EntityRow.entity_id),
+                (EntitySnapshotRow, EntitySnapshotRow.entity_id),
+                (EntityAliasRow, EntityAliasRow.entity_id),
+                (EntityKeyRow, EntityKeyRow.entity_id),
+                (EntityLocationRow, EntityLocationRow.entity_id),
+                (AgentInstanceRow, AgentInstanceRow.entity_id),
+                (ClaimRow, ClaimRow.subject_ref),
+                (ComponentRelationRow, ComponentRelationRow.entity_id),
+                (EndpointRow, EndpointRow.owner_entity_id),
+                (RemovalCandidateRow, RemovalCandidateRow.entity_id)):
+            assert session.scalar(
+                select(func.count()).select_from(model).where(
+                    column == "ent-1")) == 0, model.__tablename__
+        assert session.scalar(select(func.count()).select_from(
+            ClaimEvidenceRow).where(
+                ClaimEvidenceRow.claim_id == "clm-1")) == 0
+        assert session.get(EntityAttributeRow, "ent-2") is not None
 
 
 def test_telemetry_health_contract(client, services):

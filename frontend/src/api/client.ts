@@ -4,7 +4,6 @@ import type {
   AlertView,
   CapabilitiesView,
   ClaimsResponse,
-  CoverageView,
   EventView,
   HookPlanResponse,
   HooksResponse,
@@ -167,15 +166,27 @@ export const api = {
     ),
   agent: (entityId: string) =>
     request<AgentDetail>(`/agents/${encodeURIComponent(entityId)}`),
-  agentClaims: (entityId: string, includeObservations = true) =>
+  archiveAgent: (entityId: string) =>
+    request<{ entity_id: string; lifecycle: string }>(
+      `/agents/${encodeURIComponent(entityId)}/archive`,
+      { method: "POST" },
+    ),
+  deleteAgent: (entityId: string) =>
+    request<{ entity_id: string; deleted: boolean }>(
+      `/agents/${encodeURIComponent(entityId)}`,
+      { method: "DELETE" },
+    ),
+  agentClaims: (
+    entityId: string,
+    includeObservations = true,
+    limit = 20,
+  ) =>
     request<ClaimsResponse>(
       `/agents/${encodeURIComponent(entityId)}/claims${query({
         include_observations: includeObservations,
-        limit: 100,
+        limit,
       })}`,
     ),
-  agentCoverage: (entityId: string) =>
-    request<CoverageView>(`/agents/${encodeURIComponent(entityId)}/coverage`),
   agentRelations: (entityId: string) =>
     request<RelationsResponse>(`/agents/${encodeURIComponent(entityId)}/relations`),
   agentMcp: (entityId: string) =>
@@ -203,9 +214,14 @@ export const api = {
       body: JSON.stringify({ values }),
     }),
 
-  alerts: (params: { status?: string; risk_level?: string; limit?: number } = {}) =>
+  alerts: (params: {
+    status?: string;
+    risk_level?: string;
+    limit?: number;
+    offset?: number;
+  } = {}) =>
     request<{ items: AlertView[]; total: number; stats: Record<string, unknown> }>(
-      `/alerts${query({ limit: 200, ...params })}`,
+      `/alerts${query(params)}`,
     ),
   alert: (alertId: number) => request<AlertView>(`/alerts/${alertId}`),
   updateAlert: (alertId: number, status: string) =>

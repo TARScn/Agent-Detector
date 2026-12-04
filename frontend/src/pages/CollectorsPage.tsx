@@ -11,7 +11,7 @@ import {
   SectionCard,
   Tag,
 } from "../components/ui";
-import { CHANNEL_STATE, HEALTH_STATE, relative, time } from "../lib/format";
+import { CHANNEL_STATE, HEALTH_STATE, time } from "../lib/format";
 
 const INSTALL_STATE: Record<string, { label: string; tone: string }> = {
   INSTALLED: { label: "已安装", tone: "success" },
@@ -186,7 +186,7 @@ export function CollectorsPage() {
           <span>{health?.basis?.join("；") || "尚未读取到采集状态"}</span>
         </div>
         <span className="muted">
-          最近事件 {relative(health?.last_event_at)}
+          最近事件 {time(health?.last_event_at)}
           {health?.last_event_age_seconds
             ? ` · ${health.last_event_age_seconds}s 前`
             : ""}
