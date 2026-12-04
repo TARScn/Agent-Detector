@@ -6,6 +6,9 @@ an explicit fake home.
 from __future__ import annotations
 
 import json
+import os
+import shlex
+import subprocess
 
 from agent_detector.contracts.enums import HookState
 from agent_detector.domains.interception.hooks.installer import (bridge_command, events_for, inspect, install,
@@ -160,10 +163,15 @@ def test_fail_closed_flag_is_configurable(home):
 
 def test_bridge_command_uses_dash_s_and_runtime_file(tmp_path):
     runtime = tmp_path / "hook-runtime.json"
-    command = bridge_command(python=r"C:\Program Files\Python\python.exe",
+    interpreter = r"C:\Program Files\Python\python.exe"
+    command = bridge_command(python=interpreter,
                              agent_type="claude_code",
                              runtime_file=str(runtime), timeout=15)
-    assert command.startswith('"C:\\Program Files\\Python\\python.exe"')
+    if os.name == "nt":
+        expected_prefix = subprocess.list2cmdline([interpreter])
+    else:
+        expected_prefix = shlex.quote(interpreter)
+    assert command.startswith(expected_prefix)
     assert " -S " in command
     assert "hook_bridge" in command and "entry.py" in command
     assert "--agent claude_code" in command

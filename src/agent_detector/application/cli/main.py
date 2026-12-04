@@ -402,8 +402,9 @@ def _channels(args, engine) -> int:
     print(f"sysmon  : {'available' if sysmon.available else 'unavailable'} "
           f"({sysmon.reason or sysmon.channel})")
     if sysmon.archiving:
+        fallback = "<盘符>:\\Sysmon"
         print("          警告: 当前 Sysmon 配置仍含 FileDelete(23)，被删文件正被复制到 "
-              f"{', '.join(sysmon.archive_dirs) or '<盘符>:\\Sysmon'}")
+              f"{', '.join(sysmon.archive_dirs) or fallback}")
         print("          修复: sysmon64.exe -c configs\\sysmon.xml"
               "（只用 FileDeleteDetected=26）")
     elif sysmon.archive_dirs:

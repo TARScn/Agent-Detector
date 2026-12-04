@@ -29,7 +29,7 @@ import threading
 import time
 import xml.etree.ElementTree as ElementTree
 from collections import deque
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -451,7 +451,7 @@ def sysmon_archive_dirs() -> tuple[str, ...]:
                         is_dir = entry.is_dir(follow_symlinks=False)
                     except OSError:
                         is_dir = True  # attributes unreadable: assume the archive dir
-                    path = os.path.join(root, entry.name)
+                    path = str(PureWindowsPath(root) / entry.name)
                     if is_dir and _archive_dir_reports_data(path):
                         found.append(path)
                     break
