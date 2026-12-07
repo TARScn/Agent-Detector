@@ -10,6 +10,7 @@ is not atomic across processes: both can pass the check and one then fails
 with "table ... already exists". Initialization therefore retries benign
 already-exists errors; the loser simply re-checks and finds the winner's DDL.
 """
+import logging
 import sqlite3
 import time
 from pathlib import Path
@@ -19,6 +20,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
 from agent_detector.infra.db.tables import Base
+
+logger = logging.getLogger(__name__)
 
 _BENIGN_INIT_RACE = ("already exists", "duplicate column name")
 _INIT_RETRIES = 4
@@ -246,6 +249,33 @@ def _migrate_policy_baseline(connection) -> None:
         "enabled = COALESCE(override_enabled, base_enabled, enabled)")
 
 
+def _apply_connection_pragmas(cursor) -> None:
+    """Connection-scoped pragmas; a busy database must not kill the opener."""
+    # busy_timeout must be in place first: switching a brand-new database
+    # to WAL takes a brief exclusive lock and otherwise fails immediately
+    # when two processes open it at the same moment.
+    cursor.execute("PRAGMA busy_timeout=10000")
+    # auto_vacuum is a persistent file property: a new database picks it up
+    # here, while an older NONE database only switches after the maintenance
+    # VACUUM. Re-applying it takes a write lock, so a long-running writer (a
+    # scan reading Docker images for minutes) can hold it past busy_timeout.
+    # Never take the process down for a mode the file already stores.
+    try:
+        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
+    except sqlite3.OperationalError as exc:
+        logger.warning("auto_vacuum pragma skipped: %s", exc)
+    # Keep the WAL sidecar bounded once checkpoints start truncating.
+    cursor.execute("PRAGMA journal_size_limit=16777216")
+    for attempt in range(5):
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower() or attempt == 4:
+                raise
+            time.sleep(0.1 * (attempt + 1))
+
+
 def make_engine(db_path) -> Engine:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -254,24 +284,10 @@ def make_engine(db_path) -> Engine:
     @event.listens_for(engine, "connect")
     def _pragmas(dbapi_connection, _record):
         cursor = dbapi_connection.cursor()
-        # busy_timeout must be in place first: switching a brand-new database
-        # to WAL takes a brief exclusive lock and otherwise fails immediately
-        # when two processes open it at the same moment.
-        cursor.execute("PRAGMA busy_timeout=10000")
-        # Applies immediately on a new database; on an existing NONE database
-        # the mode only changes after the one-time VACUUM in maintenance.
-        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
-        # Keep the WAL sidecar bounded once checkpoints start truncating.
-        cursor.execute("PRAGMA journal_size_limit=16777216")
-        for attempt in range(5):
-            try:
-                cursor.execute("PRAGMA journal_mode=WAL")
-                break
-            except sqlite3.OperationalError as exc:
-                if "locked" not in str(exc).lower() or attempt == 4:
-                    raise
-                time.sleep(0.1 * (attempt + 1))
-        cursor.close()
+        try:
+            _apply_connection_pragmas(cursor)
+        finally:
+            cursor.close()
 
     _init_schema(engine)
     ensure_schema(engine)

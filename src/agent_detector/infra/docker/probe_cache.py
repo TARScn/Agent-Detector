@@ -37,18 +37,31 @@ class ProbeCacheStore(Protocol):
 
 
 class RepositoryStore:
-    """Adapter exposing ``DockerProbeCacheRepository`` as a ProbeCacheStore."""
+    """Adapter exposing the probe-cache repository as a ProbeCacheStore.
 
-    def __init__(self, repo):
-        self._repo = repo
+    Every operation runs in its own short session. A scan can spend minutes
+    inside Docker calls; keeping one write transaction open for that long
+    would lock the collector and the hook decision path out of SQLite.
+    """
+
+    def __init__(self, session_factory):
+        self._session_factory = session_factory
 
     def get(self, key: str, *, ttl_s: float) -> dict[str, Any] | None:
-        return self._repo.lookup(key, ttl_s=ttl_s)
+        from agent_detector.infra.db.repositories.docker_probe_cache import (
+            DockerProbeCacheRepository)
+        with self._session_factory() as session:
+            return DockerProbeCacheRepository(session).lookup(key, ttl_s=ttl_s)
 
     def put(self, key: str, *, engine_key: str, image_id: str, kind: str,
             spec: str, payload: dict[str, Any]) -> None:
-        self._repo.save(key, engine_key=engine_key, image_id=image_id,
-                        kind=kind, spec=spec, payload=payload)
+        from agent_detector.infra.db.repositories.docker_probe_cache import (
+            DockerProbeCacheRepository)
+        with self._session_factory() as session:
+            DockerProbeCacheRepository(session).save(
+                key, engine_key=engine_key, image_id=image_id,
+                kind=kind, spec=spec, payload=payload)
+            session.commit()
 
 
 class DictProbeCacheStore:
