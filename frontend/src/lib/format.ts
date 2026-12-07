@@ -165,6 +165,7 @@ export const ALERT_STATUS: Record<string, { label: string; tone: string }> = {
 
 export const CHANNEL_STATE: Record<string, { label: string; tone: string }> = {
   RUNNING: { label: "运行中", tone: "success" },
+  STARTING: { label: "启动中", tone: "info" },
   STANDBY: { label: "备用", tone: "info" },
   STOPPED: { label: "未运行", tone: "neutral" },
   UNAVAILABLE: { label: "不可用", tone: "neutral" },

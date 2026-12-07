@@ -51,7 +51,12 @@ def _sysmon_preflight(service, log_path) -> None:
 
 
 def _path_preflight(service, log_path) -> None:
-    path = Path(log_path) if log_path else service.log_path
+    if log_path:
+        path = Path(log_path)
+    elif service is not None:
+        path = service.log_path
+    else:
+        raise CollectorUnavailable("no log path configured")
     try:
         with path.open("r", encoding="utf-8", errors="replace"):
             pass

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DialogPlugin, MessagePlugin } from "tdesign-react";
 import { CloseIcon, PlayCircleIcon, RefreshIcon, ServerIcon } from "tdesign-icons-react";
 import { useChannelControl, useHookInstall, useHookPlan, useHookUninstall, useHooks, useTelemetry } from "../api/queries";
@@ -57,6 +57,7 @@ export function CollectorsPage() {
   const control = useChannelControl();
   const [preview, setPreview] = useState<HookPlanResponse | null>(null);
   const [previewMode, setPreviewMode] = useState<"install" | "uninstall">("install");
+  const [starting, setStarting] = useState<string | null>(null);
 
   const health = telemetry.data?.health;
   const healthSpec = HEALTH_STATE[health?.state || "UNKNOWN"];
@@ -65,21 +66,46 @@ export function CollectorsPage() {
     (channel) => channel.control === "behavior" && channel.state === "RUNNING",
   );
 
+  // The collector publishes its status a moment after the spawn returns;
+  // keep the card in "启动中" until telemetry reports it RUNNING.
+  useEffect(() => {
+    if (!starting) return;
+    const channel = (telemetry.data?.channels || []).find(
+      (item) => item.id === starting,
+    );
+    if (channel?.state === "RUNNING") setStarting(null);
+  }, [telemetry.data, starting]);
+
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setTimeout(() => setStarting(null), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [starting]);
+
   const startChannel = (channel: ChannelView) => {
     const controlKind = channel.control as "monitor" | "behavior";
-    const doStart = () =>
+    const doStart = () => {
+      setStarting(channel.id);
       control.mutate(
         { control: controlKind, id: channel.id, action: "start" },
         {
-          onSuccess: () =>
+          onSuccess: () => {
             MessagePlugin.success(
               activeBehavior && activeBehavior.id !== channel.id && controlKind === "behavior"
-                ? `已切换至 ${channel.name}`
-                : "已启动",
-            ),
-          onError: (error) => MessagePlugin.error((error as Error).message),
+                ? `正在切换至 ${channel.name}`
+                : `${channel.name} 启动中`,
+            );
+            // The child writes its status shortly after spawn; refetch once
+            // instead of waiting for the 15s telemetry poll.
+            window.setTimeout(() => telemetry.refetch(), 1500);
+          },
+          onError: (error) => {
+            setStarting(null);
+            MessagePlugin.error((error as Error).message);
+          },
         },
       );
+    };
     if (controlKind === "behavior" && activeBehavior && activeBehavior.id !== channel.id) {
       const dialog = DialogPlugin.confirm({
         header: "切换行为通道",
@@ -233,7 +259,9 @@ export function CollectorsPage() {
         {telemetry.data?.channels.length ? (
           <div className="collector-list">
             {telemetry.data.channels.map((channel) => {
-              const spec = CHANNEL_STATE[channel.state] || CHANNEL_STATE.UNKNOWN;
+              const isStarting = starting === channel.id && channel.state !== "RUNNING";
+              const spec = CHANNEL_STATE[isStarting ? "STARTING" : channel.state]
+                || CHANNEL_STATE.UNKNOWN;
               return (
                 <div className="collector-row" key={channel.id}>
                   <div className="collector-main">
@@ -258,11 +286,13 @@ export function CollectorsPage() {
                       <button
                         type="button"
                         className="link-button"
-                        disabled={control.isPending}
+                        disabled={control.isPending || starting !== null}
                         title={
-                          channel.state === "RUNNING"
-                            ? "停止该采集通道"
-                            : "启动该采集通道"
+                          isStarting
+                            ? "正在等待通道就绪"
+                            : channel.state === "RUNNING"
+                              ? "停止该采集通道"
+                              : "启动该采集通道"
                         }
                         onClick={() =>
                           channel.state === "RUNNING"
@@ -270,7 +300,11 @@ export function CollectorsPage() {
                             : startChannel(channel)
                         }
                       >
-                        {channel.state === "RUNNING" ? "停止" : "启动"}
+                        {isStarting
+                          ? "启动中"
+                          : channel.state === "RUNNING"
+                            ? "停止"
+                            : "启动"}
                       </button>
                     ) : (
                       <span className="muted">—</span>

@@ -76,6 +76,33 @@ def test_broken_channel_raises_before_spawn(tmp_path):
     assert manager.status()["running"] is False
 
 
+def test_preflight_uses_the_channel_default_log_without_a_service(
+        tmp_path, monkeypatch):
+    from agent_detector.domains.monitoring.collectors.registry import COLLECTOR_SPECS
+
+    seen = {}
+
+    class _Spec:
+        default_log = tmp_path / "tetragon-events.json"
+
+        @staticmethod
+        def preflight(service, log_path):
+            seen["log_path"] = log_path
+
+    monkeypatch.setitem(COLLECTOR_SPECS, "tetragon", _Spec())
+    _manager(tmp_path)._preflight("tetragon", None)
+
+    assert seen["log_path"] == str(tmp_path / "tetragon-events.json")
+
+
+def test_path_preflight_without_service_is_a_channel_error():
+    from agent_detector.domains.monitoring.collectors.registry import (
+        CollectorUnavailable, _path_preflight)
+
+    with pytest.raises(CollectorUnavailable):
+        _path_preflight(None, None)
+
+
 def test_orphan_child_is_adopted_by_a_new_manager(tmp_path):
     """A serve restart must not lose the collector: the new manager re-attaches
     through the published pid and can stop it."""
