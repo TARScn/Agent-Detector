@@ -177,6 +177,22 @@ class InventoryBuilder:
             is_platform = asset.asset_type is AssetType.AGENT_PLATFORM
             is_framework = (asset.asset_type is AssetType.AGENT_RUNTIME
                             and asset.detector in self._framework_ids)
+            # Self-built application: never a separate inventory row, but it
+            # shares the project entity with its framework assets. Its process
+            # list is the only running-instance anchor when several frameworks
+            # match one project — register them so behavior attribution can
+            # reach the project. Container-scoped apps keep their container
+            # branch (framework assets carry those pids).
+            is_host_application = (
+                asset.asset_type is AssetType.AI_APPLICATION
+                and asset.scope_kind == "project"
+                and not (asset.identity_scope or "").startswith(
+                    ("container:", "engine:")))
+            if is_host_application:
+                seen_asset_ids.add(asset.asset_id)
+                instances.extend(self._instances(asset, processes,
+                                                 self._agent_key(asset)))
+                continue
             if not (is_client or is_platform or is_framework):
                 continue
             manifest = self._manifest_by_key.get(asset.detector or "")

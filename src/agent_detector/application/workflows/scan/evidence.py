@@ -495,6 +495,16 @@ def _write_mcp_claim(ledger: EvidenceLedger, *, scan_id: int, entity_id: str,
         observation_id=observation_id)
 
 
+def _bind_instance_entities(session, asset: DetectedAsset, entity_id: str,
+                            stats: dict) -> None:
+    """Point this asset's process instances at its canonical entity."""
+    for instance in session.scalars(
+            select(AgentInstanceRow).where(
+                AgentInstanceRow.asset_id == asset.asset_id)):
+        instance.entity_id = entity_id
+        stats["instance_refs"] = stats.get("instance_refs", 0) + 1
+
+
 def _write_canonical_inventory(session, assets: list[DetectedAsset],
                                inventory: list[dict],
                                entity_by_asset: dict[str, str],
@@ -511,6 +521,12 @@ def _write_canonical_inventory(session, assets: list[DetectedAsset],
         # here would smuggle them into the Agent list as inventory_kind=agent.
         item = items.get(asset.asset_id)
         if item is None:
+            # Application bundles still own process instances (the multi-
+            # framework case); bind them to the shared project entity so the
+            # behavior collector's pid map can attribute their descendants.
+            if (asset.asset_type is AssetType.AI_APPLICATION
+                    and asset.scope_kind == "project"):
+                _bind_instance_entities(session, asset, entity_id, stats)
             continue
         attr = session.get(EntityAttributeRow, entity_id)
         if attr is None:
@@ -569,11 +585,7 @@ def _write_canonical_inventory(session, assets: list[DetectedAsset],
             location.last_seen_at = now
             stats["locations"] = stats.get("locations", 0) + 1
 
-        for instance in session.scalars(
-                select(AgentInstanceRow).where(
-                    AgentInstanceRow.asset_id == asset.asset_id)):
-            instance.entity_id = entity_id
-            stats["instance_refs"] = stats.get("instance_refs", 0) + 1
+        _bind_instance_entities(session, asset, entity_id, stats)
 
 
 def _write_presence_claim(ledger: EvidenceLedger, *, scan_id: int,

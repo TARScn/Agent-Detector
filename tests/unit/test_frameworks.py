@@ -3,7 +3,7 @@
 Key honesty rules under test:
 * an application asset requires AI-relevant components — plain projects yield nothing;
 * framework assets stay INSTALLED unless the app has exactly one framework;
-* RUNNING (and the process instances) only ride on the single-framework case.
+* RUNNING requires linked processes: a source-only project never claims it.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def test_single_framework_gets_running_state_and_pids():
     bundle = bundles[0]
     app = bundle.asset
     assert app.asset_type is AssetType.AI_APPLICATION
-    assert app.states == {AssetState.RUNNING}
+    assert app.states == {AssetState.INSTALLED, AssetState.RUNNING}
     assert app.running_pids == [501]
     assert app.asset_id == bundle.app_id
     framework = bundle.frameworks[0]
@@ -89,7 +89,7 @@ def test_multiple_frameworks_stay_installed_without_instances():
                                 processes_by_pid=PROCS)
     assert len(bundles) == 1
     app, frameworks = bundles[0].asset, bundles[0].frameworks
-    assert app.states == {AssetState.RUNNING}
+    assert app.states == {AssetState.INSTALLED, AssetState.RUNNING}
     assert sorted(f.detector for f in frameworks) == ["langchain", "langgraph"]
     for framework in frameworks:
         assert framework.states == {AssetState.INSTALLED}
@@ -102,12 +102,27 @@ def test_plain_project_without_ai_dependencies_yields_nothing():
     assert bundles == []
 
 
+def test_source_only_project_does_not_claim_running():
+    project = ProjectInfo(project_id="p11", root="/s", name="stopped-app",
+                          runtime="python", pids=(),
+                          executable="/s/.venv/bin/python",
+                          environment_path="/s/.venv", entry="main:app",
+                          entry_kind="server-entry")
+    bundles = detect_frameworks([project], {"p11": [component("langchain-core")]},
+                                [LANGCHAIN_RULE], "host-1", processes_by_pid={})
+    app, framework = bundles[0].asset, bundles[0].frameworks[0]
+    assert app.states == {AssetState.INSTALLED}
+    assert app.running_pids == []
+    assert framework.states == {AssetState.INSTALLED}
+    assert framework.running_pids == []
+
+
 def test_llm_sdk_only_project_yields_application_without_framework():
     project = make_project("p4", "chat-app", "/w")
     bundles = detect_frameworks([project], {"p4": [component("openai")]},
                                 [LANGCHAIN_RULE], "host-1")
     assert len(bundles) == 1
-    assert bundles[0].asset.states == {AssetState.RUNNING}
+    assert bundles[0].asset.states == {AssetState.INSTALLED, AssetState.RUNNING}
     assert bundles[0].frameworks == []
     assert bundles[0].framework_ids == []
 
@@ -140,7 +155,8 @@ def test_unresolved_bare_venv_project_yields_bundle(tmp_path):
                                 processes_by_pid=PROCS)
     assert len(bundles) == 1
     app = bundles[0].asset
-    assert app.name == "langflow" and app.states == {AssetState.RUNNING}
+    assert app.name == "langflow"
+    assert app.states == {AssetState.INSTALLED, AssetState.RUNNING}
     assert app.running_pids == [501]
     assert app.asset_id == build_asset_id("host-1", "langflow", f"project:{root}")
     frameworks = {f.detector: f for f in bundles[0].frameworks}
