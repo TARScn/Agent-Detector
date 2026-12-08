@@ -1,51 +1,88 @@
 # =============================================================================
 # Claude Code（Anthropic 官方 CLI Agent 客户端）
 # =============================================================================
-# 迁移自 fingerprints/claude_code.yaml。asset_key 固定为旧规则 id
-# （claude-code），保证资产 id、实体键与行为归因不因迁移漂移。
+# 本文件是“一个产品 = 一份声明式 manifest”的示例：只描述用哪些原子工具、
+# 命中后能证明什么，不写脚本、不打分、不直接写 agent_status。
 #
+# 执行顺序由 ManifestRunner 固定：
+#   1) identity_steps  逐条执行，命中即累积 installed/configured/running 状态；
+#   2) version_steps   仅在还没有版本时执行，第一个拿到版本的步骤胜出；
+#   3) enrichers       补充模型端点、MCP 引用、Hook 状态等外围证据；
+#   4) 最终由证据账本 + state_resolver 统一裁决状态（本文件不参与裁决）。
+#
+# 三个状态相互独立：可以“已安装未配置”“已配置未运行”，也可以三者并存。
 # 证据与隐私约定：只读；JSON 只记录键名；--version 仅在已确认安装后执行
 # 规则写死的 argv（无 shell、硬超时）；进程命令行脱敏后截断存证。
 # =============================================================================
+
+# 文件类型：loader 只接受 agent_manifest，其他值会被跳过并告警。
 kind: agent_manifest
+# 内部唯一 id，同时作为 agent_type / 规则 id / 能力矩阵的键。
 id: claude_code
+# 身份键：参与 asset_id、entity key 与行为归因。固定为旧规则 id（claude-code），
+# 保证迁移、重扫、升级后历史资产与行为归属不漂移。
 asset_key: claude-code
+# 展示名与厂商（只用于界面，不参与身份）。
 name: Claude Code
 vendor: Anthropic
+# 资产类别：AGENT_CLIENT 表示终端 Agent 客户端；决定 entity_kind 与列表分组。
 asset_type: AGENT_CLIENT
+# 规则修订号：仅用于追溯规则变更，不参与身份或状态。
 revision: 3
+# 别名：给行为匹配/展示用的宽松名称，不进入身份键。
 aliases: [claude, claude-code, claude code]
+# 能力分级：P0 = 已支持，P1 = 部分支持，PLANNED = 规划中。
+# 这里三项都是 P0：可发现、可监测、可通过 Hook 拦截。
 capabilities: {discovery: P0, monitor: P0, protect: P0}
+# Hook 适配器 id：存在时才会检查 Hook 配置并给出“已防护/已接入”；
+# 适配器同时决定拦截时返回给 Claude 的原生响应格式。
 hook_adapter: claude_code
 docs: https://code.claude.com/docs/en/hooks
 notes:
   - 官方提供 PreToolUse / PostToolUse 等 Hook 事件，支持结构化权限决定（版本门槛见适配器说明）。
 
+# -----------------------------------------------------------------------------
+# 身份步骤：每条步骤有一个 id、一个 tool、可选的 when 门控、置信度和工具参数。
+#   provides  命中后支持哪些逻辑谓词：installed / configured / running / version / hook
+#   when      执行门控：always（默认）/ any_present / installed / running
+#   confidence 该证据的权重（0–1），用于资产总置信度与证据强度展示
+# 步骤按顺序执行；后面的步骤可以依赖前面已经点亮的状态。
+# -----------------------------------------------------------------------------
 identity_steps:
+  # npm 包存在 => 已安装。同时工具会带回版本 artifact，供 version_steps 复用。
   - id: npm_install
     tool: npm_package
     provides: [installed]
     confidence: 0.9
     params: {package: "@anthropic-ai/claude-code"}
 
+  # 原生安装器落盘的可执行文件 => 已安装。
+  # fs_stat 参数：
+  #   paths   支持 ~ 展开的路径列表，命中任意一个即可
+  #   kind    any / file / dir（本步只要求存在，不限制类型）
+  #   evidence install = 记为“安装元数据”，file = 记为普通文件证据
   - id: native_bin
     tool: fs_stat
     provides: [installed]
     confidence: 0.85
     params: {paths: ["~/.local/bin/claude"], kind: any, evidence: install}
 
+  # Windows 原生安装器的 .exe 变体；Linux/macOS 上通常不命中，属于跨平台冗余。
   - id: native_bin_exe
     tool: fs_stat
     provides: [installed]
     confidence: 0.85
     params: {paths: ["~/.local/bin/claude.exe"], kind: any, evidence: install}
 
+  # 用户数据目录存在 => 已安装（置信度略低：目录可能由配置/历史残留创建）。
   - id: data_dir
     tool: fs_stat
     provides: [installed]
     confidence: 0.8
     params: {paths: ["~/.claude"], kind: dir, evidence: file}
 
+  # 只读取 JSON 的顶层键名做“已配置”判断：键名命中 keys_any 中任意一个即可。
+  # 不读取、不存储键值，避免把 MCP 命令/凭据写进证据。
   - id: claude_json_keys
     tool: json_keys_probe
     provides: [configured]
@@ -54,12 +91,20 @@ identity_steps:
       path: "~/.claude.json"
       keys_any: [projects, mcpServers]
 
+  # settings.json 存在 => 已配置（配置文件本身不解析内容，内容由 enricher 读）。
   - id: settings_exists
     tool: fs_stat
     provides: [configured]
     confidence: 0.8
     params: {paths: ["~/.claude/settings.json"], kind: any, evidence: file}
 
+  # 实时进程匹配 => 正在运行；命中后把 pid 记入 running_pids，供运行实例与行为归因。
+  # 排除规则说明：
+  #   - WindowsApps\claude_*     微软商店版 Claude 桌面应用，不是 CLI
+  #   - AppData\Roaming\Claude   桌面应用进程，不是 CLI
+  #   - --type=renderer|gpu-process|utility|crashpad-handler|zygote
+  #                              Electron 子进程，不能当作 Agent 本体
+  # 容器内进程由 Docker 通道负责，这里会跳过，避免宿主侧重复建资产。
   - id: live_process
     tool: process_match
     provides: [running]
@@ -72,7 +117,13 @@ identity_steps:
         - '(?i)appdata[/\\]roaming[/\\]claude(?![\w.\-])'
         - '--type=(?:renderer|gpu-process|utility|crashpad-handler|zygote)'
 
+# -----------------------------------------------------------------------------
+# 版本步骤：只有当 identity 阶段还没拿到版本时才执行；第一个拿到版本的步骤胜出。
+#   source 表示版本出处：package-metadata / installer-metadata 等，会进入证据账本。
+#   when: installed 表示“仅在已确认安装后执行”，避免对不存在的程序做探测。
+# -----------------------------------------------------------------------------
 version_steps:
+  # npm 包元数据里的版本，优先使用（来源 package-metadata）。
   - id: ver_npm
     tool: npm_package
     provides: [version]
@@ -80,6 +131,7 @@ version_steps:
     confidence: 0.9
     params: {package: "@anthropic-ai/claude-code"}
 
+  # 安装器版本目录（形如 2.1.335/）里的最大语义化版本，来源 installer-metadata。
   - id: ver_installer_dirs
     tool: semver_dir_version
     provides: [version]
@@ -92,6 +144,8 @@ version_steps:
         - "~/.claude/downloads"
         - "~/.local/share/claude/versions"
 
+  # 直接执行已安装二进制的 --version。argv 写死、不经 shell、默认 5 秒超时；
+  # pattern 只提取形如 1.2.3 的版本号。
   - id: ver_cli_exe
     tool: cli_version_probe
     when: installed
@@ -114,7 +168,18 @@ version_steps:
       argv: ["--version"]
       pattern: '(\d+\.\d+\.\d+)'
 
+# -----------------------------------------------------------------------------
+# 增强步骤：不产生 installed/configured/running 状态，只补充外围证据。
+#   when: always      每次扫描都执行
+#         any_present 只要 identity 阶段有任何一条命中就执行
+#         installed / running 按对应状态门控
+# -----------------------------------------------------------------------------
 enrichers:
+  # 从 settings.json 提取模型与自定义端点：
+  #   model      顶层 model 字段
+  #   base_url   env.ANTHROPIC_BASE_URL（点路径逐层取值）
+  #   model_env  env.ANTHROPIC_MODEL
+  # 只保留短的模型名/URL，不读取提示词或凭据内容。
   - id: llm_base
     tool: structured_llm_extract
     when: any_present
@@ -127,6 +192,12 @@ enrichers:
             base_url: "env.ANTHROPIC_BASE_URL"
             model_env: "env.ANTHROPIC_MODEL"
 
+  # 提取 MCP 配置引用：
+  #   key_chain 逐层遍历 JSON 键，projects 下的 "*" 表示任意项目名
+  #   scope     user（用户级）/ project（项目级）
+  #   virtual_path 给嵌套在 projects.<name>.mcpServers 的条目一个稳定路径：
+  #                {path}::projects:{key}，保证同一项目重扫时身份稳定
+  # 只记录 server 名、transport、endpoint、enabled、配置摘要，不记录命令内容。
   - id: mcp_user_and_local
     tool: structured_mcp_extract
     when: always
@@ -143,11 +214,17 @@ enrichers:
           entries:
             - {key_chain: [mcpServers], scope: user}
 
+  # 检查 Hook 配置是否按适配器写入：产出 hook_state（INSTALLED/PARTIAL/CONFLICT…）、
+  # 配置摘要与备注；它是“已防护/已接入”的输入，但不等于拦截已经生效。
   - id: hook_state
     tool: hook_config_inspect
     when: any_present
     params: {adapter: claude_code}
 
+# -----------------------------------------------------------------------------
+# 资产总置信度：base + 各已点亮状态的权重，最后不超过 cap。
+# 未命中的状态不贡献权重；这也是“安装但没运行”置信度较低的原因。
+# -----------------------------------------------------------------------------
 confidence:
   base: 0.5
   installed: 0.2
