@@ -6,7 +6,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api, type AgentFilters, type EventFilters } from "./client";
+import {
+  api,
+  type AgentFilters,
+  type BehaviorChainFilters,
+  type EventFilters,
+} from "./client";
 import { beginGlobalProgress, endGlobalProgress } from "../lib/progress";
 import {
   beginScanRequest,
@@ -104,6 +109,42 @@ export function useAgentRelations(entityId: string | undefined, enabled = true) 
     queryFn: () => api.agentRelations(entityId as string),
     enabled: Boolean(entityId) && enabled,
     staleTime: 30_000,
+  });
+}
+
+export function useBehaviorProfile(
+  entityId: string | undefined,
+  window = "7d",
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["agent", entityId, "behavior-profile", window],
+    queryFn: () => api.behaviorProfile(entityId as string, window),
+    enabled: Boolean(entityId) && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useBehaviorChains(
+  entityId: string | undefined,
+  filters: BehaviorChainFilters,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["agent", entityId, "behavior-chains", filters],
+    queryFn: () => api.behaviorChains(entityId as string, filters),
+    enabled: Boolean(entityId) && enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  });
+}
+
+export function useBehaviorChainDetail(chainId: string | undefined) {
+  return useQuery({
+    queryKey: ["behavior-chain", chainId],
+    queryFn: () => api.behaviorChainDetail(chainId as string),
+    enabled: Boolean(chainId),
+    staleTime: 60_000,
   });
 }
 

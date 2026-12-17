@@ -697,6 +697,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{entity_id}/behavior-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Profile */
+        get: operations["behavior_profile_api_v1_agents__entity_id__behavior_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{entity_id}/behavior-chains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Chains */
+        get: operations["behavior_chains_api_v1_agents__entity_id__behavior_chains_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/behavior-chains/{chain_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Chain Detail */
+        get: operations["behavior_chain_detail_api_v1_behavior_chains__chain_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/behavior/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Overview */
+        get: operations["behavior_overview_api_v1_behavior_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hooks": {
         parameters: {
             query?: never;
@@ -1118,6 +1186,170 @@ export interface components {
             items?: unknown[];
             /** Generated At */
             generated_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorChainDetailResponse */
+        BehaviorChainDetailResponse: {
+            /** Chain Id */
+            chain_id: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Started At
+             * @default
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * @default
+             */
+            ended_at: string;
+            /**
+             * Mechanism
+             * @default unknown
+             */
+            mechanism: string;
+            /**
+             * Entry Mechanism
+             * @default unknown
+             */
+            entry_mechanism: string;
+            /**
+             * Carrier
+             * @default
+             */
+            carrier: string;
+            /** Resource Domains */
+            resource_domains?: string[];
+            /** Effects */
+            effects?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Event Count
+             * @default 0
+             */
+            event_count: number;
+            /**
+             * Has Blocked
+             * @default false
+             */
+            has_blocked: boolean;
+            /** Risk Level */
+            risk_level?: string | null;
+            /**
+             * Coverage
+             * @default unknown
+             */
+            coverage: string;
+            /**
+             * Link Confidence
+             * @default single
+             */
+            link_confidence: string;
+            /** Steps */
+            steps?: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorChainListResponse */
+        BehaviorChainListResponse: {
+            /** Items */
+            items?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Limit
+             * @default 30
+             */
+            limit: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /**
+             * Window
+             * @default 7d
+             */
+            window: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorOverviewResponse */
+        BehaviorOverviewResponse: {
+            /**
+             * Window
+             * @default 7d
+             */
+            window: string;
+            /**
+             * Chain Count
+             * @default 0
+             */
+            chain_count: number;
+            /** Mechanisms */
+            mechanisms?: {
+                [key: string]: unknown;
+            }[];
+            /** Matrix */
+            matrix?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Resources */
+            top_resources?: {
+                [key: string]: unknown;
+            }[];
+            /** Insights */
+            insights?: {
+                [key: string]: unknown;
+            }[];
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorProfileResponse */
+        BehaviorProfileResponse: {
+            /** Entity Id */
+            entity_id: string;
+            /** Window */
+            window: string;
+            /** Matrix */
+            matrix?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Carriers */
+            top_carriers?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Resources */
+            top_resources?: {
+                [key: string]: unknown;
+            }[];
+            /** Insights */
+            insights?: {
+                [key: string]: unknown;
+            }[];
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Chain Count
+             * @default 0
+             */
+            chain_count: number;
         } & {
             [key: string]: unknown;
         };
@@ -2837,6 +3069,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_profile_api_v1_agents__entity_id__behavior_profile_get: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_chains_api_v1_agents__entity_id__behavior_chains_get: {
+        parameters: {
+            query?: {
+                window?: string;
+                mechanism?: string | null;
+                domain?: string | null;
+                kind?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorChainListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_chain_detail_api_v1_behavior_chains__chain_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorChainDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_overview_api_v1_behavior_overview_get: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorOverviewResponse"];
                 };
             };
             /** @description Validation Error */

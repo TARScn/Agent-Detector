@@ -20,8 +20,8 @@ NEW_LAYERS = {"contracts": 0, "infra": 1, "domains": 2,
               "application": 3, "console": 4}
 
 ROUTE_MODULES = {
-    "agents", "alerts", "attention", "discovery", "events", "evidence",
-    "hooks", "internal", "policies", "system", "telemetry",
+    "agents", "alerts", "attention", "behavior_analysis", "discovery", "events",
+    "evidence", "hooks", "internal", "policies", "system", "telemetry",
 }
 
 # Pair of (source file relative to src, forbidden import prefix).

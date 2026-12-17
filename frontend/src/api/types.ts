@@ -606,3 +606,105 @@ export interface ScanStatus {
   started_at: string | null;
   mode: string | null;
 }
+
+export interface BehaviorMatrixCell {
+  mechanism: string;
+  resource_domain: string;
+  chain_count: number;
+  blocked_count: number;
+  target_count: number;
+}
+
+export interface BehaviorEffect {
+  mechanism: string;
+  domain: string;
+  kind: string;
+  targets?: string[];
+}
+
+export interface BehaviorInsight {
+  code: string;
+  title: string;
+  basis: string;
+  chain_count: number;
+  chain_ids: string[];
+}
+
+export interface BehaviorCoverage {
+  state: string;
+  chains: Record<string, number>;
+  hook_only_chains: number;
+  kernel_observed_chains: number;
+}
+
+export interface BehaviorProfile {
+  entity_id: string;
+  window: string;
+  matrix: BehaviorMatrixCell[];
+  top_carriers: Array<{
+    carrier: string;
+    mechanism: string;
+    chain_count: number;
+    blocked_count: number;
+  }>;
+  top_resources: Array<{
+    domain: string;
+    kind: string;
+    target: string;
+    chain_count: number;
+    blocked_count: number;
+  }>;
+  insights: BehaviorInsight[];
+  chain_count: number;
+  coverage: BehaviorCoverage;
+}
+
+export interface BehaviorChainItem {
+  chain_id: string;
+  summary: string;
+  started_at: string;
+  ended_at: string;
+  mechanism: string;
+  entry_mechanism: string;
+  carrier: string;
+  resource_domains: string[];
+  effects: BehaviorEffect[];
+  event_count: number;
+  has_blocked: boolean;
+  risk_level?: string | null;
+  coverage: string;
+  link_confidence: string;
+}
+
+export interface BehaviorChainStep {
+  role: string;
+  observed_at: string;
+  source: string;
+  event_type: string | null;
+  operation: string | null;
+  target: string | null;
+  endpoint: string | null;
+  process_name: string | null;
+  tool: string | null;
+  mcp_server: string | null;
+  mechanism: string | null;
+  resource_domain: string | null;
+  resource_kind: string | null;
+  action: string | null;
+  decision: string | null;
+  execution_status: string | null;
+  risk_level?: string | null;
+  evidence: string[];
+}
+
+export interface BehaviorChainDetail extends BehaviorChainItem {
+  steps: BehaviorChainStep[];
+}
+
+export interface BehaviorChainList {
+  items: BehaviorChainItem[];
+  total: number;
+  limit: number;
+  next_cursor: string | null;
+  window: string;
+}

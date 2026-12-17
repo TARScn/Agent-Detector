@@ -151,6 +151,13 @@ class BehaviorEventRepository:
                          protocol: str = "HOOK",
                          mcp_server: str | None = None,
                          pid: int | None = None,
+                         scope_key: str | None = None,
+                         actor_process_key: str | None = None,
+                         mechanism: str | None = None,
+                         resource_domain: str | None = None,
+                         resource_kind: str | None = None,
+                         action_verb: str | None = None,
+                         classification_revision: int = 0,
                          evidence: list[str] | None = None) -> int:
         """Append one Agent tool-call event (source="native_hook").
 
@@ -164,6 +171,8 @@ class BehaviorEventRepository:
             actor_asset_id=asset_id or entity_id,
             actor_entity_id=entity_id,
             actor_instance_id=instance_id,
+            actor_process_key=actor_process_key,
+            scope_key=scope_key,
             attribution_method="verified_session",
             attribution_state=AttributionState.VERIFIED.value,
             source_event_uid=source_event_uid,
@@ -175,6 +184,9 @@ class BehaviorEventRepository:
             session_id=session_id, instance_id=instance_id,
             decision=decision, execution_status=execution_status,
             risk_level=risk_level, policy_id=policy_id,
+            mechanism=mechanism, resource_domain=resource_domain,
+            resource_kind=resource_kind, action_verb=action_verb,
+            classification_revision=classification_revision,
             evidence_json=json.dumps(redact_json(evidence or []),
                                      ensure_ascii=False))
         self._session.add(row)

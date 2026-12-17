@@ -35,7 +35,8 @@ from agent_detector.application.runtime.rollups import (backfill_rollups,
                                                         rollup_day_in_session,
                                                         rollup_hours_range)
 from agent_detector.infra.db.batching import delete_in_batches
-from agent_detector.infra.db.tables import (AppSettingRow, BehaviorEventRow,
+from agent_detector.infra.db.tables import (AppSettingRow, BehaviorChainEventRow,
+                                           BehaviorChainRow, BehaviorEventRow,
                                            ClaimEvidenceRow, ClaimRow,
                                            ComponentRelationRow,
                                            CoveragePredicateStatusRow,
@@ -731,6 +732,32 @@ def get_maintenance_status(engine: Engine) -> dict:
     return {"last_run": last_run, "lease": lease, "last_vacuum_at": vacuum}
 
 
+_CHAIN_RETENTION_DAYS = 30
+
+
+def prune_behavior_chains(engine: Engine, *, max_rows: int = 200_000,
+                          days: int = _CHAIN_RETENTION_DAYS,
+                          now: datetime | None = None) -> int:
+    """Bound the derived chain tables independently of raw-event retention."""
+    cutoff = _iso((now or datetime.now(timezone.utc)) - timedelta(days=days))
+    removed = 0
+    with Session(engine) as session:
+        while removed < max_rows:
+            chain_ids = list(session.scalars(
+                select(BehaviorChainRow.chain_id)
+                .where(BehaviorChainRow.started_at < cutoff)
+                .limit(min(1_000, max_rows - removed))))
+            if not chain_ids:
+                break
+            session.execute(delete(BehaviorChainEventRow)
+                            .where(BehaviorChainEventRow.chain_id.in_(chain_ids)))
+            session.execute(delete(BehaviorChainRow)
+                            .where(BehaviorChainRow.chain_id.in_(chain_ids)))
+            session.commit()
+            removed += len(chain_ids)
+    return removed
+
+
 def run_maintenance(engine: Engine, *, allow_vacuum: bool = False,
                     max_rows: int = 200_000, trigger: str = "manual") -> dict:
     """Roll up, delete per policy, then reclaim space; safe to call often.
@@ -772,6 +799,8 @@ def run_maintenance(engine: Engine, *, allow_vacuum: bool = False,
             result["scans"] = prune_scans(engine, max_rows=max_rows, now=started)
             result["caches"] = prune_caches(engine, max_rows=max_rows, now=started)
             result["rollups_pruned"] = prune_rollups(
+                engine, max_rows=max_rows, now=started)
+            result["behavior_chains"] = prune_behavior_chains(
                 engine, max_rows=max_rows, now=started)
         result["space"] = compact(engine, allow_vacuum=allow_vacuum, now=started)
         result["finished_at"] = _iso(datetime.now(timezone.utc))

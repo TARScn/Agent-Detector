@@ -2,6 +2,9 @@ import type {
   AgentDetail,
   AgentRow,
   AlertView,
+  BehaviorChainDetail,
+  BehaviorChainList,
+  BehaviorProfile,
   CapabilitiesView,
   ClaimsResponse,
   EventView,
@@ -89,6 +92,15 @@ export interface AgentFilters {
   include_removed?: boolean;
   limit?: number;
   offset?: number;
+}
+
+export interface BehaviorChainFilters {
+  window?: string;
+  mechanism?: string;
+  domain?: string;
+  kind?: string;
+  limit?: number;
+  cursor?: string;
 }
 
 export interface EventFilters {
@@ -199,6 +211,18 @@ export const api = {
     request<RelationsResponse>(`/agents/${encodeURIComponent(entityId)}/relations`),
   agentMcp: (entityId: string) =>
     request<McpResponse>(`/agents/${encodeURIComponent(entityId)}/mcp`),
+  behaviorProfile: (entityId: string, window = "7d") =>
+    request<BehaviorProfile>(
+      `/agents/${encodeURIComponent(entityId)}/behavior-profile${query({ window })}`,
+    ),
+  behaviorChains: (entityId: string, filters: BehaviorChainFilters = {}) =>
+    request<BehaviorChainList>(
+      `/agents/${encodeURIComponent(entityId)}/behavior-chains${query(filters)}`,
+    ),
+  behaviorChainDetail: (chainId: string) =>
+    request<BehaviorChainDetail>(
+      `/behavior-chains/${encodeURIComponent(chainId)}`,
+    ),
 
   events: (filters: EventFilters = {}) =>
     request<EventsResponse>(`/events${query(filters)}`),

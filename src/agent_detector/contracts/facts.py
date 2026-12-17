@@ -43,5 +43,10 @@ class BehaviorFact:
     container_id: str | None = None
     exec_id: str | None = None
     start_time: float | None = None
+    # Sysmon's kernel-side process identity; parent identities let ingest
+    # persist a parent_process_key that survives PID reuse.
+    process_guid: str | None = None
+    parent_process_guid: str | None = None
+    parent_exec_id: str | None = None
 
 __all__ = ["FACT_KINDS", "BehaviorFact"]

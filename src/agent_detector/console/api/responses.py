@@ -198,6 +198,53 @@ class SettingsResponse(Loose):
     maintenance: dict[str, Any] | None = None
 
 
+class BehaviorProfileResponse(Loose):
+    entity_id: str
+    window: str
+    matrix: list[dict[str, Any]] = Field(default_factory=list)
+    top_carriers: list[dict[str, Any]] = Field(default_factory=list)
+    top_resources: list[dict[str, Any]] = Field(default_factory=list)
+    insights: list[dict[str, Any]] = Field(default_factory=list)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+    chain_count: int = 0
+
+
+class BehaviorChainListResponse(Loose):
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 30
+    next_cursor: str | None = None
+    window: str = "7d"
+
+
+class BehaviorChainDetailResponse(Loose):
+    chain_id: str
+    summary: str = ""
+    started_at: str = ""
+    ended_at: str = ""
+    mechanism: str = "unknown"
+    entry_mechanism: str = "unknown"
+    carrier: str = ""
+    resource_domains: list[str] = Field(default_factory=list)
+    effects: list[dict[str, Any]] = Field(default_factory=list)
+    event_count: int = 0
+    has_blocked: bool = False
+    risk_level: str | None = None
+    coverage: str = "unknown"
+    link_confidence: str = "single"
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class BehaviorOverviewResponse(Loose):
+    window: str = "7d"
+    chain_count: int = 0
+    mechanisms: list[dict[str, Any]] = Field(default_factory=list)
+    matrix: list[dict[str, Any]] = Field(default_factory=list)
+    top_resources: list[dict[str, Any]] = Field(default_factory=list)
+    insights: list[dict[str, Any]] = Field(default_factory=list)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+
+
 __all__ = [
     "HealthResponse", "CapabilitiesResponse", "AgentRow", "AgentListResponse",
     "AgentDetailResponse", "ItemsResponse", "ClaimsResponse", "CoverageResponse",
@@ -206,4 +253,6 @@ __all__ = [
     "TelemetryResponse", "HookListResponse", "SystemInfoResponse",
     "AttentionResponse", "ScanResultResponse", "ScanStatusResponse",
     "DiscoverySummaryResponse", "SettingsResponse",
+    "BehaviorProfileResponse", "BehaviorChainListResponse",
+    "BehaviorChainDetailResponse", "BehaviorOverviewResponse",
 ]

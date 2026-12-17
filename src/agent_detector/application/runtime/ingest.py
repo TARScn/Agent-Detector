@@ -25,6 +25,7 @@ from typing import Callable, Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agent_detector.domains.monitoring.analysis.classifier import classification_columns
 from agent_detector.domains.monitoring.detection.attribution import AgentAttributor, Attribution
 from agent_detector.domains.monitoring.collectors.audit.normalizer import BehaviorFact, normalize_event
 from agent_detector.domains.monitoring.collectors.audit.parser import AuditEvent, AuditLogParser
@@ -718,13 +719,44 @@ class BehaviorIngestService:
 
     def _process_key(self, fact: BehaviorFact) -> str | None:
         """Best-effort P0-A process key for the acting process; cached per fact identity."""
-        cache_key = (fact.pid, fact.start_time or None, fact.exec_id)
+        cache_key = (fact.pid, fact.start_time or None, fact.exec_id,
+                     fact.process_guid)
         if cache_key in self._birth_cache:
             return self._birth_cache[cache_key]
         info = ProcessInfo(pid=fact.pid, name=fact.process_name,
                            create_time=fact.start_time or None, ppid=fact.ppid)
-        birth = build_process_birth(fact.pid, self._scope_key or "unknown",
-                                    process_info=info, source=self.source)
+        birth = build_process_birth(
+            fact.pid, self._scope_key or "unknown", process_info=info,
+            source=self.source, process_guid=fact.process_guid or None)
+        key = birth.instance_key if birth is not None else None
+        self._birth_cache[cache_key] = key
+        if len(self._birth_cache) > 4096:
+            for stale in list(self._birth_cache)[:2048]:
+                del self._birth_cache[stale]
+        return key
+
+    def _parent_process_key(self, fact: BehaviorFact) -> str | None:
+        """Parent instance key from the live graph, never a guessed PID.
+
+        The graph already holds the parent's start instant/exec_id; a parent
+        that never entered the graph (or was pruned) stays NULL so the chain
+        builder can mark the link as degraded instead of joining by PID.
+        """
+        if not fact.ppid or fact.ppid <= 0:
+            return None
+        parent = self.graph.node(fact.ppid, verify=False)
+        if parent is None:
+            return None
+        cache_key = ("parent", parent.pid, parent.create_time, parent.exec_id,
+                     fact.parent_process_guid)
+        if cache_key in self._birth_cache:
+            return self._birth_cache[cache_key]
+        info = ProcessInfo(pid=parent.pid, name=parent.name,
+                           create_time=parent.create_time, ppid=parent.ppid)
+        birth = build_process_birth(
+            parent.pid, self._scope_key or "unknown", process_info=info,
+            source=self.source,
+            process_guid=(fact.parent_process_guid or None))
         key = birth.instance_key if birth is not None else None
         self._birth_cache[cache_key] = key
         if len(self._birth_cache) > 4096:
@@ -757,6 +789,10 @@ class BehaviorIngestService:
         source = self.source
         flow_id = f"{source}-{fact.serial}"[:64]
         method = self._attribution_method(attribution)
+        semantics = classification_columns(
+            source=source, event_type=fact.kind, operation=derived.operation,
+            target=target, endpoint=fact.endpoint or "",
+            process_name=fact.process_name, evidence=fact.evidence)
         return BehaviorEventRow(
             observed_at=self._observed_at(fact), source=source,
             agent_label=(attribution.agent_label or f"pid-{fact.pid}")[:80],
@@ -764,7 +800,9 @@ class BehaviorIngestService:
             actor_asset_id=attribution.asset_id,
             actor_entity_id=attribution.asset_id,
             actor_process_key=self._process_key(fact),
+            parent_process_key=self._parent_process_key(fact),
             scope_key=self._scope_key,
+            process_guid=fact.process_guid,
             attribution_method=method,
             attribution_state=self._attribution_state(method),
             source_event_uid=flow_id,
@@ -785,7 +823,8 @@ class BehaviorIngestService:
             # normalizers emit it for every completed exec), so it counts as
             # succeeded; "denied"/"failed" mean the operation did not go through.
             execution_status=("succeeded" if fact.result in ("success", "started")
-                              else "failed"))
+                              else "failed"),
+            **semantics)
 
     @staticmethod
     def _evidence(fact: BehaviorFact, derived: DerivedBehavior,

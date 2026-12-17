@@ -1,0 +1,209 @@
+# 行为分析的三维语义分类规则。
+# 只做命令骨架、路径/扩展名、端口和进程名判断，不读取文件内容或脚本正文。
+kind: resource_classifier_set
+revision: 1
+
+database:
+  file_extensions:
+    - ".sqlite"
+    - ".sqlite3"
+    - ".db"
+    - ".duckdb"
+    - ".mdb"
+    - ".ldb"
+    - ".sqlite-wal"
+    - ".sqlite-shm"
+    - ".sqlite-journal"
+    - ".sqlite3-wal"
+    - ".sqlite3-shm"
+    - ".sqlite3-journal"
+    - ".db-wal"
+    - ".db-shm"
+  ports:
+    5432: PostgreSQL
+    3306: MySQL
+    6379: Redis
+    27017: MongoDB
+    1433: "SQL Server"
+    9000: ClickHouse
+  cli_binaries:
+    - psql
+    - mysql
+    - mariadb
+    - sqlite3
+    - mongosh
+    - mongo
+    - redis-cli
+    - clickhouse-client
+    - influx
+  mcp_keywords:
+    - postgres
+    - mysql
+    - sqlite
+    - redis
+    - mongo
+    - database
+    - db
+
+system:
+  package_binaries:
+    - pip
+    - pip3
+    - uv
+    - poetry
+    - pipx
+    - npm
+    - npx
+    - pnpm
+    - yarn
+    - cargo
+    - rustc
+    - go
+    - make
+    - cmake
+    - ninja
+    - apt
+    - apt-get
+    - dpkg
+    - dnf
+    - yum
+    - rpm
+    - pacman
+    - apk
+    - brew
+  service_binaries:
+    - systemctl
+    - service
+    - launchctl
+    - docker
+    - kubectl
+  privilege_binaries:
+    - sudo
+    - su
+    - chmod
+    - chown
+    - useradd
+    - usermod
+    - passwd
+    - setcap
+  process_binaries:
+    - kill
+    - pkill
+    - taskkill
+    - killall
+    - sc
+  persistence_binaries:
+    - crontab
+    - schtasks
+  persistence_patterns:
+    - "**/.bashrc"
+    - "**/.bash_profile"
+    - "**/.zshrc"
+    - "**/.profile"
+    - "**/crontab"
+    - "**/crontab.*"
+    - "/etc/cron*"
+    - "/etc/systemd/**"
+    - "**/.config/systemd/**"
+    - "**/LaunchAgents/**"
+    - "**/LaunchDaemons/**"
+    - "**/Startup/**"
+  env_patterns:
+    - "**/.bashrc"
+    - "**/.zshrc"
+    - "**/.profile"
+    - "/etc/environment"
+    - "**/.env"
+
+file:
+  credential_patterns:
+    - "**/.ssh"
+    - "**/.ssh/**"
+    - "**/.aws"
+    - "**/.aws/**"
+    - "**/.config/gcloud/**"
+    - "**/.kube/config"
+    - "**/.docker/config.json"
+    - "**/.npmrc"
+    - "**/.pypirc"
+    - "**/.netrc"
+    - "**/.git-credentials"
+    - "**/.env"
+    - "**/.env.*"
+    - "**/id_rsa"
+    - "**/id_ed25519"
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/credentials.json"
+  config_patterns:
+    - "**/.claude/**"
+    - "**/.cursor/**"
+    - "**/.codex/**"
+    - "**/.config/**"
+    - "**/settings.json"
+    - "/etc/**"
+  temp_patterns:
+    - "/tmp/**"
+    - "/var/tmp/**"
+    - "**/AppData/Local/Temp/**"
+    - "**/Temp/**"
+    - "**/tmp/**"
+  config_extensions:
+    - ".json"
+    - ".yaml"
+    - ".yml"
+    - ".toml"
+    - ".ini"
+    - ".conf"
+    - ".cfg"
+    - ".properties"
+    - ".xml"
+    - ".env"
+  source_extensions:
+    - ".py"
+    - ".js"
+    - ".ts"
+    - ".tsx"
+    - ".jsx"
+    - ".go"
+    - ".rs"
+    - ".java"
+    - ".cs"
+    - ".c"
+    - ".cpp"
+    - ".h"
+    - ".rb"
+    - ".php"
+    - ".sh"
+    - ".ps1"
+    - ".sql"
+
+script:
+  interpreters:
+    - python
+    - python2
+    - python3
+    - py
+    - node
+    - nodejs
+    - deno
+    - bun
+    - bash
+    - sh
+    - dash
+    - zsh
+    - ksh
+    - ruby
+    - perl
+    - php
+    - pwsh
+    - powershell
+    - lua
+    - rscript
+  inline_flags:
+    - "-c"
+    - "-e"
+    - "--eval"
+    - "-enc"
+    - "-encodedcommand"
+    - "-command"

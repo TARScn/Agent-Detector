@@ -66,6 +66,19 @@ _ADDITIVE_COLUMNS["behavior_events"].update({
     "source_event_uid": "VARCHAR(96)",
     "mcp_server": "VARCHAR(96)",
 })
+# Causal-chain prerequisite: the parent process instance, when the live
+# ProcessGraph can establish it at ingest time.
+_ADDITIVE_COLUMNS["behavior_events"]["parent_process_key"] = "VARCHAR(96)"
+# Behavior-analysis semantics. Revision 0 marks rows that predate the
+# classifier and lets the backfill scan stay resumable/idempotent.
+_ADDITIVE_COLUMNS["behavior_events"].update({
+    "mechanism": "VARCHAR(24)",
+    "resource_domain": "VARCHAR(24)",
+    "resource_kind": "VARCHAR(32)",
+    "action_verb": "VARCHAR(24)",
+    "classification_revision": "INTEGER DEFAULT 0",
+})
+_ADDITIVE_COLUMNS.setdefault("behavior_chains", {})["risk_level"] = "VARCHAR(16)"
 
 _ADDITIVE_COLUMNS["entity_aliases"] = {"status": "VARCHAR(16) DEFAULT 'OK'"}
 
@@ -148,6 +161,10 @@ _ADDITIVE_INDEXES = (
     "ON behavior_events(target_asset_id)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_actor_process "
     "ON behavior_events(actor_process_key)",
+    "CREATE INDEX IF NOT EXISTS ix_behavior_parent_process "
+    "ON behavior_events(parent_process_key)",
+    "CREATE INDEX IF NOT EXISTS ix_behavior_entity_observed "
+    "ON behavior_events(actor_entity_id, observed_at)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_actor_entity "
     "ON behavior_events(actor_entity_id)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_target_entity "

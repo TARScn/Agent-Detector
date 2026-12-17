@@ -190,6 +190,78 @@ export const ENTITY_KIND: Record<string, string> = {
   UNKNOWN: "其他",
 };
 
+export const MECHANISM_LABEL: Record<string, string> = {
+  native_tool: "原生工具",
+  terminal_cmd: "终端命令",
+  script_exec: "脚本执行",
+  mcp_tool: "MCP 工具",
+  direct_proc: "进程直连",
+  unknown: "其他方式",
+};
+
+export const DOMAIN_LABEL: Record<string, string> = {
+  file: "文件",
+  database: "数据库",
+  system: "系统",
+  network: "网络",
+  other: "其他",
+};
+
+export const RESOURCE_KIND_LABEL: Record<string, string> = {
+  source_code: "源码",
+  config: "配置",
+  credential: "凭据",
+  temp: "临时文件",
+  general_file: "文件",
+  db_file: "数据库文件",
+  db_cli: "数据库客户端",
+  db_network: "数据库连接",
+  db_mcp: "数据库 MCP",
+  package_mgr: "包管理",
+  service_ctl: "服务控制",
+  privilege: "权限",
+  persistence: "持久化",
+  process_ctl: "进程控制",
+  env_config: "环境配置",
+  llm_api: "LLM 服务",
+  external_upload: "外发",
+  external_download: "下载",
+  general_net: "网络连接",
+  other: "其他",
+};
+
+export const ACTION_LABEL: Record<string, string> = {
+  read: "读取",
+  write: "写入",
+  delete: "删除",
+  exec: "执行",
+  connect: "连接",
+  install: "安装",
+  control: "控制",
+  access: "访问",
+  unknown: "操作",
+};
+
+export const COVERAGE_LABEL: Record<string, string> = {
+  hook_only: "仅工具入口",
+  kernel_observed: "含系统观测",
+  mixed: "含系统观测",
+  unknown: "其他观测",
+};
+
+export const LINK_CONFIDENCE_LABEL: Record<string, string> = {
+  trigger_linked: "已关联触发",
+  trigger_only: "仅工具入口",
+  process_tree: "进程树",
+  single: "单事件",
+};
+
+export const CHAIN_ROLE_LABEL: Record<string, string> = {
+  trigger: "触发",
+  carrier: "载体",
+  effect: "影响",
+};
+
 export const SOURCE_LABEL: Record<string, string> = {
   native_hook: "Agent Hook",
   sysmon: "Sysmon",
@@ -201,6 +273,8 @@ export const SOURCE_LABEL: Record<string, string> = {
   discovery: "资产扫描",
   legacy_discovery: "历史扫描",
   mcp: "MCP 扫描",
+  runtime_trace: "运行轨迹",
+  protocol_trace: "协议轨迹",
 };
 
 export const PREDICATE_LABEL: Record<string, string> = {
