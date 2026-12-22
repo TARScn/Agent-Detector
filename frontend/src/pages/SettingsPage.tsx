@@ -28,6 +28,7 @@ import {
   Tag,
 } from "../components/ui";
 import { time } from "../lib/format";
+import { AiBomSettingsCard } from "../features/aibom/AiBomSettingsCard";
 
 function formatBytes(value?: number): string {
   if (!value) return "0 B";
@@ -528,6 +529,7 @@ export function SettingsPage() {
           keys={OBSERVATION_KEYS}
           items={items}
         />
+        <AiBomSettingsCard />
         <SectionCard title="存储维护" className="card-settings">
           <SettingRow
             label="立即清理"

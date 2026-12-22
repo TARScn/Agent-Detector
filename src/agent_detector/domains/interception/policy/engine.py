@@ -12,6 +12,8 @@ from __future__ import annotations
 import logging
 import re
 
+from pydantic import ValidationError
+
 from agent_detector.infra.config import HOOK_FAILURE_MODE
 from agent_detector.contracts.enums import Decision, RiskLevel
 from agent_detector.contracts.models import PolicyVerdict, ToolCall
@@ -46,6 +48,7 @@ class PolicyEngine:
         self.overrides = overrides or {}
         self.failure_mode = (failure_mode or HOOK_FAILURE_MODE).lower()
         self._compiled: dict[str, tuple[re.Pattern, ...]] = {}
+        self._override_matches: dict[str, MatchSpec] = self._parse_match_overrides()
 
     @classmethod
     def from_config(cls, *, extra_dir=None, overrides: dict[str, dict] | None = None,
@@ -109,6 +112,26 @@ class PolicyEngine:
 
     # -- internals ---------------------------------------------------------
 
+    def _parse_match_overrides(self) -> dict[str, MatchSpec]:
+        """Compile operator-edited match blocks; invalid ones fall back to YAML."""
+        parsed: dict[str, MatchSpec] = {}
+        for rule_id, override in self.overrides.items():
+            conditions = override.get("conditions")
+            if conditions is None:
+                continue
+            try:
+                spec = MatchSpec.model_validate(conditions)
+            except ValidationError:
+                logger.warning("ignoring invalid conditions override for %s",
+                               rule_id)
+                continue
+            if spec.is_empty():
+                logger.warning("ignoring empty conditions override for %s",
+                               rule_id)
+                continue
+            parsed[rule_id] = spec
+        return parsed
+
     def _enabled(self, rule: PolicyRule) -> bool:
         override = self.overrides.get(rule.id)
         if override is None:
@@ -125,17 +148,18 @@ class PolicyEngine:
                                override["decision"], rule.id)
         return rule.decision
 
-    def _patterns(self, rule: PolicyRule, field: str) -> tuple[re.Pattern, ...]:
+    def _patterns(self, rule: PolicyRule, spec: MatchSpec,
+                  field: str) -> tuple[re.Pattern, ...]:
         key = f"{rule.id}:{field}"
         compiled = self._compiled.get(key)
         if compiled is None:
             compiled = tuple(re.compile(pattern, re.IGNORECASE)
-                             for pattern in getattr(rule.match, field))
+                             for pattern in getattr(spec, field))
             self._compiled[key] = compiled
         return compiled
 
     def _matches(self, rule: PolicyRule, call: ToolCall) -> bool:
-        spec: MatchSpec = rule.match
+        spec: MatchSpec = self._override_matches.get(rule.id, rule.match)
         tool = (call.tool_name or "").lower()
         if spec.agent_types and call.agent_type.lower() not in spec.agent_types:
             return False
@@ -154,12 +178,13 @@ class PolicyEngine:
                                              for item in spec.command_not_contains):
             return False
         if spec.command_patterns and not any(
-                pattern.search(command) for pattern in self._patterns(rule, "command_patterns")):
+                pattern.search(command)
+                for pattern in self._patterns(rule, spec, "command_patterns")):
             return False
         if spec.text_patterns:
             blob = call.text_blob()
             if not any(pattern.search(blob)
-                       for pattern in self._patterns(rule, "text_patterns")):
+                       for pattern in self._patterns(rule, spec, "text_patterns")):
                 return False
         if spec.path_patterns and not self._path_hit(spec.path_patterns, call, command):
             return False

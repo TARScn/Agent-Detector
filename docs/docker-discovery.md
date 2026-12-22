@@ -16,18 +16,19 @@
 Docker API（只读：list / inspect / top / get_archive，绝不 docker exec）
     ↓
 枚举全部容器（运行中 + 已停止）
-    ↓  sources/dockerapi.py        传输层：四个只读调用 + 读门槛（allow/deny）+ 硬看门狗
-    ↓  sources/docker_agents.py    候选筛选（宽松 OR：镜像/命令/进程/运行时）
+    ↓  infra/docker/client.py + session.py   传输层：四个只读调用 + 读门槛（allow/deny）+ 硬看门狗
+    ↓  domains/discovery/sources/docker_agents.py   候选筛选（宽松 OR：镜像/命令/进程/运行时）
     ↓
 候选容器深扫：
     ├─ 声明依赖   requirements*.txt / pyproject.toml / uv.lock / poetry.lock / package.json
     ├─ 已安装(Python)  site-packages 目录归档流式扫描 *.dist-info/METADATA
     ├─ 已安装(Node)    node_modules/<pkg>/package.json 定向读取
-    └─ 容器内 client   OpenClaw：npm 全局包 + ~/.openclaw/openclaw.json + top 进程
+    └─ 容器内 client   由 Manifest 的 container 段驱动（npm 全局包 / 配置 / top 进程）
     ↓
-detect_frameworks(...)（复用宿主侧同一框架识别与打分）
+domains/discovery/stages.py detect_frameworks(...)（复用宿主侧同一框架识别与打分）
     ↓
-scan.py 合并入库：assets / evidence / applications / agent_assets / agent_instances
+application/workflows/scan（runner / evidence / inventory / projection）
+    → entities / observations / claims / entity_snapshots / agent_instances
     ↓
 CLI（agent-detector scan / agents list）· Web API（/api/v1/agents）· 控制台徽标
 ```
@@ -82,7 +83,8 @@ brief 未命中的运行中容器才补一次 `top` 查进程 token（信号 3 �
 - 实例身份：容器内 PID + 容器 `StartedAt` 锚定——容器重启即新实例；停止容器
   没有 running_pids，自然没有实例行。
 - 复核（`_reconfirm_unseen` 容器分支，宿主路径规则不适用；只产出存在性
-  observation，判定收敛到 `aggregation/state_resolver.py`）：
+  observation，判定收敛到 `domains/aggregation/state_rules.py`，写侧由
+  `application/workflows/scan/state_resolver.py` 适配）：
   - 容器已删除 → 资产与应用**硬删**；
   - 容器被深扫但框架资产未再现 → 资产**硬删**（依赖已卸载），应用行置
     inactive（无法区分"仅剩 SDK 依赖"与"依赖全清空"，保守处理）；
@@ -94,8 +96,7 @@ brief 未命中的运行中容器才补一次 `top` 查进程 token（信号 3 �
     一律不出；
   - Docker 通道被禁用或枚举本身失败 → 容器资产**不做任何判定**（与
     detector 崩溃同一守卫），绝不因"缺席"误删。
-- 库存行带 `origin`（host/docker）与 `container_id`（agent_assets 与
-  agent_instances 各一份，经 `_ADDITIVE_COLUMNS` 幂等迁移）。
+- 库存行带 `origin`（host/docker）与 `container_id`（实体属性与 `agent_instances` 各一份）。
 
 ## 安全边界
 
@@ -147,9 +148,9 @@ brief 未命中的运行中容器才补一次 `top` 查进程 token（信号 3 �
 
 ## 平台产品跨环境识别（container 段通用机制）
 
-client_rule 支持可选的 `container:` 段（schema.py `ContainerSpec`）：声明
+Agent Manifest 支持可选的 `container:` 段（`contracts/fingerprints.py` 的 `ContainerSpec`）：声明
 容器内 npm 全局根、python 项目根、包目录名、配置文件路径、进程 token 与
-镜像关键词。docker 通道按规则做定向只读探测，**宿主与容器共用同一条产品
+镜像关键词。docker 通道按 Manifest 做定向只读探测，**宿主与容器共用同一条产品
 规则**——OpenClaw、n8n、Dify 均走此机制（OpenClaw 的容器识别已从硬编码
 迁入其 YAML）。
 
@@ -158,9 +159,9 @@ client_rule 支持可选的 `container:` 段（schema.py `ContainerSpec`）：�
 | n8n 形态 | 通道 | 关键证据 | 版本 |
 | --- | --- | --- | --- |
 | Docker 容器（任意宿主 OS） | docker 通道 | 镜像词 `n8n` 筛选 → `/usr/local/lib/node_modules/n8n/package.json`、`/home/node/.n8n`、容器内进程名 `n8n` | package.json（实勘 2.44.7） |
-| Windows 宿主 npm -g | client_rule 引擎 | `%APPDATA%\npm\node_modules\n8n` + `~/.n8n` + cmdline `node_modules/n8n` | package.json |
-| Linux 宿主 npm -g | client_rule 引擎 | `/usr/local/lib/node_modules` 或 `/usr/lib/node_modules` | 同上 |
-| macOS / nvm / 自定义 prefix | client_rule 引擎 | `npm root -g` 活探测兜底 | 同上 |
+| Windows 宿主 npm -g | Agent Manifest 引擎 | `%APPDATA%\npm\node_modules\n8n` + `~/.n8n` + cmdline `node_modules/n8n` | package.json |
+| Linux 宿主 npm -g | Agent Manifest 引擎 | `/usr/local/lib/node_modules` 或 `/usr/lib/node_modules` | 同上 |
+| macOS / nvm / 自定义 prefix | Agent Manifest 引擎 | npm 根探测兜底 | 同上 |
 | n8n Cloud（SaaS） | 不适用 | 本机无资产 | —— |
 
 **多容器部署按 Compose 项目归并（2026-10-29，Dify）**：`container.compose_scope:
@@ -191,10 +192,10 @@ PID 取并集，版本取首个已知成员（`/app/api/pyproject.toml` 的
 由「项目与依赖」的组件表呈现（n8n 的 `@langchain/core` 1.2.8），
 2026-10-27 起**不再单独渲染"识别的框架"卡** —— 同一依赖在详情页只出现
 一次。自建项目统一用应用名（agentTest_langchain 一行，详情显示识别为
-LangChain + LangGraph 及各自版本）。数据模型不动：框架行仍在库中独立
-复核，合并发生在视图层（`console/api/agent_view.py`），列表、详情、总览
-计数（`/overview`、`/discovery/summary`）与 CLI 共用同一合并函数，数字
-永远一致。
+LangChain + LangGraph 及各自版本）。框架行仍在库中独立复核；应用/框架的
+合并与展示派生发生在读取模型（`application/queries/agent_query.py` +
+`application/queries/agent_display.py`），列表、详情、总览计数
+（`/overview`、`/discovery/summary`）与 CLI 共用同一套口径，数字永远一致。
 
 两个工程细节：包根/状态目录的存在性探测探**小文件或目录 tar 首块**，探大
 目录会让 daemon 开始生成几百 MB 归档、断流检测滞后拖垮后续请求 —— 归档
@@ -232,8 +233,8 @@ PID）；`lg-stopped` 产出仅 INSTALLED；`web` 不产出任何资产；`stats
 - 静态指纹不能证明 Agent 正在执行任务（见顶部声明）；行为确认需要
   Docker Events 监听与运行行为检测（后续迭代）。
 - 一个 Agent 由多个容器组成时，各容器产出独立资产，不做跨容器合并。
-- client 规则引擎未做容器感知：容器内 Claude Code 等仅覆盖定向读取范围；
-  `--version` 探测需要 exec，v1 明确禁用。
+- Agent Manifest 的容器感知限于 `container` 段声明的定向读取范围；容器内
+  Claude Code 等 `--version` 探测需要 exec，v1 明确禁用。
 - `docker top` 依赖容器内有 ps：alpine/busybox 镜像不支持 `-eo` 自定义格式时
   自动回退 daemon 默认 `-ef`（解析器兼容其列名）；连 ps 都没有的镜像拿不到
   进程列表，按"停止容器"的诚实规则处理（绝不虚标 RUNNING）。

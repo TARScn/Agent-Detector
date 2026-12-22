@@ -150,6 +150,8 @@ _ADDITIVE_COLUMNS.setdefault("security_policies", {}).update({
     "base_enabled": "INTEGER",
     "override_decision": "VARCHAR(16)",
     "override_enabled": "INTEGER",
+    "base_conditions_json": "TEXT",
+    "override_conditions_json": "TEXT",
 })
 
 _ADDITIVE_INDEXES = (
@@ -264,6 +266,16 @@ def _migrate_policy_baseline(connection) -> None:
         "UPDATE security_policies SET "
         "decision = COALESCE(override_decision, base_decision, decision), "
         "enabled = COALESCE(override_enabled, base_enabled, enabled)")
+    if "base_conditions_json" not in columns:
+        return
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "base_conditions_json = COALESCE(base_conditions_json, "
+        "conditions_json, '{}')")
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "conditions_json = COALESCE(override_conditions_json, "
+        "base_conditions_json, conditions_json, '{}')")
 
 
 def _apply_connection_pragmas(cursor) -> None:

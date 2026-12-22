@@ -41,7 +41,10 @@ class MatchSpec(_Strict):
     @classmethod
     def _regex_compiles(cls, value: list[str]) -> list[str]:
         for pattern in value:
-            re.compile(pattern)
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"invalid regex {pattern!r}: {exc}") from exc
         return value
 
     @field_validator("agent_types", "tools", "tool_args", "command_contains",

@@ -2,10 +2,10 @@
 
 本文说明 Agent Detector 的 MCP 证据链：配置声明 → stdio 进程关联 → 协议探测 → 工具能力/投毒快照。实现入口：
 
-- `src/agent_detector/discovery/sources/mcp.py`：多客户端配置发现、URL 脱敏、stdio 启动参数的内存读取。
-- `src/agent_detector/discovery/sources/mcp_process.py`：stdio 启动器/子进程关联。
-- `src/agent_detector/discovery/probes/mcp_protocol.py`：受控 JSON-RPC 探测。
-- `src/agent_detector/aggregation/scan_evidence.py`：证据落库、关系确认、投毒/漂移告警。
+- `src/agent_detector/domains/discovery/sources/mcp.py`：多客户端配置发现、URL 脱敏、stdio 启动参数的内存读取。
+- `src/agent_detector/domains/discovery/sources/mcp_process.py`：stdio 启动器/子进程关联。
+- `src/agent_detector/domains/discovery/probes/mcp_protocol.py`：受控 JSON-RPC 探测。
+- `src/agent_detector/application/workflows/scan/evidence.py`：证据落库、关系确认、投毒/漂移告警。
 - `GET /api/v1/agents/{entity_id}/mcp`：控制台读取视图。
 
 ## 协议矩阵
@@ -57,9 +57,9 @@
 
 ## 配置源
 
-用户级配置由各产品的 Agent Manifest（`data/manifests/*.yaml` 的
+用户级配置由各产品的 Agent Manifest（`domains/discovery/data/manifests/*.yaml` 的
 `structured_mcp_extract` 步骤）声明；项目级公共文件由
-`data/mcp_workspace_sources.yaml` + `WorkspaceMcpProvider` 统一扫描。
+`domains/discovery/data/mcp_workspace_sources.yaml` + `WorkspaceMcpProvider` 统一扫描。
 一个配置文件只有一个所有者，避免同一 server 被两处重复建 ref。
 
 | 客户端 | 路径 / 键 |

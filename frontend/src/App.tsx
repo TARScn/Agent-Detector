@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell } from "./layout/AppShell";
@@ -9,7 +10,11 @@ import { AlertsPage } from "./pages/AlertsPage";
 import { PoliciesPage } from "./pages/PoliciesPage";
 import { CollectorsPage } from "./pages/CollectorsPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { EmptyState, PageHeader } from "./components/ui";
+import { EmptyState, LoadingBlock, PageHeader } from "./components/ui";
+
+const AiBomPage = lazy(() =>
+  import("./pages/AiBomPage").then((module) => ({ default: module.AiBomPage })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +36,20 @@ export function App() {
             <Route path="/assets" element={<AssetsPage />} />
             <Route path="/assets/:entityId" element={<AssetDetailPage />} />
             <Route path="/events" element={<EventsPage />} />
+            <Route
+              path="/ai-bom"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="page">
+                      <LoadingBlock label="加载中…" />
+                    </div>
+                  }
+                >
+                  <AiBomPage />
+                </Suspense>
+              }
+            />
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/policies" element={<PoliciesPage />} />
             <Route path="/collectors" element={<CollectorsPage />} />

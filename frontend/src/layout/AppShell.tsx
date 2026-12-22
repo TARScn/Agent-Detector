@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   ActivityIcon,
+  ChartRadarIcon,
   ChevronRightIcon,
   DashboardIcon,
   LockOnIcon,
@@ -26,6 +27,7 @@ const NAV = [
       { to: "/overview", label: "总览", icon: <DashboardIcon /> },
       { to: "/assets", label: "资产", icon: <ViewModuleIcon /> },
       { to: "/events", label: "事件", icon: <ActivityIcon /> },
+      { to: "/ai-bom", label: "AI-BOM", icon: <ChartRadarIcon /> },
     ],
   },
   {

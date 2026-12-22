@@ -1,0 +1,10 @@
+{
+  "name": "demo-langgraph-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Demo agent target for the offline AI-BOM risk topology prototype",
+  "dependencies": {
+    "demo-mcp-server": "file:./vendor/demo-mcp-server",
+    "lodash": "4.17.15"
+  }
+}

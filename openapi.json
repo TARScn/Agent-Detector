@@ -3128,6 +3128,238 @@
         }
       }
     },
+    "/api/v1/aibom/state": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom State",
+        "operationId": "aibom_state_api_v1_aibom_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/topology": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Topology",
+        "operationId": "aibom_topology_api_v1_aibom_topology_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Aibom Topology Api V1 Aibom Topology Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/dossier": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Dossier",
+        "operationId": "aibom_dossier_api_v1_aibom_dossier_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Aibom Dossier Api V1 Aibom Dossier Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/fs": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Fs",
+        "operationId": "aibom_fs_api_v1_aibom_fs_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomFsListing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/setup": {
+      "post": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Setup",
+        "operationId": "aibom_setup_api_v1_aibom_setup_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/scans": {
+      "post": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Start Scan",
+        "operationId": "aibom_start_scan_api_v1_aibom_scans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AibomScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/settings": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Get Settings",
+        "operationId": "aibom_get_settings_api_v1_aibom_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Put Settings",
+        "operationId": "aibom_put_settings_api_v1_aibom_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AibomSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomSettingsView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -3478,6 +3710,400 @@
           "entity_id"
         ],
         "title": "AgentRow"
+      },
+      "AibomDirectoryItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "AibomDirectoryItem"
+      },
+      "AibomFsListing": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/AibomDirectoryItem"
+            },
+            "type": "array",
+            "title": "Directories"
+          },
+          "roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "AibomFsListing"
+      },
+      "AibomLatestView": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "target_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dir"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "title": "AibomLatestView"
+      },
+      "AibomOfflineDbView": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          },
+          "ecosystems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ecosystems"
+          },
+          "kev_count": {
+            "type": "integer",
+            "title": "Kev Count",
+            "default": 0
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "title": "AibomOfflineDbView"
+      },
+      "AibomOperationView": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "default": false
+          },
+          "step": {
+            "type": "string",
+            "title": "Step",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "target_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dir"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          },
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Logs"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "AibomOperationView"
+      },
+      "AibomScanRequest": {
+        "properties": {
+          "directory": {
+            "type": "string",
+            "title": "Directory"
+          }
+        },
+        "type": "object",
+        "required": [
+          "directory"
+        ],
+        "title": "AibomScanRequest"
+      },
+      "AibomSettingsUpdate": {
+        "properties": {
+          "auto_update_offline_db": {
+            "type": "boolean",
+            "title": "Auto Update Offline Db"
+          }
+        },
+        "type": "object",
+        "required": [
+          "auto_update_offline_db"
+        ],
+        "title": "AibomSettingsUpdate"
+      },
+      "AibomSettingsView": {
+        "properties": {
+          "auto_update_offline_db": {
+            "type": "boolean",
+            "title": "Auto Update Offline Db",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "AibomSettingsView"
+      },
+      "AibomStateView": {
+        "properties": {
+          "toolchain": {
+            "$ref": "#/components/schemas/AibomToolchainView"
+          },
+          "offline_db": {
+            "$ref": "#/components/schemas/AibomOfflineDbView"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/AibomOperationView"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AibomLatestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AibomSettingsView"
+          },
+          "default_dir": {
+            "type": "string",
+            "title": "Default Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "toolchain",
+          "offline_db",
+          "operation",
+          "settings",
+          "default_dir"
+        ],
+        "title": "AibomStateView"
+      },
+      "AibomToolchainComponent": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "ready"
+        ],
+        "title": "AibomToolchainComponent"
+      },
+      "AibomToolchainView": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/AibomToolchainComponent"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "title": "AibomToolchainView"
       },
       "AlertListResponse": {
         "properties": {
@@ -4343,6 +4969,18 @@
               }
             ],
             "title": "Decision"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
           }
         },
         "type": "object",

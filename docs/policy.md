@@ -5,9 +5,14 @@
 
 ## 文件位置
 
-- 内置默认：`src/agent_detector/interception/data/policies.yaml`
+- 内置默认：`src/agent_detector/domains/interception/data/policies.yaml`
 - 外部覆盖：`AGENT_DETECTOR_POLICY_DIR=/path/to/dir`，同名文件整体替换内置文件
-- 运行时覆盖：界面/API 修改的"启用状态"与"决策"存数据库（`security_policies`），不改规则文件
+- 运行时覆盖：界面/API 修改的启用状态、决策与匹配条件存数据库（`security_policies`），
+  不改规则文件；表中分别保存 `base_*`（YAML 基线）与 `override_*`（操作者覆盖），
+  生效值 = `override ?? base`
+- `POST /api/v1/policies/reload` 重新加载 YAML 并刷新基线，**不会清除**操作者覆盖；
+  `POST /api/v1/policies/{policy_id}/reset` 清除该规则的全部覆盖并回到 YAML 基线
+- 覆盖值与基线相同时自动折叠为空覆盖（`overridden=false`），YAML 后续修改可正常生效
 
 ## 规则结构
 
@@ -49,6 +54,23 @@ rules:
   （不能证明的关系不能当成违规）。
 - 优先级：`priority` 升序，首个命中的规则决定结果。deny / ask 规则要排在 allow / audit 兜底规则之前。
 - 空 `match` 的规则被拒绝加载；字段写错（未知键）同样报错，避免规则静默失效。
+- 优先级：`priority` 升序，首个命中的规则决定结果。deny / ask 规则要排在 allow / audit 兜底规则之前。
+  控制台策略表格不展示优先级，但仍按优先级排序与求值。
+
+## 控制台编辑与 API
+
+| 端点 | 说明 |
+| --- | --- |
+| `GET /api/v1/policies` | 返回 `items/total/decision_engine/failure_mode/status` |
+| `PUT /api/v1/policies/{policy_id}` | body `{"enabled"?: bool, "decision"?: "allow\|ask\|deny\|audit", "conditions"?: object}`；404/422 |
+| `POST /api/v1/policies/reload` | 重新加载 YAML 规则 |
+| `POST /api/v1/policies/{policy_id}/reset` | 清除操作者覆盖，回到 YAML 基线 |
+
+- `conditions` 与 YAML 的 `match` 使用同一个 `MatchSpec` schema（字段间 AND、列表内 OR）。
+  后端严格校验：未知字段拒绝、空条件拒绝、非法正则拒绝；无效覆盖在引擎加载时回退到 YAML 基线。
+- 策略页 Drawer 提供启用/停用开关、决策选择与按需增删的匹配条件行编辑器；
+  表格列：名称、决策、风险、启用状态、更新时间。
+- 修改后服务端立即 `reload()` 重建引擎，无需重启。
 
 ## 判定结果
 
@@ -92,6 +114,12 @@ agent-detector policy test --command "Remove-Item -Recurse -Force D:\ImportantDa
 
 ## 与监测的关系
 
-策略只作用于 Hook 通道（Agent 的工具调用）。Sysmon / auditd 采集到的系统行为**不经过策略引擎**：
-它们走 `detection/risk` 的风险分级，达到阈值只生成告警，不会阻断——因为系统级事件没有前置检查点，
-声称"已阻断"是不诚实的。这一点在总览、策略页与行为页都有明确说明。
+策略只作用于 Hook 通道（Agent 的工具调用）。Sysmon / auditd / Tetragon 采集到的系统行为**不经过策略引擎**：
+它们走 `domains/monitoring/detection/risk` 的风险分级，达到阈值只生成告警，不会阻断——因为系统级事件没有前置检查点，
+声称"已阻断"是不诚实的。这一点在总览、策略页与事件页都有明确说明。
+
+## 故障策略
+
+`PolicyEngine.decide_error()` 在规则求值异常或 Hook 载荷无法规范化时按
+`AGENT_DETECTOR_HOOK_FAILURE_MODE` 给出结论：`block`（默认，fail-closed）返回 deny；
+`allow` 返回 allow 并在原因中注明审计放行。

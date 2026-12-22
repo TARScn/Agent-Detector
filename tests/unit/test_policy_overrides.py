@@ -96,5 +96,79 @@ def test_legacy_rows_migrate_to_baseline_without_overrides(tmp_path):
     with engine.connect() as db:
         row = db.exec_driver_sql(
             "SELECT base_decision, base_enabled, override_decision, "
-            "override_enabled, decision, enabled FROM security_policies").first()
-    assert row == ("deny", 1, None, None, "deny", 1)
+            "override_enabled, decision, enabled, base_conditions_json, "
+            "conditions_json FROM security_policies").first()
+    assert row == ("deny", 1, None, None, "deny", 1, "{}", "{}")
+
+def test_conditions_override_survives_yaml_reload_and_clears_on_reset(engine):
+    with Session(engine) as session:
+        repository = PolicyRepository(session)
+        repository.sync_from_ruleset(_ruleset())
+        session.commit()
+
+        updated = repository.update_policy(
+            "r1", conditions={"command_patterns": ["echo"]})
+        session.commit()
+        assert updated["conditions"] == {"command_patterns": ["echo"]}
+        assert updated["override_conditions"] == {"command_patterns": ["echo"]}
+        assert updated["overridden"] is True
+        assert repository.overrides()["r1"]["conditions"] == {
+            "command_patterns": ["echo"]}
+
+        # A YAML reload refreshes the baseline; the edited match survives.
+        repository.sync_from_ruleset(_ruleset())
+        session.commit()
+        kept = repository.get_policy("r1")
+        assert kept["base_conditions"] == {"command_patterns": ["x"]}
+        assert kept["conditions"] == {"command_patterns": ["echo"]}
+        assert kept["overridden"] is True
+
+        reset = repository.reset_policy("r1")
+        session.commit()
+        assert reset["conditions"] == {"command_patterns": ["x"]}
+        assert reset["overridden"] is False
+        assert reset["override_conditions"] is None
+
+
+def test_conditions_equal_to_baseline_clear_the_override(engine):
+    with Session(engine) as session:
+        repository = PolicyRepository(session)
+        repository.sync_from_ruleset(_ruleset())
+        repository.update_policy("r1", conditions={"tools": ["bash"]})
+        session.commit()
+        row = repository.get_policy("r1")
+        assert row["overridden"] is True
+        repository.update_policy("r1", conditions={"command_patterns": ["x"]})
+        session.commit()
+        row = repository.get_policy("r1")
+        assert row["conditions"] == {"command_patterns": ["x"]}
+        assert row["overridden"] is False
+
+
+def test_api_updates_and_validates_conditions(client):
+    updated = client.put(
+        "/api/v1/policies/deny-credential-read",
+        json={"conditions": {"path_patterns": ["**/custom-secret/**"]}})
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["conditions"] == {"path_patterns": ["**/custom-secret/**"]}
+    assert body["overridden"] is True
+
+    invalid = client.put(
+        "/api/v1/policies/deny-credential-read",
+        json={"conditions": {"unknown_field": ["x"]}})
+    assert invalid.status_code == 422
+
+    empty = client.put(
+        "/api/v1/policies/deny-credential-read",
+        json={"conditions": {"tools": []}})
+    assert empty.status_code == 422
+
+    bad_regex = client.put(
+        "/api/v1/policies/deny-credential-read",
+        json={"conditions": {"command_patterns": ["["]}})
+    assert bad_regex.status_code == 422
+
+    reset = client.post("/api/v1/policies/deny-credential-read/reset")
+    assert reset.status_code == 200
+    assert reset.json()["overridden"] is False

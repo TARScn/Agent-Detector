@@ -19,7 +19,7 @@ import {
   isScanRequested,
   subscribeScanRequest,
 } from "../lib/scanRequest";
-import type { ScanStatus } from "./types";
+import type { PolicyConditions, ScanStatus } from "./types";
 
 export function useOverview() {
   return useQuery({
@@ -264,7 +264,13 @@ export function useUpdateAlert() {
 export function useUpdatePolicy() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: { enabled?: boolean; decision?: string } }) =>
+    mutationFn: ({
+      id,
+      patch,
+    }: {
+      id: string;
+      patch: { enabled?: boolean; decision?: string; conditions?: PolicyConditions };
+    }) =>
       api.updatePolicy(id, patch),
     onSuccess: () => client.invalidateQueries({ queryKey: ["policies"] }),
   });

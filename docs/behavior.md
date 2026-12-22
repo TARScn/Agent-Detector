@@ -2,7 +2,7 @@
 
 零配置识别"哪个本机进程在调用哪个 LLM API"并记录目标地址——不需要目标 Agent 做任何配合（不设代理、不改配置、不装证书）。对应产品文档 §3.1.4（网络连接与进程的关联、目标服务地址）与 M4 的"限时持续观察"模式。
 
-> **证据等级声明**：本功能只产出**连接级证据**——证明"某进程在观测窗口内向某 LLM 目的地发起了调用"。模型名、提示词、工具参数等**内容级信息不可见**（TLS 加密），本功能不做也不声称能做到这一点。连接级证据对应 BEHAVIOR_SUSPECTED 强度；要升级到 EXECUTION_CONFIRMED 需要授权通道（如 Agent 自身的 hooks/遥测事件接入，规划中）。
+> **证据等级声明**：本功能只产出**连接级证据**——证明"某进程在观测窗口内向某 LLM 目的地发起了调用"。模型名、提示词、工具参数等**内容级信息不可见**（TLS 加密），本功能不做也不声称能做到这一点。连接级证据对应 BEHAVIOR_SUSPECTED 强度；执行级强证据由授权通道补充（原生 Hook，见 [hooks.md](hooks.md)）。
 
 ## 工作原理
 
@@ -23,7 +23,7 @@ DNS 关联：两条路径（免管理员）
      只等应用留下缓存痕迹会漏检（实测 ZCode 的活跃连接在缓存中无记录）。
      证据标签区分来源：观测到为 dns_cache，主动解析为 proactive_resolve。
 
-判定（monitoring/data/llm_apis.yaml 情报规则）：
+判定（domains/monitoring/data/llm_apis.yaml 情报规则）：
   ├─ 远端 = loopback：端口命中模型服务清单（Ollama 11434 / vLLM 8000 / LM Studio 1234
   │   / llama.cpp 1337）且该端口属于扫描确认的 LLM_SERVICE 资产
   │   → local_model：host = "服务名:端口"，asset_id 直接取该资产（跨平台生效）
@@ -48,14 +48,17 @@ DNS 关联：两条路径（免管理员）
 ## 使用
 
 ```bash
-# Web 控制台 → 监控页 → 启动监控（此后持续观察）
+# Web 控制台 → 采集管理 → 启动出站连接观察（此后持续观察）
 # 或 CLI 定时观察
 agent-detector monitor --duration 60
 
-# 查询事件
-curl "http://127.0.0.1:8000/api/monitor/events?limit=50"
-curl http://127.0.0.1:8000/api/monitor/stats
+# 查询事件（默认端口 8787）
+curl "http://127.0.0.1:8787/api/v1/events?source=netmon&limit=50"
+curl "http://127.0.0.1:8787/api/v1/telemetry/status"
 ```
+
+对应 HTTP 控制接口：`POST /api/v1/telemetry/monitor/start|stop`；事件查询统一走
+`GET /api/v1/events?source=netmon`（游标分页），通道状态见 `GET /api/v1/telemetry/status`。
 
 典型事件：`claude.exe -> open.bigmodel.cn [llm_api]`、`my-agent.exe -> Ollama:11434 [local_model]`。
 
@@ -67,7 +70,10 @@ curl http://127.0.0.1:8000/api/monitor/stats
 | `AGENT_DETECTOR_MONITOR_SUPPRESS` | `300` | 同 pid+host 去重抑制窗口秒 |
 | `AGENT_DETECTOR_BEHAVIOR_RULES_DIR` | — | 外部情报名单目录（内含 `llm_apis.yaml`，有效则整体覆盖包内规则，无效则回退并告警） |
 
-情报名单 `src/agent_detector/monitoring/data/llm_apis.yaml`：
+以上间隔与抑制窗口也可在设置页运行时修改（`netmon.interval`、`netmon.suppress_seconds`，
+存 `app_settings`，保存后立即推给运行中的 monitor；env 仅作出厂默认）。
+
+情报名单 `src/agent_detector/domains/monitoring/data/llm_apis.yaml`：
 
 ```yaml
 known_llm_hosts:      # 精确匹配（小写），命中 DNS 缓存域名即记 llm_api
@@ -81,14 +87,22 @@ known_model_ports:    # loopback 目的端口 → 本机模型服务名
 ## 能力边界（如实声明）
 
 1. **无内容**：模型名、提示词、工具调用全都看不到——TLS 的物理边界，不是实现缺陷。
-2. **归因盲区**：DoH/内置解析器不再阻断名单内域名（有主动解析巡检兜底），但**名单之外**的域名仍依赖系统缓存观察；留存窗（900 秒）内 IP 换主可能残留旧名；共享 CDN 地址（一个 IP 服务多站点）经主动解析匹配可能高估归属——证据标签 `proactive_resolve` 明示了这一来源的推测性质。本机模型服务需先被扫描识别为 LLM_SERVICE 资产（被动签名或深度扫描指纹），监控才会关联其端口。
+2. **归因盲区**：DoH/内置解析器不再阻断名单内域名（有主动解析巡检兜底），但**名单之外**的域名仍依赖系统缓存观察；留存窗（900 秒）内 IP 换主可能残留旧名；共享 CDN 地址（一个 IP 服务多站点）经主动解析匹配可能高估归属——证据标签 `proactive_resolve` 明示了这一来源的推测性质。本机模型服务需先被扫描识别为 LLM_SERVICE 资产（Manifest 探测或深度扫描指纹），监控才会关联其端口。
 3. **短连接依赖轮询节奏**：2 秒采样通常覆盖持续数秒的 LLM 调用；毫秒级连接可能落在两轮之间（对比：进程行为监测 M4 的完整版会引入更细粒度采集）。
 4. **平台差异**：远程 API 归因依赖 Windows DNS 缓存（本版实现）；Linux 的 DNS 观测（eBPF/nftables）为后续增强。本机模型服务的端口关联跨平台生效。
 5. **不标定调用次数**：采样 + 去重只能回答"有过调用"，不能回答"调了几次"。
 
-## 与授权通道的关系（规划）
+## 与授权通道的关系
 
-零合作通道给出"谁在调谁"的底图；内容级与强证据由授权通道补充（均规划中，不属本版）：
+零合作通道给出"谁在调谁"的底图；内容级与强证据由授权通道补充：
 
-- **hooks / 遥测适配器**：Agent 运行时事件（如工具调用）以 `source="hook"` 写入同一张 `behavior_events`，可将资产升级到 EXECUTION_CONFIRMED。
-- **进程行为监测（已实现，见 [syscall-monitoring.md](syscall-monitoring.md)）**：Linux 以 auditd 采集进程执行 / 文件写-移动-删除 / connect，经进程树归属到 Agent；Windows 与无 root 环境使用采样降级模式（仅进程执行级）；与 netmon 事件在同一时间线按 `source` 区分。
+- **hooks / 遥测适配器（已实现，见 [hooks.md](hooks.md)）**：Agent 运行时事件以
+  `source="native_hook"` 写入同一张 `behavior_events`，并产生 E5 执行 Claim。
+- **进程行为监测（已实现，见 [syscall-monitoring.md](syscall-monitoring.md) 与
+  [ebpf-monitoring.md](ebpf-monitoring.md)）**：Linux 以 auditd / Tetragon 采集进程执行、
+  文件写-移动-删除与 connect，经进程树归属到 Agent；Windows 与无 root 环境使用采样降级模式
+  （仅进程执行级）；与 netmon 事件在同一时间线按 `source` 区分。
+- **行为语义与行为链**：`domains/monitoring/analysis` 对事件做三维语义分类、跨源行为链与
+  画像聚合，后端接口为 `GET /api/v1/agents/{entity_id}/behavior-profile`、
+  `GET /api/v1/agents/{entity_id}/behavior-chains`、`GET /api/v1/behavior-chains/{chain_id}`、
+  `GET /api/v1/behavior/overview`；CLI `agent-detector behavior-analyze` 可回填分类并重建行为链。

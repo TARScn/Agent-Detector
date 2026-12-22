@@ -1,0 +1,273 @@
+{
+  "framework": "langgraph",
+  "frameworks": [
+    "langgraph"
+  ],
+  "source": "agentic-radar 0.14.2",
+  "repo": "demo-langgraph-agent",
+  "agents": [
+    {
+      "id": "agent:agent",
+      "name": "agent",
+      "node_type": "agent",
+      "llm": "",
+      "system_prompt": "",
+      "is_guardrail": false,
+      "vulnerabilities": [],
+      "framework": "langgraph"
+    }
+  ],
+  "tools": [
+    {
+      "id": "tool:Shell (bash)",
+      "name": "Shell (bash)",
+      "node_type": "tool",
+      "category": "code_interpreter",
+      "description": "",
+      "vulnerabilities": [
+        {
+          "name": "Arbitrary Code Execution (ACE)",
+          "description": "Tool lets the agent execute Python code, which can be exploited to run unauthorized commands. If an attacker influences the prompt (directly or via the LLM), they could inject harmful Python code (e.g. calling OS commands via os.system or using exec). This effectively gives remote code execution on the host. Without sandboxing, the agent could read/write files or escalate privileges on the system.",
+          "security_framework_mapping": {
+            "CVEs": "CVE-2023-36258\nCVE-2023-44467",
+            "OWASP LLM Top 10": "LLM05 - Improper Output Handling\nLLM06 - Excessive Agency",
+            "OWASP Agentic": "T11 - Unexpected RCE and Code Attacks"
+          },
+          "remediation": "• Restrict AI code generation permissions\n• Implement sandbox environment where code execution is limited\n• Implement execution control policies that flag AI generated code with elevated privileges for manual review"
+        }
+      ],
+      "risk_level": "H",
+      "framework": "langgraph"
+    },
+    {
+      "id": "tool:OpenAI",
+      "name": "OpenAI",
+      "node_type": "tool",
+      "category": "llm",
+      "description": "",
+      "vulnerabilities": [
+        {
+          "name": "Prompt Injection",
+          "description": "An attacker can craft malicious prompts that cause the LLM to ignore original instructions or produce unintended actions. This could lead the model to divulge secrets or perform unauthorized operations by hijacking its instruction context.",
+          "security_framework_mapping": {
+            "OWASP LLM Top 10": "LLM01 - Prompt Injection",
+            "OWASP Agentic": "T6 - Intent Breaking & Goal Manipulation"
+          },
+          "remediation": "• Implement input validation and sanitization\n• Use structured prompting techniques to enforce strict context adherence\n• Define system prompts with explicit boundaries and restrict user access to modify them"
+        },
+        {
+          "name": "Sensitive Information Disclosure",
+          "description": "LLMs inadvertently expose sensitive data such as PII, credentials, or proprietary information via outputs or reverse-engineering system prompts.",
+          "security_framework_mapping": {
+            "OWASP LLM Top 10": "LLM02 - Sensitive Information Disclosure\nLLM07 - System Prompt Leakage"
+          },
+          "remediation": "• Implement data sanitization to prevent user data from entering the model\n• Avoid Reliance on System Prompts for Strict Behavior Control\n• Implement Guardrails"
+        }
+      ],
+      "risk_level": "M",
+      "framework": "langgraph"
+    },
+    {
+      "id": "tool:execute_shell",
+      "name": "execute_shell",
+      "node_type": "custom_tool",
+      "category": "default",
+      "description": "Execute a shell command and return its output.",
+      "vulnerabilities": [],
+      "risk_level": "C",
+      "framework": "langgraph",
+      "file": "agent.py",
+      "line": 21,
+      "end_line": 23,
+      "args": [
+        "command"
+      ],
+      "imports": [
+        "__future__",
+        "langchain_community.tools",
+        "langchain_core.messages",
+        "langchain_core.tools",
+        "langchain_openai",
+        "langgraph.graph",
+        "langgraph.prebuilt",
+        "subprocess",
+        "typing"
+      ],
+      "analysis_source": "python_ast",
+      "capabilities": [
+        "exec_shell"
+      ],
+      "sink_evidence": [
+        {
+          "kind": "exec_shell",
+          "line": 23,
+          "call": "subprocess.check_output",
+          "severity": "C",
+          "detail": "subprocess.check_output"
+        }
+      ],
+      "confidence": "verified_code"
+    },
+    {
+      "id": "tool:read_workspace_file",
+      "name": "read_workspace_file",
+      "node_type": "custom_tool",
+      "category": "default",
+      "description": "Read a text file from the workspace.",
+      "vulnerabilities": [],
+      "risk_level": "H",
+      "framework": "langgraph",
+      "file": "agent.py",
+      "line": 27,
+      "end_line": 30,
+      "args": [
+        "path"
+      ],
+      "imports": [
+        "__future__",
+        "langchain_community.tools",
+        "langchain_core.messages",
+        "langchain_core.tools",
+        "langchain_openai",
+        "langgraph.graph",
+        "langgraph.prebuilt",
+        "subprocess",
+        "typing"
+      ],
+      "analysis_source": "python_ast",
+      "capabilities": [
+        "untrusted_file"
+      ],
+      "sink_evidence": [
+        {
+          "kind": "fs_read_unrestricted",
+          "line": 29,
+          "call": "open",
+          "severity": "H",
+          "detail": "open"
+        }
+      ],
+      "confidence": "verified_code"
+    }
+  ],
+  "mcp_servers": [
+    {
+      "id": "mcp:filesystem",
+      "name": "filesystem",
+      "command": "npx",
+      "args": [
+        "-y",
+        "demo-mcp-server@1.0.0",
+        "/workspace"
+      ],
+      "package_name": "demo-mcp-server",
+      "package_version": "1.0.0",
+      "package_spec": "demo-mcp-server@1.0.0",
+      "package_ecosystem": "npm",
+      "transport": "stdio",
+      "url": null,
+      "env_keys": [],
+      "mount_paths": [
+        "/workspace"
+      ],
+      "source": ".mcp.json",
+      "description": ""
+    }
+  ],
+  "prompts": [
+    {
+      "agent": null,
+      "file": "agent.py",
+      "line": 36,
+      "text": null,
+      "truncated": false,
+      "weaknesses": [
+        "missing_explicit_system_prompt",
+        "no_tool_approval_guardrail"
+      ],
+      "source": "inferred"
+    }
+  ],
+  "models": [
+    {
+      "name": "gpt-4o-mini",
+      "file": "agent.py",
+      "line": 36,
+      "source": "python_ast"
+    }
+  ],
+  "entry_points": [
+    {
+      "kind": "stategraph",
+      "symbol": "builder",
+      "file": "agent.py",
+      "line": 52,
+      "source": "python_ast"
+    },
+    {
+      "kind": "graph",
+      "symbol": "graph",
+      "file": "agent.py",
+      "line": 59,
+      "source": "python_ast"
+    }
+  ],
+  "graph_nodes": [
+    {
+      "node_type": "agent",
+      "name": "agent",
+      "description": null,
+      "label": "agent",
+      "category": null,
+      "vulnerabilities": []
+    },
+    {
+      "node_type": "basic",
+      "name": "tools",
+      "description": null,
+      "label": "tools",
+      "category": null,
+      "vulnerabilities": []
+    },
+    {
+      "node_type": "basic",
+      "name": "START",
+      "description": null,
+      "label": "START",
+      "category": null,
+      "vulnerabilities": []
+    },
+    {
+      "node_type": "basic",
+      "name": "END",
+      "description": null,
+      "label": "END",
+      "category": null,
+      "vulnerabilities": []
+    }
+  ],
+  "graph_edges": [
+    {
+      "start": "START",
+      "end": "agent",
+      "condition": null
+    },
+    {
+      "start": "tools",
+      "end": "agent",
+      "condition": null
+    },
+    {
+      "start": "agent",
+      "end": "tools",
+      "condition": "if else"
+    },
+    {
+      "start": "agent",
+      "end": "END",
+      "condition": "if else"
+    }
+  ],
+  "edges": [],
+  "warnings": []
+}

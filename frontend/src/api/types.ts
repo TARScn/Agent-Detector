@@ -426,6 +426,19 @@ export interface AlertView {
   resolved_at: string | null;
 }
 
+export interface PolicyConditions {
+  agent_types?: string[];
+  tools?: string[];
+  tool_args?: string[];
+  command_patterns?: string[];
+  text_patterns?: string[];
+  path_patterns?: string[];
+  command_contains?: string[];
+  command_not_contains?: string[];
+  cwd_patterns?: string[];
+  outside_cwd?: boolean;
+}
+
 export interface PolicyView {
   policy_id: string;
   name: string;
@@ -434,7 +447,7 @@ export interface PolicyView {
   risk_level: RiskLevel;
   enabled: boolean;
   priority: number;
-  conditions: Record<string, unknown>;
+  conditions: PolicyConditions;
   reason: string;
   updated_at: string;
 }

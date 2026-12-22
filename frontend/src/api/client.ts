@@ -12,6 +12,7 @@ import type {
   HooksResponse,
   McpResponse,
   OverviewView,
+  PolicyConditions,
   PolicyView,
   RelationsResponse,
   ScanResult,
@@ -270,7 +271,10 @@ export const api = {
       failure_mode: string;
       status: Record<string, unknown>;
     }>("/policies"),
-  updatePolicy: (policyId: string, patch: { enabled?: boolean; decision?: string }) =>
+  updatePolicy: (
+    policyId: string,
+    patch: { enabled?: boolean; decision?: string; conditions?: PolicyConditions },
+  ) =>
     request<PolicyView>(`/policies/${encodeURIComponent(policyId)}`, {
       method: "PUT",
       body: JSON.stringify(patch),

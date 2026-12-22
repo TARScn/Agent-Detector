@@ -36,7 +36,7 @@
 
 - 不改变 `agent_status` 的投影算法、Claim 裁决、Coverage 门控或实体合并规则。
 - 不把 `/internal/v1/hooks/decide` 暴露给浏览器。
-- 不在本期实现全局搜索、拓扑画布、策略可视化编辑或告警通知渠道。
+- 不在本期核心控制台实现全局搜索或告警通知渠道；策略条件编辑已实现（§5.13）；AI-BOM 风险拓扑作为独立模块单列（§5.18）。
 - 不为了前端方便新增“置信度百分比”“保护率”等后端没有的派生指标。
 
 ### 0.3 端点总览
@@ -59,10 +59,11 @@
 | GET/PATCH | `/api/v1/alerts`、`/alerts/{id}` | 扩展 | 告警队列/处置 |
 | GET/PUT/POST | `/api/v1/policies`、`/policies/{id}`、`/policies/reload` | 已存在 | 策略 |
 | GET/POST | `/api/v1/telemetry/status`、`/audit-rules`、`/monitor/*`、`/behavior/*` | 扩展 | 采集通道 |
-| GET/POST | `/api/v1/hooks`、`/hooks/{agent}/plan\|install\|uninstall\|snippet` | 已存在 | Hook |
+| GET/POST | `/api/v1/hooks`、`/hooks/{agent}/plan\|install\|uninstall\|snippet\|doctor` | 已存在 | Hook |
 | GET | `/api/v1/system`、`/capabilities` | 已存在 | 环境/能力 |
 | GET/PUT | `/api/v1/settings/retention` | 新增 | 运行时保留窗口（设置页） |
 | POST/GET | `/api/v1/discovery/scan`、`/discovery/scans\|assets\|applications\|summary` | 扩展 | 扫描 |
+| GET/POST/PUT | `/api/v1/aibom/*` | 新增 | AI-BOM 风险拓扑（独立模块，§5.18） |
 | GET | `/api/health` | 已存在 | 存活探针 |
 
 ---
@@ -1185,11 +1186,13 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 | 端点 | 说明 |
 | --- | --- |
 | `GET /api/v1/policies` | 返回 `items/total/decision_engine/failure_mode/status` |
-| `PUT /api/v1/policies/{policy_id}` | body `{"enabled"?: bool, "decision"?: "allow\|ask\|deny\|audit"}`；404/422 |
+| `PUT /api/v1/policies/{policy_id}` | body `{"enabled"?: bool, "decision"?: "allow\|ask\|deny\|audit", "conditions"?: object}`；404/422 |
 | `POST /api/v1/policies/reload` | 重新加载规则 |
+| `POST /api/v1/policies/{policy_id}/reset` | 清除操作者覆盖，回到 YAML 基线 |
 
-- 表格列：名称、优先级、决策、风险、启用状态；条件/说明放 Drawer。
-- 不提供“可视化条件编辑器”或“策略签名”；没有后端支持的能力不得出现在 UI。
+- 表格列：名称、决策、风险、启用状态、更新时间；前端不展示优先级。
+- Drawer 提供启用/停用开关、决策选择与匹配条件编辑；条件字段与 `MatchSpec` 一致（字段间 AND、列表内 OR），后端严格校验未知字段、空条件与非法正则。
+- 条件覆盖与 `enabled`/`decision` 覆盖同库存储，`reload` 不覆盖操作者修改，`reset` 一并清除。
 
 ---
 
@@ -1257,6 +1260,7 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 | `POST /api/v1/hooks/{agent_type}/install` | `apply=false` 默认只预览；`apply=true` 写入并备份 |
 | `POST /api/v1/hooks/{agent_type}/uninstall` | 同上 |
 | `GET /api/v1/hooks/{agent_type}/snippet` | 打印片段 |
+| `POST /api/v1/hooks/{agent_type}/doctor` | 用已安装的 Hook 真实往返一次决策服务，返回 `{ok, decision, latency_ms, command, stderr}` |
 
 - `install/uninstall` 的 `apply=false` 必须与 `plan` 等价，且 `written=false`。
 - 成功后返回 `backup` 路径；UI 必须展示，不可隐藏。
@@ -1327,6 +1331,33 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 
 ---
 
+### 5.18 AI-BOM 风险拓扑与评估情报包 `[NEW]`
+
+独立垂直模块 `agent_detector.aibom`（`src/agent_detector/aibom/`），使用独立数据目录、工具链、离线库和任务状态，**不写主数据库、不建表、不复用核心扫描锁/全局进度条**。数据根默认位于数据库同级 `aibom/` 目录，`AGENT_DETECTOR_AIBOM_DATA_DIR` 可覆盖；目录内含 `config.json`、`tools/`、`venv/`、`offline-db/`、`runs/`、`latest.json`。
+
+| 端点 | 说明 |
+| --- | --- |
+| `GET /api/v1/aibom/state` | `{toolchain, offline_db, operation, latest, settings, default_dir}`；`toolchain` 含 `ready/components/missing`；`offline_db` 含 `ready/synced_at/ecosystems/kev_count/running/error/retry_after`；`operation` 含 `kind(scan/setup/sync)/running/step/error/target_dir/summary/logs`；`latest` 为最近一次成功扫描摘要 |
+| `GET /api/v1/aibom/topology` | `{meta,nodes,edges,risk_paths}`，`meta.schema_version=2`；尚无结果返回 404 |
+| `GET /api/v1/aibom/dossier` | 最新 `redteam_dossier.json`（`schema_version=2`）；无结果或旧 run 无 dossier 返回 404 |
+| `GET /api/v1/aibom/fs?path=...` | 目录浏览，仅返回子目录；不提供文件读取 |
+| `POST /api/v1/aibom/setup` | 后台安装缺失工具（cdxgen 13.11.0、osv-scanner v2.8.0、agentic-radar 0.14.2 独立 venv）并首次同步离线库/KEV；202 返回 state；幂等可重试 |
+| `POST /api/v1/aibom/scans` | body `{directory}`；后台执行 cdxgen（含 best-effort AI 扫描）→ osv-scanner 离线匹配 → agentic-radar 多框架 + generic_analyzer → fusion → attack_paths；202 返回 state |
+| `GET /api/v1/aibom/settings` | `{auto_update_offline_db}` |
+| `PUT /api/v1/aibom/settings` | 修改 `auto_update_offline_db`，写入模块 `config.json`，不进入 `app_settings` / `SPECS` |
+
+- 访问边界：`/fs`、`POST /setup`、`POST /scans`、`PUT /settings` 仅允许 loopback 客户端，其他来源返回 403（与“仅本机”控制台定位一致）；`GET /topology`、`GET /dossier` 为只读接口，输出已脱敏。
+- 任务互斥：扫描、准备环境、离线库同步共用模块操作锁，同一时间只执行一个；冲突返回 409。
+- 输入校验：目录不存在/不是目录、工具链或离线库未就绪、缺少依赖清单返回 400；模块未启用返回 503。`/fs` 只返回子目录，隐藏 `.`/`$` 开头目录及 `.git`/`.venv`/`node_modules` 等噪声目录，不读取文件。
+- 工具链：首次 `POST /setup` 需要 Node.js ≥ 24 + npm 安装 cdxgen v13（`@cdxgen/cdxgen`，ESM-only）；osv-scanner 仅支持 Windows amd64 / Linux x86_64。
+- 离线库自动更新：默认关闭；开启后每 24 小时同步默认 16 个 OSV 生态与 CISA KEV，服务启动时也检查是否到期，开启开关会立即唤醒检查。任务只在控制台服务进程存活期间运行；与扫描串行；更新写入临时文件并校验后原子替换，失败保留旧库、记录错误并退避重试，不阻塞已有缓存的使用。未开启自动更新时，首次离线库下载由 `POST /setup` 触发；开启自动更新且尚无同步记录时调度器也会触发首次同步。
+- 结果发布：每次扫描写入独立 `runs/<id>/`，全部成功后才原子更新 `latest.json`；失败保留上次结果；`runs/` 仅保留最近 5 次成功/尝试产物。`latest.json` 含 `topology` 与可选 `dossier` 相对指针，读取时做 `relative_to(data_root)` 越界校验。
+- 前端：左侧栏「监测 / AI-BOM」懒加载路由 `/ai-bom`（`#/ai-bom`）；设置页「AI-BOM」卡片提供「离线库自动更新」开关（暂存 → 保存，恢复默认关闭），使用模块设置 API。AI-BOM 任务不驱动核心全局进度条。
+- 拓扑视图模型：节点含 `id/layer/kind/label/subtitle/in_scope/severity_counts/vulns/risk_level/risks`，并扩展 `boundary/file/line/capabilities/sink_evidence/transport/url/env_keys/mount_paths/source`；边含 `source/target/kind/dashed/in_scope/confidence/evidence`；`meta.hidden_components` 承载已折叠组件。
+- 明细页签：攻击路径（有 dossier 时默认）、漏洞明细、工具风险、已折叠组件、Prompt 与 MCP；点击攻击路径高亮 `chain` 对应节点与流动动画；顶部按钮下载最新 `redteam_dossier.json`。
+
+---
+
 ## 6. 兼容与弃用
 
 | 字段 | 状态 | 新 UI 是否可读 | 计划 |
@@ -1368,6 +1399,10 @@ def protection_view(snapshot, telemetry_running, telemetry_scope):
 | 运行时设置 | `["settings"]` | 30s；保存后用响应直接写入缓存 |
 | 保留策略 | `["retention"]` | 30s |
 | 环境与维护状态 | `["system"]` | 300s |
+| AI-BOM 状态 | `["aibom", "state"]` | 运行中 800ms，空闲 10s；保存设置直接写缓存 |
+| AI-BOM 拓扑 | `["aibom", "topology", runId]` | 按最近一次成功扫描的 `runId` 缓存 |
+| AI-BOM 评估报告 | `["aibom", "dossier", runId]` | 按 `runId` 缓存；无 dossier 时 404→null，旧 run 回退到漏洞明细 |
+| AI-BOM 设置 | `["aibom", "settings"]` | 30s；保存后用响应写缓存 |
 
 - 同一数据只允许一个活跃 query；切 Tab 不重复请求未过期数据。
 - 事件 SSE 写入 `queryClient.setQueryData`，按 id 去重。

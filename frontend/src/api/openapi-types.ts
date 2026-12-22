@@ -904,6 +904,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aibom/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom State */
+        get: operations["aibom_state_api_v1_aibom_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Topology */
+        get: operations["aibom_topology_api_v1_aibom_topology_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/dossier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Dossier */
+        get: operations["aibom_dossier_api_v1_aibom_dossier_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/fs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Fs */
+        get: operations["aibom_fs_api_v1_aibom_fs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aibom Setup */
+        post: operations["aibom_setup_api_v1_aibom_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aibom Start Scan */
+        post: operations["aibom_start_scan_api_v1_aibom_scans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Get Settings */
+        get: operations["aibom_get_settings_api_v1_aibom_settings_get"];
+        /** Aibom Put Settings */
+        put: operations["aibom_put_settings_api_v1_aibom_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1148,6 +1268,139 @@ export interface components {
             };
         } & {
             [key: string]: unknown;
+        };
+        /** AibomDirectoryItem */
+        AibomDirectoryItem: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
+        /** AibomFsListing */
+        AibomFsListing: {
+            /** Path */
+            path: string;
+            /** Parent */
+            parent?: string | null;
+            /** Directories */
+            directories?: components["schemas"]["AibomDirectoryItem"][];
+            /** Roots */
+            roots?: string[];
+        };
+        /** AibomLatestView */
+        AibomLatestView: {
+            /** Run Id */
+            run_id?: string | null;
+            /** Target Dir */
+            target_dir?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AibomOfflineDbView */
+        AibomOfflineDbView: {
+            /** Ready */
+            ready: boolean;
+            /** Synced At */
+            synced_at?: string | null;
+            /** Ecosystems */
+            ecosystems?: string[];
+            /**
+             * Kev Count
+             * @default 0
+             */
+            kev_count: number;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /** Error */
+            error?: string | null;
+            /** Retry After */
+            retry_after?: string | null;
+        };
+        /** AibomOperationView */
+        AibomOperationView: {
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+            /** Error */
+            error?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Target Dir */
+            target_dir?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Logs */
+            logs?: string[];
+            /** Reason */
+            reason?: string | null;
+        };
+        /** AibomScanRequest */
+        AibomScanRequest: {
+            /** Directory */
+            directory: string;
+        };
+        /** AibomSettingsUpdate */
+        AibomSettingsUpdate: {
+            /** Auto Update Offline Db */
+            auto_update_offline_db: boolean;
+        };
+        /** AibomSettingsView */
+        AibomSettingsView: {
+            /**
+             * Auto Update Offline Db
+             * @default false
+             */
+            auto_update_offline_db: boolean;
+        };
+        /** AibomStateView */
+        AibomStateView: {
+            toolchain: components["schemas"]["AibomToolchainView"];
+            offline_db: components["schemas"]["AibomOfflineDbView"];
+            operation: components["schemas"]["AibomOperationView"];
+            latest?: components["schemas"]["AibomLatestView"] | null;
+            settings: components["schemas"]["AibomSettingsView"];
+            /** Default Dir */
+            default_dir: string;
+        };
+        /** AibomToolchainComponent */
+        AibomToolchainComponent: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Ready */
+            ready: boolean;
+            /** Detail */
+            detail?: string | null;
+        };
+        /** AibomToolchainView */
+        AibomToolchainView: {
+            /** Ready */
+            ready: boolean;
+            /** Components */
+            components?: components["schemas"]["AibomToolchainComponent"][];
+            /** Missing */
+            missing?: string[];
         };
         /** AlertListResponse */
         AlertListResponse: {
@@ -1601,6 +1854,10 @@ export interface components {
             enabled?: boolean | null;
             /** Decision */
             decision?: string | null;
+            /** Conditions */
+            conditions?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** RelationsResponse */
         RelationsResponse: {
@@ -3456,6 +3713,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    aibom_state_api_v1_aibom_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+        };
+    };
+    aibom_topology_api_v1_aibom_topology_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    aibom_dossier_api_v1_aibom_dossier_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    aibom_fs_api_v1_aibom_fs_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomFsListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aibom_setup_api_v1_aibom_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+        };
+    };
+    aibom_start_scan_api_v1_aibom_scans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AibomScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aibom_get_settings_api_v1_aibom_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomSettingsView"];
+                };
+            };
+        };
+    };
+    aibom_put_settings_api_v1_aibom_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AibomSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomSettingsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

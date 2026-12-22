@@ -341,16 +341,6 @@ export function CollectorsPage() {
                     <Tag tone={spec.tone} title={INSTALL_HINTS[hook.state]}>
                       {spec.label}
                     </Tag>
-                    <Tag
-                      tone={hook.schema_verified ? "success" : "warning"}
-                      title={
-                        hook.schema_verified
-                          ? "Hook Schema 已按本机版本核对"
-                          : "Hook Schema 尚未按本机版本核对"
-                      }
-                    >
-                      {hook.schema_verified ? "已验证" : "待验证"}
-                    </Tag>
                     <span
                       className="collector-sub"
                       title="本工具写入的 Hook 条目数量"
@@ -419,24 +409,6 @@ export function CollectorsPage() {
               </button>
             </header>
             <div className="drawer-body">
-              <div className="drawer-tags">
-                <Tag tone={preview.written ? "success" : "info"}>
-                  {previewMode === "uninstall"
-                    ? preview.written
-                      ? "已卸载"
-                      : "未修改"
-                    : preview.written
-                      ? "已写入"
-                      : "仅预览"}
-                </Tag>
-                <Tag tone={preview.changed ? "warning" : "neutral"}>
-                  {preview.changed ? "有变更" : "无变更"}
-                </Tag>
-                {previewMode === "uninstall" && preview.removed !== undefined ? (
-                  <Tag tone="warning">移除 {preview.removed} 个条目</Tag>
-                ) : null}
-                {preview.backup ? <Tag tone="neutral">已备份</Tag> : null}
-              </div>
               {preview.command ? <p className="note-text mono">{preview.command}</p> : null}
               {preview.backup ? (
                 <p className="note-text">备份文件：{preview.backup}</p>

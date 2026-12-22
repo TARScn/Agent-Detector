@@ -49,7 +49,7 @@ Agent Detector answers four questions with evidence rather than guesses:
 | --- | --- | --- |
 | **Discovery** | Processes, installer records, agent & MCP config, Docker containers | Agents with stable identity, version + `version_source`, instances and sessions |
 | **Monitor** | Sysmon · auditd · Tetragon (eBPF) · process sampling · outbound connections · native hooks | Process / file / network / tool-call behavior |
-| **Protect** | Native `PreToolUse` hooks (Claude Code, Codex CLI, Cursor) | `allow` / `ask` / `deny` **before** the tool call runs |
+| **Protect** | Native `PreToolUse` hooks (Claude Code, Codex CLI, Cursor, GitHub Copilot CLI, OpenCode, Cline CLI, Kiro CLI) | `allow` / `ask` / `deny` **before** the tool call runs |
 
 ## Features
 
@@ -65,8 +65,8 @@ Agent Detector answers four questions with evidence rather than guesses:
   connections. Each reports its own availability; a missing prerequisite degrades that
   channel only and is never disguised as healthy.
 - **Deterministic policy engine** — 13 built-in rules, no LLM in the decision path. Rules
-  can be disabled or have their decision overridden from the console and take effect
-  immediately.
+  can be disabled, have their decision overridden, or have their match conditions edited
+  from the console and take effect immediately; reset returns to the YAML baseline.
 - **Fail-closed interception** — if the decision service is unreachable the tool call is
   denied by default (`AGENT_DETECTOR_HOOK_FAILURE_MODE=allow` switches to audit-only).
   `allow` is not proof of execution: the `PostToolUse` event confirms `execution_status`.
@@ -75,6 +75,12 @@ Agent Detector answers four questions with evidence rather than guesses:
   components.
 - **Offline replay** — audit logs and Tetragon exports can be replayed on any platform
   (`agent-detector replay`) to develop and validate detections without a target host.
+- **AI-BOM risk topology** — scan any local project directory with cdxgen v13, OSV offline
+  databases, CISA KEV, agentic-radar and a generic static analyzer, then inspect Agent →
+  Tool/MCP → dependency risk paths, ranked dangerous paths, vulnerability details, prompt/MCP
+  exposure and a downloadable assessment dossier in the console; runs as an isolated module
+  with its own data directory and does not touch the core asset/alert database
+  ([details](docs/ai-bom.md)).
 - **React console** — status, protection, coverage and identity semantics are decided by the
   backend; the UI only presents them ([API contract](docs/web-console-contract.md)).
 
@@ -119,15 +125,16 @@ them still starts the tool, and each absent channel is reported as unavailable/d
 | Component | Required | Purpose | Platform |
 | --- | --- | --- | --- |
 | Python ≥ 3.11 (`tomllib`) | Yes | Runtime | Any |
-| Node.js ≥ 18 + npm | No* | Frontend development only (build output is committed) | Any |
+| Node.js ≥ 24 + npm | No* | AI-BOM runtime setup (installs local cdxgen v13, ESM-only) and frontend development; build output is committed | Any |
 | Docker Desktop / Engine | No | Container-shaped agent discovery | Any |
 | Sysmon | No | Process / network / file / DNS events | Windows |
 | auditd | No | Syscall-level audit rules | Linux (not in WSL2) |
 | Tetragon | No | eBPF behavior collection with container identity | Linux ≥ 4.19 |
-| Claude Code / Codex CLI / Cursor | No | The agents being monitored/protected | Vendor channels |
+| Claude Code / Codex CLI / Cursor / Copilot CLI / OpenCode / Cline / Kiro | No | The agents being monitored/protected | Vendor channels |
 
 \* Frontend source lives in [`frontend/`](frontend/); rebuild with `scripts\build-web.ps1`
-only when you change it.
+only when you change it. Node/npm is also required to install the local cdxgen binary the
+first time AI-BOM is prepared.
 
 **Sysmon** (Windows, administrator):
 
@@ -190,24 +197,32 @@ card-based content and status badges.
 <td width="50%"><img src="docs/screenshots/asset-detail.png" alt="Asset detail"></td>
 </tr>
 <tr>
-<td><sub><b>Asset inventory</b> — capability, hook state, protection state, instances/sessions.</sub></td>
-<td><sub><b>Asset detail</b> — identity, protection basis, version provenance, instances, claims, coverage.</sub></td>
+<td><sub><b>Asset inventory</b> — current / attention / archived buckets, run-state and protection filters, versions, instances/sessions.</sub></td>
+<td><sub><b>Asset detail</b> — identity and freshness, protection basis, version provenance, instances, and behavior / relations / evidence tabs.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/alerts.png" alt="Risk alerts"></td>
 <td><img src="docs/screenshots/policies.png" alt="Security policies"></td>
 </tr>
 <tr>
-<td><sub><b>Risk alerts</b> — blocked tool calls with the policy that matched, acknowledge / resolve.</sub></td>
-<td><sub><b>Security policies</b> — decision, risk, priority and match conditions per rule.</sub></td>
+<td><sub><b>Risk alerts</b> — blocked tool calls and high-risk findings with risk / decision / status, acknowledge / resolve.</sub></td>
+<td><sub><b>Security policies</b> — decision, risk, enabled state and update time per rule; edit enabled state, decision and match conditions in the drawer.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/events.png" alt="Behavior timeline"></td>
 <td><img src="docs/screenshots/collectors.png" alt="Collectors"></td>
 </tr>
 <tr>
-<td><sub><b>Behavior timeline</b> — unified event stream over SSE, expandable evidence tags.</sub></td>
-<td><sub><b>Collectors</b> — six channel states plus per-agent hook install state.</sub></td>
+<td><sub><b>Behavior timeline</b> — unified event stream over SSE with agent / source / risk / decision filters.</sub></td>
+<td><sub><b>Collectors</b> — behavior channel states and start/stop, plus per-agent hook install state.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/ai-bom.png" alt="AI-BOM topology and attack paths"></td>
+<td width="50%"><img src="docs/screenshots/ai-bom-vulns.png" alt="AI-BOM vulnerability details"></td>
+</tr>
+<tr>
+<td><sub><b>AI-BOM</b> — risk-centered dependency topology and ranked Agent → Tool/MCP → dependency attack paths.</sub></td>
+<td><sub><b>AI-BOM details</b> — vulnerability severity, fixed versions, CISA KEV, external references, tool risks and exposure tabs.</sub></td>
 </tr>
 </table>
 
@@ -215,22 +230,49 @@ card-based content and status badges.
 | --- | --- |
 | Overview | Discovered agents, today's behavior, blocked calls, unprotected agents; trend, distribution, live events |
 | Assets | Asset inventory and per-asset identity, instances, sessions, MCP servers, evidence |
-| Behavior timeline | Unified event stream (hook / Sysmon / auditd / poll / network) with live SSE append |
-| Security policies | 13 built-in rules; disable a rule or override its decision, effective immediately |
+| Behavior timeline | Unified event stream (hook / Sysmon / auditd / Tetragon / poll / network) with live SSE append |
+| Security policies | 13 built-in rules; edit enabled state, decision and match conditions, reset to the YAML baseline, effective immediately |
 | Alerts | Blocked calls and high-risk events; acknowledge / resolve |
 | Collectors | Six channel states, channel start/stop, hook install/uninstall (confirmed, backed up) |
-| Settings | System info, hook status, auditd rule generator, support matrix, roadmap |
+| AI-BOM | Select a local project directory, prepare the toolchain/offline databases once, run an offline scan, inspect risk topology, ranked attack paths, vulnerability/tool details, folded components and prompt/MCP exposure; export the JSON assessment dossier |
+| Settings | System info, hook status, auditd rule generator, support matrix, roadmap; AI-BOM offline database auto-update switch |
 
-Anything marked *planned* in the UI is explicitly unfinished (e.g. visual policy editing,
-alert notification channels); it is not disguised as implemented.
+Anything marked *planned* in the UI is explicitly unfinished (e.g. alert notification
+channels); it is not disguised as implemented.
 
 > 目录分层与依赖规则见 [docs/architecture-refactor.md](docs/architecture-refactor.md)。
+
+### AI-BOM risk topology
+
+Open **AI-BOM** in the left navigation. On first use click **准备运行环境**; this installs
+the pinned toolchain (`cdxgen 13.11.0` / `@cdxgen/cdxgen`, `osv-scanner v2.8.0`, an isolated
+`agentic-radar 0.14.2` virtualenv) under the module data directory and downloads the 16
+default OSV ecosystems plus CISA KEV. Select any local project directory and click
+**开始扫描** — the scan itself is offline (cdxgen + best-effort AI scan → osv-scanner →
+agentic-radar + generic static analysis → fusion → ranked attack paths).
+
+The result is a four-layer dependency risk graph (Agent → Tool/MCP/Model → direct deps →
+transitive deps) with risk paths, a ranked `redteam_dossier.json` (lethal trifecta,
+high-privilege sinks, reachable supply-chain CVEs, MCP exposure), per-component
+vulnerability details (severity, fixed version, CISA KEV, NVD/GHSA/OSV links), tool risks
+with OWASP mappings, prompt/MCP exposure, and a list of pruned harmless components. Every
+run writes `runs/<id>/` and only replaces `latest.json` after all steps succeed; the latest
+5 runs are kept.
+
+The **离线库自动更新** switch in Settings refreshes the OSV databases and KEV every 24 hours
+while the console service is running. It is off by default; the module keeps its own
+`config.json` and never writes core tables or settings, and it does not block or share the
+core scan lock/global progress bar. File browsing, scans and settings writes are loopback-only.
+
+The module lives in `src/agent_detector/aibom/`; runtime data defaults to `<database
+directory>/aibom/` and can be relocated with `AGENT_DETECTOR_AIBOM_DATA_DIR`. See
+[docs/ai-bom.md](docs/ai-bom.md) for the pipeline, data layout, API and limitations.
 
 ## How it works
 
 ```
              ┌──────────────────── Console (React 18 · TDesign) ────────────────────┐
-             │ Overview · Assets · Timeline · Policies · Alerts · Collectors        │
+             │ Overview · Assets · Timeline · AI-BOM · Policies · Alerts · Collectors│
              └───────────────────────────────▲──────────────────────────────────────┘
                                              │ REST + SSE · 127.0.0.1:8787
 ┌────────────────────────────────────────────┴─────────────────────────────────────────┐
@@ -265,12 +307,16 @@ See [docs/hooks.md](docs/hooks.md) and [docs/policy.md](docs/policy.md).
 
 | Agent | Discovery | Monitor | Protect | Notes |
 | --- | --- | --- | --- | --- |
-| Claude Code | Yes | Yes | Yes | Native `PreToolUse` hook, token-authenticated |
-| Codex CLI | Yes | Yes | Yes | Native hook adapter |
-| Cursor | Yes | Yes | Yes | Native hook adapter |
-| OpenCode / Hermes | Yes | Yes | Planned | Installer + config discovery, process attribution |
-| Self-built (LangChain, LangGraph, CrewAI) | Yes | Yes | Planned | Identified from project dependency metadata, not process names |
-| Containerized (Dify, n8n, OpenClaw, Langflow …) | Yes | Partial | Planned | Read-only Docker API; behavior limited by container visibility |
+| Claude Code | P0 | P0 | P0 | Native `PreToolUse`/`PostToolUse` hook, token-authenticated |
+| Codex CLI | P0 | P0 | P0 | Verified on 0.167; some execution paths may bypass hooks |
+| Cursor | P0 | P0 | P0 | `beforeShellExecution` / `beforeMCPExecution` only; schema unverified |
+| GitHub Copilot CLI | P1 | P1 | P0 | Drop-in hook file, verified on 1.0.119 |
+| OpenCode | P1 | P1 | P0 | Generated plugin, verified on 2.4.4 |
+| Cline CLI | P1 | P1 | P0 | Per-event hook scripts, verified on 3.0.76 |
+| Kiro CLI | P1 | P1 | P0 | Exit-code contract, doc-only (schema unverified) |
+| VS Code / Windsurf / Claude Desktop / Antigravity / Hermes / ZCode / OpenClaw | Yes | Yes | Planned | Manifest-based discovery and monitoring |
+| Self-built (LangChain, LangGraph, CrewAI, AutoGen, Langflow) | Yes | Yes | Planned | Identified from project dependency metadata, not process names |
+| Containerized (Dify, n8n …) | Yes | Partial | Planned | Read-only Docker API; behavior limited by container visibility |
 
 Capability levels (`P0` / `P1` / `P2` / `planned`) are shown per asset in the console, so a
 partially supported agent never looks fully covered.
@@ -287,11 +333,12 @@ agent-detector alerts [--status open]                Security alerts
 agent-detector monitor --duration 60                 Outbound LLM call observation (zero cooperation)
 agent-detector collect --mode sysmon --duration 60   System behavior collection
 agent-detector replay <log> [--format tetragon]      Replay audit log / Tetragon export offline
+agent-detector behavior-analyze [--entity ID]        Backfill behavior semantics and rebuild chains
 agent-detector channels                              Collection channel health check
 agent-detector audit-rules --watch-dir /path         Print auditd rules + install commands
 agent-detector tetragon                              Tetragon channel state + deploy commands
 agent-detector policy list | policy test --command … Policy inventory and decision self-test
-agent-detector hooks status|plan|install|uninstall|snippet
+agent-detector hooks status|plan|install|uninstall|snippet|doctor
 agent-detector identity backfill|resolve <asset_id>  Legacy id → canonical entity
 agent-detector replay-evidence --scan-id N           Re-project stored observations, no re-collection
 agent-detector maintain [--vacuum] [--json]          Rollups + per-source cleanup + space reclaim
@@ -311,13 +358,20 @@ POST /api/v1/discovery/scan                              Start a scan
 GET  /api/v1/discovery/scan/status                       Is a scan running (survives reload)
 GET  /api/v1/events | /{id} | /events/stats | /events/timeseries | /events/stream
                                                          Event query (cursor), trends, SSE
+GET  /api/v1/agents/{id}/behavior-profile|behavior-chains|events
+                                                         Behavior profile, cross-source chains, asset events
 GET  /api/v1/policies | PUT /{id} | POST /reload         Policy query and override
+POST /api/v1/policies/{id}/reset                         Reset operator override to YAML baseline
 GET  /api/v1/alerts | PATCH /{id}                        Alerts
 GET  /api/v1/telemetry/status | /audit-rules             Channel status, auditd rule template
 POST /api/v1/telemetry/monitor/start|stop                Outbound connection observation
 POST /api/v1/telemetry/behavior/start|stop               System behavior collection
-GET  /api/v1/hooks | POST /{agent}/plan|install|uninstall Hook management (dry run by default)
+GET  /api/v1/hooks | POST /{agent}/plan|install|uninstall|doctor Hook management (dry run by default)
 GET  /api/v1/system | /api/v1/capabilities               Environment info, capability matrix
+GET  /api/v1/settings | PUT /api/v1/settings | /settings/retention | POST /settings/maintenance
+                                                         Runtime settings, retention, maintenance
+GET  /api/v1/aibom/state | /topology | /dossier | /fs | /settings  AI-BOM status, topology, dossier, directory picker, auto-update setting
+POST /api/v1/aibom/setup | /scans                        Prepare toolchain/offline DB, start a background AI-BOM scan
 POST /internal/v1/hooks/decide                           Hook decision (internal, token required)
 ```
 
@@ -329,12 +383,19 @@ POST /internal/v1/hooks/decide                           Hook decision (internal
 - `entity_snapshots` / `observations` / `claims` / `claim_evidence` — status projection and
   the evidence ledger
 - `components` / `component_relations` — component dependency graph
+- `mcp_config_refs` / `mcp_tool_snapshots` — MCP configuration references and tool capability hashes
 - `agent_instances` / `agent_sessions` — runtime instances and hook sessions
 - `behavior_events` — unified events, `source` distinguishes channels
 - `behavior_rollups` — absolute hourly (30d) and daily (730d) counts that keep trends
   readable after raw events expire
+- `behavior_chains` / `behavior_chain_events` — derived cross-source behavior chains
+- `process_births` / `endpoints` / `endpoint_bindings` — process identity anchors and endpoint topology
 - `security_policies` / `security_alerts` — policy overrides and alerts
 - `coverage_scopes` / `coverage_scope_*` / `removal_candidates` — coverage and absence candidates
+- AI-BOM results are not stored in SQLite: each run lives in `<aibom data dir>/runs/<run_id>/`
+  as JSON (`aibom.cdx.json`, `aibom.ai.json`, `osv.json`, `radar_graph.json`,
+  `risk_topology.json`, `redteam_dossier.json`, `scan_meta.json`), with `latest.json`
+  pointing at the latest successful topology and optional dossier.
 
 Design rules:
 
@@ -355,22 +416,24 @@ Design rules:
 | Variable | Meaning |
 | --- | --- |
 | `AGENT_DETECTOR_DB` | SQLite database path |
+| `AGENT_DETECTOR_AIBOM_DATA_DIR` | AI-BOM module data root (default `<DB directory>/aibom/`) |
 | `AGENT_DETECTOR_HOST` / `_PORT` | Bind address (default `127.0.0.1:8787`) |
 | `AGENT_DETECTOR_HOOK_TOKEN` / `_HOOK_TOKEN_FILE` | Token for the internal decision endpoint |
 | `AGENT_DETECTOR_HOOK_FAILURE_MODE` | `block` (fail-closed, default) or `allow` (audit only) |
 | `AGENT_DETECTOR_HOOK_TIMEOUT` | Decision timeout |
 | `AGENT_DETECTOR_POLICY_DIR` / `_AGENTS_FILE` | Policy and agent rules |
+| `AGENT_DETECTOR_MANIFESTS_DIR` / `_RULES_DIR` | External Agent Manifest / framework rule directories |
 | `AGENT_DETECTOR_SYSMON_CHANNEL` | Sysmon event channel |
 | `AGENT_DETECTOR_TETRA_LOG` | Tetragon JSON export (default `/var/log/tetragon/events.json`) |
 | `AGENT_DETECTOR_AUDIT_LOG` | auditd log path |
-| `AGENT_DETECTOR_RULES_DIR` / `_BEHAVIOR_RULES_DIR` | Detection and behavior rule directories |
+| `AGENT_DETECTOR_RULES_DIR` / `_BEHAVIOR_RULES_DIR` | Framework rule and behavior/LLM-intel rule directories |
 | `AGENT_DETECTOR_ALERT_RISK_LEVEL` | Minimum risk level that raises an alert |
 | `AGENT_DETECTOR_PROCESS_RESEED_SECONDS` | Full process re-calibration after dropped events |
 | `AGENT_DETECTOR_PROC_SNAPSHOT` / `_PROC_SNAPSHOT_MAX_AGE` | Process registry snapshot (0600, redacted argv) |
 | `AGENT_DETECTOR_COLLECTOR_STATUS` / `_COLLECTOR_STATUS_MAX_AGE` | Collector health file for cross-process counts |
 | `AGENT_DETECTOR_BEHAVIOR_*` | Suppression window, rate, retention, path policy, argv storage, `IGNORE_PROC` |
 
-Full list: [`src/agent_detector/core/config.py`](src/agent_detector/core/config.py).
+Full list: [`src/agent_detector/infra/config.py`](src/agent_detector/infra/config.py).
 
 ## Scope & safety boundaries
 
@@ -386,31 +449,39 @@ Full list: [`src/agent_detector/core/config.py`](src/agent_detector/core/config.
   is unavailable, and Windows-side hooks do not apply.
 - The tool never executes a discovered agent, MCP stdio startup command or skill, and never
   reads conversation or file contents.
+- AI-BOM only reads the selected directory (including MCP configs such as `.mcp.json`,
+  `.cursor/mcp.json`, `.vscode/mcp.json` and `prompts/`); it never installs the target
+  project's dependencies or executes its code, and MCP env values / sensitive arguments are
+  never persisted. `/api/v1/aibom/fs`, `/setup`, `/scans` and `PUT /settings` are
+  loopback-only, and the module never writes the core database.
 
 ## Project layout
 
 ```
 src/agent_detector/
-  aggregation/   evidence ledger, predicates, status projection, state resolver
-  console/       FastAPI app, CLI, built React console (web/next)
-  discovery/     filesystem, installers, frameworks, MCP, LLM config, Docker sources
-  identity/      canonical entity identity and legacy aliases
-  interception/  hook adapters (Claude Code, Codex, Cursor), installer, policy engine
-  monitoring/    sysmon / auditd / tetragon / poll / netmon collectors, ingest, rules
-  storage/       SQLAlchemy models, repository, migrations
+  contracts/     Layer 0: enums, DTOs, SPI protocols, paths/redaction, pure rules
+  infra/         Layer 1: SQLite, Docker API, process/file/log readers, config, runtime settings
+  domains/       Layer 2: identity, coverage, correlation, aggregation, discovery, monitoring, interception
+  application/   Layer 3: container, queries, workflows (scan/replay/hook), runtime, CLI
+  console/       Layer 4: FastAPI app, CLI shim, built React console (web/next)
+  aibom/         isolated AI-BOM risk-topology module (toolchain, offline DB, fusion, auto-update)
+src/hook_bridge/ stdlib-only bridge placed in the agent's tool-call path
 frontend/        React 18 + TypeScript + Vite + TDesign source
-configs/         Sysmon configuration and rule assets
-docs/            architecture, hooks, policy, rules, per-OS and channel documentation
-scripts/         install / uninstall / web build
+configs/         Sysmon / Tetragon configuration and rule assets
+docs/            architecture, hooks, policy, rules, AI-BOM, per-OS and channel documentation
+scripts/         install / uninstall / web build / OpenAPI export
 ```
 
 ## Documentation
 
-[architecture](docs/architecture.md) · [architecture v1.2](docs/architecture-v1.2.md) ·
+[architecture](docs/architecture.md) · [architecture refactor](docs/architecture-refactor.md) ·
+[architecture v1.2](docs/architecture-v1.2.md) · [AI-BOM](docs/ai-bom.md) ·
+[agent manifest](docs/agent-manifest.md) ·
 [Windows setup](docs/windows.md) · [hooks](docs/hooks.md) · [policy](docs/policy.md) ·
 [detection rules](docs/rules.md) · [network observation](docs/behavior.md) ·
 [syscall monitoring](docs/syscall-monitoring.md) · [eBPF / Tetragon](docs/ebpf-monitoring.md) ·
-[Docker discovery](docs/docker-discovery.md) · [MCP scanning](docs/mcp-scanning.md) · [web console contract](docs/web-console-contract.md)
+[Docker discovery](docs/docker-discovery.md) · [MCP scanning](docs/mcp-scanning.md) ·
+[state taxonomy](docs/state-taxonomy-and-ui-plan.md) · [web console contract](docs/web-console-contract.md)
 
 ## Development & testing
 

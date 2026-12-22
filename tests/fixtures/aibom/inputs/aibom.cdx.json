@@ -1,0 +1,962 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:613e7f7e-461f-4285-af7a-d4b2c694b1d1",
+  "version": 2,
+  "metadata": {
+    "timestamp": "2026-12-22T03:46:58Z",
+    "tools": {
+      "components": [
+        {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.11.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.11.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.11.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      ]
+    },
+    "authors": [
+      {
+        "name": "OWASP Foundation"
+      }
+    ],
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "component": {
+      "name": "demo-langgraph-agent",
+      "group": "",
+      "version": "1.0.0",
+      "description": "Demo agent target for the offline AI-BOM risk topology prototype",
+      "purl": "pkg:npm/demo-langgraph-agent@1.0.0",
+      "bom-ref": "pkg:npm/demo-langgraph-agent@1.0.0",
+      "properties": [],
+      "type": "application",
+      "components": [
+        {
+          "group": "",
+          "name": "demo-langgraph-agent-frontend",
+          "version": "1.0.0",
+          "purl": "pkg:npm/demo-langgraph-agent-frontend@1.0.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/demo-langgraph-agent-frontend@1.0.0"
+        },
+        {
+          "group": "",
+          "name": "demo-langgraph-agent",
+          "version": "latest",
+          "purl": "pkg:pypi/demo-langgraph-agent@latest",
+          "type": "application",
+          "bom-ref": "pkg:pypi/demo-langgraph-agent@latest"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "cdx:bom:componentSrcFiles",
+        "value": "PyPI package: langchain-community\\nPyPI package: langchain-openai\\nfrontend\\package-lock.json\\npackage-lock.json\\nrequirements.txt\\nvendor\\demo-mcp-server\\package-lock.json"
+      },
+      {
+        "name": "cdx:bom:componentTypes",
+        "value": "npm\\npypi"
+      }
+    ]
+  },
+  "components": [
+    {
+      "group": "",
+      "name": "demo-mcp-server",
+      "version": "1.0.0",
+      "purl": "pkg:npm/demo-mcp-server@1.0.0",
+      "type": "library",
+      "bom-ref": "pkg:npm/demo-mcp-server@1.0.0",
+      "properties": [
+        {
+          "name": "cdx:mcp:catalogSource",
+          "value": "heuristic"
+        },
+        {
+          "name": "cdx:mcp:official",
+          "value": "false"
+        },
+        {
+          "name": "cdx:mcp:package",
+          "value": "true"
+        },
+        {
+          "name": "cdx:mcp:packageName",
+          "value": "demo-mcp-server"
+        },
+        {
+          "name": "cdx:mcp:role",
+          "value": "server-sdk"
+        },
+        {
+          "name": "cdx:npm:isLink",
+          "value": "true"
+        },
+        {
+          "name": "cdx:npm:isRegistryDependency",
+          "value": "false"
+        },
+        {
+          "name": "cdx:npm:manifestSource",
+          "value": "file:./vendor/demo-mcp-server"
+        },
+        {
+          "name": "cdx:npm:manifestSourceType",
+          "value": "path"
+        },
+        {
+          "name": "cdx:npm:resolvedPath",
+          "value": "vendor\\demo-mcp-server"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "package-lock.json"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "vendor\\demo-mcp-server\\package-lock.json"
+        }
+      ],
+      "tags": [
+        "mcp",
+        "mcp-sdk",
+        "mcp-server"
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "package-lock.json"
+              }
+            ],
+            "concludedValue": "package-lock.json"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "minimist",
+      "version": "1.2.5",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "14cf6735462b4410042d9413df179943b7e630e060ea758d989293720b0979a2ecb4ffd43835691acaf93a15e185783a7feaad27cba267e3d4c640d67202172f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:npm/minimist@1.2.5",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:npm/minimist@1.2.5",
+      "properties": [
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "internal:ResolvedUrl",
+          "value": "https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "package-lock.json"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "package-lock.json"
+              }
+            ],
+            "concludedValue": "package-lock.json"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "tiny-invariant",
+      "version": "1.3.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f856c13c4d68f50018bef89abbfa82e5213771ac36d6adf192f58a06d8dae6f82a3962071c9de2a1aab554f7e7fd2cea72dcf66d4fe861e29df7fcf904bf8f56"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:npm/tiny-invariant@1.3.3",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/tiny-invariant/-/tiny-invariant-1.3.3.tgz"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:npm/tiny-invariant@1.3.3",
+      "properties": [
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "internal:ResolvedUrl",
+          "value": "https://registry.npmjs.org/tiny-invariant/-/tiny-invariant-1.3.3.tgz"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "package-lock.json"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "package-lock.json"
+              }
+            ],
+            "concludedValue": "package-lock.json"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "lodash",
+      "version": "4.17.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f3139c447bc28e7a1c752e5ca705d05d5ce69a1e5ee7eb1a136406a1e4266ca9914ba277550a693ce22dd0c9e613ee31959a2e9b2d063c6d03d0c54841b340d4"
+        }
+      ],
+      "purl": "pkg:npm/lodash@4.17.15",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:npm/lodash@4.17.15",
+      "properties": [
+        {
+          "name": "internal:ResolvedUrl",
+          "value": "https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "package-lock.json"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "package-lock.json"
+              }
+            ],
+            "concludedValue": "package-lock.json"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "jquery",
+      "version": "3.4.1",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dfaf80741cc22fecbaaa3c394f1ec78337860b30bcd4c0c381a50ff25776ce1c79f0776a5c6a0177eb4776b04c8b28c642cd07c6cfcc2d94eefde1cd249b963f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:npm/jquery@3.4.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/jquery/-/jquery-3.4.1.tgz"
+        }
+      ],
+      "type": "framework",
+      "bom-ref": "pkg:npm/jquery@3.4.1",
+      "properties": [
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "cdx:npm:deprecated",
+          "value": "This version is deprecated. Please upgrade to the latest version or find support at https://www.herodevs.com/support/jquery-nes or https://tuxcare.com/lp/click-jquery-support/."
+        },
+        {
+          "name": "internal:ResolvedUrl",
+          "value": "https://registry.npmjs.org/jquery/-/jquery-3.4.1.tgz"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "frontend\\package-lock.json"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 1,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 1,
+                "value": "frontend\\package-lock.json"
+              }
+            ],
+            "concludedValue": "frontend\\package-lock.json"
+          }
+        ]
+      },
+      "tags": [
+        "framework"
+      ]
+    },
+    {
+      "group": "",
+      "name": "langgraph",
+      "version": "0.2.20",
+      "scope": "required",
+      "purl": "pkg:pypi/langgraph@0.2.20",
+      "type": "library",
+      "bom-ref": "pkg:pypi/langgraph@0.2.20",
+      "properties": [
+        {
+          "name": "internal:ImportedModules",
+          "value": "langgraph.graph.START,langgraph.graph.END,langgraph.prebuilt.ToolNode,langgraph.graph.StateGraph"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "requirements.txt"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.5,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.5,
+                "value": "requirements.txt"
+              }
+            ],
+            "concludedValue": "requirements.txt"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "langchain-core",
+      "version": "0.2.30",
+      "scope": "required",
+      "purl": "pkg:pypi/langchain-core@0.2.30",
+      "type": "library",
+      "bom-ref": "pkg:pypi/langchain-core@0.2.30",
+      "properties": [
+        {
+          "name": "internal:ImportedModules",
+          "value": "langchain_core.messages.BaseMessage,langchain_core.tools.tool"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "requirements.txt"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.5,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.5,
+                "value": "requirements.txt"
+              }
+            ],
+            "concludedValue": "requirements.txt"
+          }
+        ]
+      },
+      "tags": [
+        "ml"
+      ]
+    },
+    {
+      "group": "",
+      "name": "urllib3",
+      "version": "1.26.5",
+      "scope": "optional",
+      "purl": "pkg:pypi/urllib3@1.26.5",
+      "type": "library",
+      "bom-ref": "pkg:pypi/urllib3@1.26.5",
+      "properties": [
+        {
+          "name": "internal:SrcFile",
+          "value": "requirements.txt"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.5,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.5,
+                "value": "requirements.txt"
+              }
+            ],
+            "concludedValue": "requirements.txt"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "langchain-community",
+      "version": "0.4.2",
+      "description": "Community contributed LangChain integrations.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "84dd8c5122532394d5b6849a5fc9995ef28e4f77227daeb09f24b3d942e9e466"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:pypi/langchain-community@0.4.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/8f/39/5d97e42a3e95dc2a6d71b2f902a3fae71786131e11d01bddb604accb0ebe/langchain_community-0.4.2-py3-none-any.whl",
+          "comment": "langchain_community-0.4.2-py3-none-any.whl"
+        },
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ea/0c/e3aca1f2b1c5b95f8b87cb2b6e81a6f20d538c07a128419dc01cef0617b6/langchain_community-0.4.2.tar.gz",
+          "comment": "langchain_community-0.4.2.tar.gz"
+        }
+      ],
+      "type": "framework",
+      "bom-ref": "pkg:pypi/langchain-community@0.4.2",
+      "properties": [
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestBlake2b256",
+          "value": "8f395d97e42a3e95dc2a6d71b2f902a3fae71786131e11d01bddb604accb0ebe, ea0ce3aca1f2b1c5b95f8b87cb2b6e81a6f20d538c07a128419dc01cef0617b6"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestMd5",
+          "value": "7b798e41c120c4a9e7131793e7dfeea3, b86f535ce09320e38eb365ac7fddb9ab"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestSha256",
+          "value": "84dd8c5122532394d5b6849a5fc9995ef28e4f77227daeb09f24b3d942e9e466, a99308160d53d7e9b5965ee665e5173709914338210089fd5788ad724432c21e"
+        },
+        {
+          "name": "cdx:pypi:latestPublishTime",
+          "value": "2026-05-22T19:42:57.103325Z"
+        },
+        {
+          "name": "cdx:pypi:modulesFrom",
+          "value": "distribution-name"
+        },
+        {
+          "name": "cdx:pypi:packageCreatedTime",
+          "value": "2023-12-08T22:26:25.562410Z"
+        },
+        {
+          "name": "cdx:pypi:priorPublishTime",
+          "value": "2025-10-27T15:20:30.767042Z"
+        },
+        {
+          "name": "cdx:pypi:priorUploaderSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:pypi:priorVersion",
+          "value": "0.4.1"
+        },
+        {
+          "name": "cdx:pypi:publishTime",
+          "value": "2026-05-22T19:42:57.103325Z"
+        },
+        {
+          "name": "cdx:pypi:releaseCadenceCompressionRatio",
+          "value": "35.29"
+        },
+        {
+          "name": "cdx:pypi:releaseGapBaselineDays",
+          "value": "5.87"
+        },
+        {
+          "name": "cdx:pypi:releaseGapDays",
+          "value": "207.18"
+        },
+        {
+          "name": "cdx:pypi:releaseGapSampleSize",
+          "value": "97"
+        },
+        {
+          "name": "cdx:pypi:uploaderSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:pypi:versionCount",
+          "value": "99"
+        },
+        {
+          "name": "internal:ImportedModules",
+          "value": "langchain_community.tools.ShellTool"
+        },
+        {
+          "name": "internal:Namespaces",
+          "value": "langchain_community"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "version",
+            "confidence": 0.5,
+            "methods": [
+              {
+                "technique": "source-code-analysis",
+                "confidence": 0.5,
+                "value": "PyPI package: langchain-community"
+              }
+            ],
+            "concludedValue": "PyPI package: langchain-community"
+          }
+        ]
+      },
+      "tags": [
+        "framework",
+        "ml"
+      ]
+    },
+    {
+      "group": "",
+      "name": "langchain-openai",
+      "version": "1.8.11",
+      "description": "An integration package connecting OpenAI and LangChain",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0c526ad2803b02a080cbb8fa26512bafa9fe663bfe7130a1154d1cecfd40c1f5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:pypi/langchain-openai@1.8.11",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/e9/a4/581fb33674b0e428911823cdb17681d0d439b918dc45a4556ef0752aa187/langchain_openai-1.8.11.tar.gz",
+          "comment": "langchain_openai-1.8.11.tar.gz"
+        },
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/ea/0d/58bcea6390e5996f6281279db84725545bb648f124fe3c9ddc6bfa3b68ef/langchain_openai-1.8.11-py3-none-any.whl",
+          "comment": "langchain_openai-1.8.11-py3-none-any.whl"
+        }
+      ],
+      "type": "framework",
+      "bom-ref": "pkg:pypi/langchain-openai@1.8.11",
+      "tags": [
+        "ai",
+        "framework",
+        "ml"
+      ],
+      "properties": [
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestBlake2b256",
+          "value": "ea0d58bcea6390e5996f6281279db84725545bb648f124fe3c9ddc6bfa3b68ef, e9a4581fb33674b0e428911823cdb17681d0d439b918dc45a4556ef0752aa187"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestMd5",
+          "value": "83fae09d51fd8d4dea871ddbb4db59e7, f95e6df5ba1be08f4b0094cea664cc2b"
+        },
+        {
+          "name": "cdx:pypi:artifactDigestSha256",
+          "value": "0c526ad2803b02a080cbb8fa26512bafa9fe663bfe7130a1154d1cecfd40c1f5, 5d7c6f546685d3c6226d0fee2ed1ee979b9c3562ede93f24d691aa69392e2a9d"
+        },
+        {
+          "name": "cdx:pypi:classifiers",
+          "value": "Development Status :: 5 - Production/Stable\nIntended Audience :: Developers\nLicense :: OSI Approved :: MIT License\nProgramming Language :: Python :: 3\nProgramming Language :: Python :: 3.11\nProgramming Language :: Python :: 3.12\nProgramming Language :: Python :: 3.13\nProgramming Language :: Python :: 3.14\nTopic :: Scientific/Engineering :: Artificial Intelligence"
+        },
+        {
+          "name": "cdx:pypi:latestPublishTime",
+          "value": "2026-12-17T23:51:45.646580Z"
+        },
+        {
+          "name": "cdx:pypi:modulesFrom",
+          "value": "distribution-name"
+        },
+        {
+          "name": "cdx:pypi:packageCreatedTime",
+          "value": "2024-01-05T23:12:33.907998Z"
+        },
+        {
+          "name": "cdx:pypi:priorPublishTime",
+          "value": "2026-12-14T16:37:20.866593Z"
+        },
+        {
+          "name": "cdx:pypi:priorUploaderSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:pypi:priorVersion",
+          "value": "1.8.10"
+        },
+        {
+          "name": "cdx:pypi:publishTime",
+          "value": "2026-12-17T23:51:45.646580Z"
+        },
+        {
+          "name": "cdx:pypi:releaseCadenceCompressionRatio",
+          "value": "0.68"
+        },
+        {
+          "name": "cdx:pypi:releaseGapBaselineDays",
+          "value": "4.82"
+        },
+        {
+          "name": "cdx:pypi:releaseGapDays",
+          "value": "3.30"
+        },
+        {
+          "name": "cdx:pypi:releaseGapSampleSize",
+          "value": "163"
+        },
+        {
+          "name": "cdx:pypi:uploaderSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:pypi:versionCount",
+          "value": "165"
+        },
+        {
+          "name": "internal:ImportedModules",
+          "value": "langchain_openai.ChatOpenAI"
+        },
+        {
+          "name": "internal:Namespaces",
+          "value": "langchain_openai"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "version",
+            "confidence": 0.5,
+            "methods": [
+              {
+                "technique": "source-code-analysis",
+                "confidence": 0.5,
+                "value": "PyPI package: langchain-openai"
+              }
+            ],
+            "concludedValue": "PyPI package: langchain-openai"
+          }
+        ]
+      }
+    }
+  ],
+  "services": [],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/minimist@1.2.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/tiny-invariant@1.3.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/demo-mcp-server@1.0.0",
+      "dependsOn": [
+        "pkg:npm/minimist@1.2.5",
+        "pkg:npm/tiny-invariant@1.3.3"
+      ]
+    },
+    {
+      "ref": "pkg:npm/lodash@4.17.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/demo-langgraph-agent@1.0.0",
+      "dependsOn": [
+        "pkg:npm/demo-langgraph-agent-frontend@1.0.0",
+        "pkg:npm/demo-mcp-server@1.0.0",
+        "pkg:npm/lodash@4.17.15",
+        "pkg:pypi/demo-langgraph-agent@latest"
+      ]
+    },
+    {
+      "ref": "pkg:npm/jquery@3.4.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:npm/demo-langgraph-agent-frontend@1.0.0",
+      "dependsOn": [
+        "pkg:npm/jquery@3.4.1"
+      ]
+    },
+    {
+      "ref": "pkg:pypi/demo-langgraph-agent@latest",
+      "dependsOn": [
+        "pkg:pypi/langchain-community@0.4.2",
+        "pkg:pypi/langchain-openai@1.8.11"
+      ]
+    },
+    {
+      "ref": "pkg:pypi/langchain-community@0.4.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:pypi/langchain-openai@1.8.11",
+      "dependsOn": []
+    }
+  ],
+  "annotations": [
+    {
+      "bom-ref": "metadata-annotations",
+      "subjects": [
+        "pkg:npm/demo-langgraph-agent@1.0.0"
+      ],
+      "annotator": {
+        "component": {
+          "group": "@cdxgen",
+          "name": "cdxgen",
+          "version": "13.11.0",
+          "purl": "pkg:npm/%40cdxgen/cdxgen@13.11.0",
+          "type": "application",
+          "bom-ref": "pkg:npm/@cdxgen/cdxgen@13.11.0",
+          "publisher": "OWASP Foundation",
+          "authors": [
+            {
+              "name": "OWASP Foundation"
+            }
+          ]
+        }
+      },
+      "timestamp": "2026-12-22T03:46:58Z",
+      "text": "This Software Bill-of-Materials (SBOM) document was created on Tuesday, December 22, 2026 with cdxgen. The data was captured during the pre-build lifecycle phase without building the application. The document describes an application named 'demo-langgraph-agent' with version '1.0.0'. The application also has 2 child modules/components."
+    }
+  ],
+  "citations": [
+    {
+      "expressions": [
+        "$.components"
+      ],
+      "attributedTo": "pkg:npm/@cdxgen/cdxgen@13.11.0",
+      "note": "Component inventory collected by cdxgen 13.11.0.",
+      "timestamp": "2026-12-22T03:46:55Z"
+    }
+  ]
+}

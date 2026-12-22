@@ -14,6 +14,7 @@ domains/       Layer 2  identity / coverage / correlation / aggregation
 application/   Layer 3  container、queries、workflows、runtime、cli
 console/       Layer 4  api（薄路由 + Pydantic）、web/next
 hook_bridge/   独立包   仅 stdlib，位于 Agent 工具调用路径
+aibom/         独立垂直模块  仅 stdlib，独立数据目录/工具链/离线库（见 ai-bom.md）
 ```
 
 规则（CI 强门禁）：
@@ -27,6 +28,10 @@ hook_bridge/   独立包   仅 stdlib，位于 Agent 工具调用路径
 - `console/api/` 禁止 `sqlalchemy`、禁止路由互调；只通过 `app.state.container`
   调用 application。
 - `hook_bridge/` 只允许标准库。
+- `aibom/` 只允许标准库（`radar_worker.py` 在独立 venv 中运行，例外允许导入
+  `agentic_radar`），不得 import 项目其他模块；反向仅允许
+  `application/container.py`（config/service）与 `console/api/aibom.py`（errors）
+  引用 `agent_detector.aibom`，由 `tests/unit/test_aibom_architecture.py` 强制。
 - 全仓禁止相对 import。
 
 ## 2. 关键目录
@@ -40,7 +45,7 @@ src/agent_detector/
   infra/
     config.py
     db/engine.py uow.py batching.py runtime_settings.py
-    db/tables/                 # 37 张表按域拆分
+    db/tables/                 # 39 张表按域拆分
     db/repositories/           # 实现 contracts DTO 的 SQL 适配器
     docker/ process/ fs/
   domains/
@@ -63,7 +68,20 @@ src/agent_detector/
     api/                       # 路由 + Pydantic responses
     cli/main.py                # 入口 shim
     web/next/                  # Vite 构建产物
+  aibom/                       # 独立 AI-BOM 模块（不依赖上面各层）
+    config.py toolchain.py offline_db.py pipeline.py fusion.py
+    radar_worker.py service.py net.py util.py errors.py
 ```
+
+## 2.1 独立模块边界（AI-BOM）
+
+- `aibom/` 是垂直切片，不注册进 `DiscoveryProvider` / `FactCollector` / `StateInputPort`；
+  数据根默认 `<DB 目录>/aibom/`（`AGENT_DETECTOR_AIBOM_DATA_DIR` 可覆盖），内含
+  `config.json`、`tools/`、`venv/`、`offline-db/`、`runs/`、`latest.json`。
+- 不写核心数据库、不建表、不复用核心扫描锁/全局进度条；任务状态由模块内的
+  `AibomService` 维护。
+- 仅通过 `console/api/aibom.py` 暴露 HTTP 表面，并在 `create_app()` 中挂载路由；
+  服务生命周期由 `AppContainer.aibom` 管理。详细设计见 [ai-bom.md](ai-bom.md)。
 
 ## 3. 冻结的 SPI（`contracts/ports.py`）
 
@@ -103,6 +121,7 @@ Contract-first：`contracts/` 或 API Schema 变更单独小步先行合入；`o
 
 ```bash
 python -m pytest -q                      # 全量（含架构门禁）
+python -m pytest -q tests/unit/test_aibom_*.py   # AI-BOM 隔离/服务/融合/离线库
 python -m compileall -q src
 python scripts/mcp-verify/run_verify.py --report mcp-verify-report.md
 python scripts/export_openapi.py
@@ -115,3 +134,4 @@ cd frontend && npm run gen:api && npm run build
 - Shadow/undeclared MCP 仍未发现（配置驱动）。
 - MCP 工具描述只展示计数/投毒 badge，不展示清洗后的正文。
 - 静态复核不会删除历史：完整覆盖 + 目标性复核才归档。
+- AI-BOM 首次准备环境与离线库同步需联网，扫描阶段离线；`aibom/` 不触碰核心库与核心锁。

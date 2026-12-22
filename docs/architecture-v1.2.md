@@ -1,5 +1,10 @@
 # Agent-Detector V1.2 产品架构修订：身份、覆盖、证据、行为与资产聚合
 
+> 当前实现说明：本文是 V1.2 架构基线，记录当时的设计裁决；后续 2026-12 分层重构后的
+> 目录与依赖规则见 [architecture-refactor.md](architecture-refactor.md)，当前架构总览见
+> [architecture.md](architecture.md)，AI-BOM 独立模块见 [ai-bom.md](ai-bom.md)。本文中的
+> 旧目录名（`core/`、`storage/` 等）仅作历史参考。
+
 > 状态：架构基线；P0-A 身份基础（shadow write）、P0-B 覆盖门控（旧硬删除默认关闭，缺席只产生候选）、P0-C Actor/Target + Endpoint 拓扑（模型端口不再写入 actor 字段）、P0-D canonical 回填与 alias 读标注（`identity backfill`，歧义 alias 不静默跟随）已按本文实现。P1 的 evidence ledger（Observations/Claims/ClaimEvidence/RuleRevision）、PredicateRegistry、4 值 `agent_status` 投影、能力标签/hook/coverage 维度、组件依赖图（components/component_relations，`DEPENDS_ON`/`DECLARES`，按覆盖率关闭失效关系，MCP 配置映射为声明组件）已接入扫描与 API。P2 已实现宿主 Node.js 项目解析与 node_modules/package-lock 依赖扫描（Docker 与宿主共用 package.json 匹配器）、受控 runtime/protocol JSONL trace（opt-in E5：`framework_execution`/`protocol_tool_call`，MCP/A2A session 关联，不做自动内容采集）、Hook 的 MCP 工具分类（`mcp_server` + E5 执行 Claim）以及 observation 级 evidence replay（`replay-evidence`，重算 Claim/状态，不重新采集、不重跑原始文件探测）；环境实体、Claim 冲突复核 UI 仍待后续。console 仍以 legacy id 为行主键，完整 canonical 视图切换留到 UI 阶段。单元测试通过；2026-11-05 已在真实 Linux 主机（Xubuntu VM + Tetragon）完成冒烟：LangFlow 应用与 LangChain/LangGraph 框架资产分离、同一框架在不同应用中的版本隔离、Node 项目解析（含 registry 缺失 cwd 的实时补齐）、受控 trace E5、evidence replay、identity backfill 均验证通过；期间修复了 console/collector 并发初始化竞争（`create_all` 与 WAL pragma）和 npm 规则版本选取。Windows/Sysmon 与真实 Docker 容器通道冒烟仍待执行。  
 > 代码基线：`TARScn/Agent-Detector` / `feat/linux-ebpf` / `e3da74c5c4f8c235456575355372058cbd0dda6d`。  
 > 范围：单机 / 指定 Docker Engine 的 Agent 识别、证据聚合和行为归属；不包含 Web、不引入消息队列和图数据库。  
