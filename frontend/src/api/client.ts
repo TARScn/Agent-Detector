@@ -2,6 +2,9 @@ import type {
   AgentDetail,
   AgentRow,
   AlertView,
+  BehaviorChainDetail,
+  BehaviorChainList,
+  BehaviorProfile,
   CapabilitiesView,
   ClaimsResponse,
   EventView,
@@ -9,6 +12,7 @@ import type {
   HooksResponse,
   McpResponse,
   OverviewView,
+  PolicyConditions,
   PolicyView,
   RelationsResponse,
   ScanResult,
@@ -82,9 +86,22 @@ export interface AgentFilters {
   lifecycle?: string;
   verification?: string;
   needs_verification?: boolean;
+  bucket?: string;
+  run_status?: string;
+  protection_status?: string;
+  freshness_not_verified?: boolean;
   include_removed?: boolean;
   limit?: number;
   offset?: number;
+}
+
+export interface BehaviorChainFilters {
+  window?: string;
+  mechanism?: string;
+  domain?: string;
+  kind?: string;
+  limit?: number;
+  cursor?: string;
 }
 
 export interface EventFilters {
@@ -161,9 +178,13 @@ export const api = {
     request<TimeseriesView>(`/events/timeseries${query({ window, bucket })}`),
 
   agents: (filters: AgentFilters = {}) =>
-    request<{ items: AgentRow[]; total: number; limit: number; offset: number }>(
-      `/agents${query(filters)}`,
-    ),
+    request<{
+      items: AgentRow[];
+      total: number;
+      limit: number;
+      offset: number;
+      run_counts: { all: number; running: number; stopped: number; removed: number };
+    }>(`/agents${query(filters)}`),
   agent: (entityId: string) =>
     request<AgentDetail>(`/agents/${encodeURIComponent(entityId)}`),
   archiveAgent: (entityId: string) =>
@@ -191,6 +212,18 @@ export const api = {
     request<RelationsResponse>(`/agents/${encodeURIComponent(entityId)}/relations`),
   agentMcp: (entityId: string) =>
     request<McpResponse>(`/agents/${encodeURIComponent(entityId)}/mcp`),
+  behaviorProfile: (entityId: string, window = "7d") =>
+    request<BehaviorProfile>(
+      `/agents/${encodeURIComponent(entityId)}/behavior-profile${query({ window })}`,
+    ),
+  behaviorChains: (entityId: string, filters: BehaviorChainFilters = {}) =>
+    request<BehaviorChainList>(
+      `/agents/${encodeURIComponent(entityId)}/behavior-chains${query(filters)}`,
+    ),
+  behaviorChainDetail: (chainId: string) =>
+    request<BehaviorChainDetail>(
+      `/behavior-chains/${encodeURIComponent(chainId)}`,
+    ),
 
   events: (filters: EventFilters = {}) =>
     request<EventsResponse>(`/events${query(filters)}`),
@@ -238,7 +271,10 @@ export const api = {
       failure_mode: string;
       status: Record<string, unknown>;
     }>("/policies"),
-  updatePolicy: (policyId: string, patch: { enabled?: boolean; decision?: string }) =>
+  updatePolicy: (
+    policyId: string,
+    patch: { enabled?: boolean; decision?: string; conditions?: PolicyConditions },
+  ) =>
     request<PolicyView>(`/policies/${encodeURIComponent(policyId)}`, {
       method: "PUT",
       body: JSON.stringify(patch),

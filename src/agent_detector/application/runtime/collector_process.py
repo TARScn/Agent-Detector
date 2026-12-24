@@ -146,7 +146,9 @@ class CollectorProcessManager:
         spec = COLLECTOR_SPECS[mode]
         path = Path(log_path) if log_path else Path(spec.default_log)
         try:
-            spec.preflight(None, log_path)
+            # The manager has no ingest instance, so the resolved default path
+            # must be handed to the preflight explicitly.
+            spec.preflight(None, str(path))
         except CollectorUnavailable as exc:
             target = "Tetragon export" if mode == "tetragon" else "audit log"
             raise BehaviorIngestError(f"cannot read {target} {path}: {exc}") from exc

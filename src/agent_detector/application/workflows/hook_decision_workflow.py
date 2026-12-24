@@ -24,7 +24,9 @@ from sqlalchemy.orm import Session
 from agent_detector.infra.config import HOOK_FAILURE_MODE
 from agent_detector.application.queries.correlation import resolve_instance_for_pid
 from agent_detector.contracts.enums import ExecutionStatus, HookEvent
-from agent_detector.contracts.models import PolicyVerdict, ToolCall
+from agent_detector.contracts.models import PolicyVerdict, ProcessInfo, ToolCall
+from agent_detector.domains.identity import HostIdentityStore, build_process_birth
+from agent_detector.domains.monitoring.analysis.classifier import classification_columns
 from agent_detector.domains.interception.hooks.normalizer import (describe_event,
                                                           mcp_server_name,
                                                           normalize)
@@ -184,9 +186,35 @@ class HookDecisionService:
             self.denials += 1
         return outcome
 
+    def _hook_process_context(self, bridge_ppid: int | None
+                              ) -> tuple[str | None, str | None]:
+        """Host scope and the Agent process identity behind the hook bridge.
+
+        The bridge's parent is the Agent process (not the command carrier), so
+        this key anchors the hook row to the host without pretending the bridge
+        itself executed the tool.
+        """
+        try:
+            scope_key = HostIdentityStore.for_engine(self.engine).resolve().scope_key
+        except Exception:
+            logger.exception("hook host identity lookup failed")
+            return None, None
+        if not bridge_ppid or bridge_ppid <= 0:
+            return scope_key, None
+        try:
+            birth = build_process_birth(
+                bridge_ppid, scope_key,
+                process_info=ProcessInfo(pid=bridge_ppid, name=""),
+                source="hook")
+        except Exception:
+            logger.debug("hook process identity lookup failed", exc_info=True)
+            return scope_key, None
+        return scope_key, (birth.instance_key if birth is not None else None)
+
     def _record(self, outcome: HookOutcome, *, bridge_ppid: int | None) -> None:
         call = outcome.call
         assert call is not None
+        scope_key, actor_process_key = self._hook_process_context(bridge_ppid)
         with Session(self.engine) as session:
             inventory = AgentInventoryRepository(session)
             entities = EntityRepository(session)
@@ -220,6 +248,12 @@ class HookDecisionService:
                 execution = (ExecutionStatus.BLOCKED_BY_HOOK
                              if outcome.verdict.blocks_execution
                              else ExecutionStatus.ALLOWED)
+                server_name = mcp_server_name(call.tool_name)
+                semantics = classification_columns(
+                    source="native_hook", event_type="tool_call",
+                    operation=operation, target=target[:512],
+                    tool=call.tool_name, mcp_server=server_name,
+                    evidence=list(outcome.verdict.matched_rules))
                 event_id = events.record_tool_call(
                     observed_at=utc_now_iso(),
                     agent_label=call.agent_label or call.agent_type,
@@ -232,9 +266,12 @@ class HookDecisionService:
                     risk_level=outcome.verdict.risk.value,
                     policy_id=outcome.verdict.policy_id,
                     protocol=protocol,
-                    mcp_server=mcp_server_name(call.tool_name),
+                    mcp_server=server_name,
                     pid=bridge_ppid,
-                    evidence=list(outcome.verdict.matched_rules))
+                    scope_key=scope_key,
+                    actor_process_key=actor_process_key,
+                    evidence=list(outcome.verdict.matched_rules),
+                    **semantics)
                 outcome.event_id = event_id
                 self._record_execution_claim(
                     session, outcome, operation=operation,
@@ -255,11 +292,17 @@ class HookDecisionService:
                         detail={"tool_name": call.tool_name, "cwd": call.cwd,
                                 "matched_rules": list(outcome.verdict.matched_rules)})
             else:
+                post_target = _post_target(call.tool_input)
+                post_server = mcp_server_name(call.tool_name)
+                post_semantics = classification_columns(
+                    source="native_hook", event_type="tool_result",
+                    operation="post.tool_use", target=post_target,
+                    tool=call.tool_name, mcp_server=post_server)
                 events.record_tool_call(
                     observed_at=utc_now_iso(),
                     agent_label=call.agent_label or call.agent_type,
                     tool=call.tool_name, operation="post.tool_use",
-                    target=_post_target(call.tool_input),
+                    target=post_target,
                     asset_id=outcome.entity_id, entity_id=outcome.entity_id,
                     session_id=call.session_id,
                     instance_id=outcome.instance_id,
@@ -267,8 +310,12 @@ class HookDecisionService:
                     execution_status=_post_status(call),
                     protocol=("MCP" if call.tool_name and
                               call.tool_name.lower().startswith("mcp__") else "HOOK"),
-                    mcp_server=mcp_server_name(call.tool_name),
-                    risk_level=None, event_type="tool_result")
+                    mcp_server=post_server,
+                    pid=bridge_ppid,
+                    scope_key=scope_key,
+                    actor_process_key=actor_process_key,
+                    risk_level=None, event_type="tool_result",
+                    **post_semantics)
             session.commit()
 
     def _record_execution_claim(self, session, outcome: HookOutcome, *,

@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   ActivityIcon,
+  ChartRadarIcon,
   ChevronRightIcon,
   DashboardIcon,
   LockOnIcon,
@@ -26,6 +27,7 @@ const NAV = [
       { to: "/overview", label: "总览", icon: <DashboardIcon /> },
       { to: "/assets", label: "资产", icon: <ViewModuleIcon /> },
       { to: "/events", label: "事件", icon: <ActivityIcon /> },
+      { to: "/ai-bom", label: "AI-BOM", icon: <ChartRadarIcon /> },
     ],
   },
   {
@@ -47,7 +49,7 @@ export function AppShell() {
   const health = telemetry.data?.health;
   const healthSpec = HEALTH_STATE[health?.state || "UNKNOWN"];
   const openAlerts = overview.data?.alerts.by_status.open ?? 0;
-  const agentTotal = overview.data?.agents.total ?? 0;
+  const agentTotal = overview.data?.agents.bucket_counts?.current ?? 0;
   const busyFromStore = useSyncExternalStore(subscribeGlobalProgress, isGlobalProgressActive);
   const scanRunning = useScanActivity();
   const busy = busyFromStore || scanRunning;

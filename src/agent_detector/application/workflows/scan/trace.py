@@ -17,6 +17,7 @@ from agent_detector.infra.db.repositories.evidence_ledger import (EvidenceLedger
 from agent_detector.contracts.models import DetectedAsset
 from agent_detector.domains.identity import build_process_birth
 from agent_detector.contracts.identity import canonical_json, digest
+from agent_detector.domains.monitoring.analysis.classifier import classification_columns
 from agent_detector.domains.monitoring.collectors.trace.controlled import read_trace
 from agent_detector.infra.db.repositories import AgentInventoryRepository
 from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
@@ -92,6 +93,11 @@ def write_controlled_trace(session, *, scan_id: int,
         if event.pid:
             birth = build_process_birth(event.pid, host_key or "unknown")
             process_key = birth.instance_key if birth is not None else None
+        server_name = event.server if event.protocol == "mcp" else None
+        semantics = classification_columns(
+            source=source, event_type=event_type, operation=operation,
+            target=target or None, tool=tool, mcp_server=server_name,
+            upstream_host=target or "")
         row = BehaviorEventRow(
             observed_at=observed_at,
             source=source,
@@ -114,9 +120,10 @@ def write_controlled_trace(session, *, scan_id: int,
             endpoint="",
             tool=tool,
             target=target or None,
-            mcp_server=(event.server if event.protocol == "mcp" else None),
+            mcp_server=server_name,
             session_id=event.session_id,
             pid=event.pid,
+            **semantics,
             evidence_json=json.dumps(
                 [source, "E5", f"kind:{event.kind}",
                  f"direction:{event.direction or 'observed'}"],

@@ -25,9 +25,10 @@ from agent_detector.application.container import create_default_container
 from agent_detector.application.queries.errors import QueryError
 from agent_detector.console.api.responses import (CapabilitiesResponse,
                                                   HealthResponse)
-from agent_detector.console.api import (agents, alerts, attention, discovery, events,
-                                        evidence, hooks, internal, policies, system,
-                                        telemetry)
+from agent_detector.console.api import (aibom, agents, alerts, attention,
+                                        behavior_analysis, discovery, events,
+                                        evidence, hooks, internal, policies,
+                                        system, telemetry)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,9 @@ def create_app(*, serve_console: bool = True,
         if owned:
             app.state.container = create_default_container(db_path)
         active = app.state.container
+        aibom_service = getattr(active, "aibom", None)
+        if aibom_service is not None:
+            aibom_service.start()
         try:
             yield
         finally:
@@ -72,8 +76,10 @@ def create_app(*, serve_console: bool = True,
     app.include_router(policies.router)
     app.include_router(alerts.router)
     app.include_router(telemetry.router)
+    app.include_router(behavior_analysis.router)
     app.include_router(hooks.router)
     app.include_router(internal.router)
+    app.include_router(aibom.router)
 
     @app.get("/api/health", tags=["system"], response_model=HealthResponse)
     def health():

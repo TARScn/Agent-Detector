@@ -5,7 +5,7 @@ import logging
 import os
 from dataclasses import replace
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from agent_detector.contracts.discovery import ScanContext
 from agent_detector.domains.discovery.providers import default_providers
@@ -17,8 +17,6 @@ from agent_detector.infra.config import (CONTROLLED_TRACE_MAX_RECORDS,
                                          MAX_PROJECT_PROBES,
                                          MCP_PROBE_MAX_ENDPOINTS)
 from agent_detector.infra.db.repositories.coverage_repository import CoverageRepository
-from agent_detector.infra.db.repositories.docker_probe_cache import (
-    DockerProbeCacheRepository)
 from agent_detector.infra.db.repositories.identity_repository import IdentityRepository
 from agent_detector.infra.db.repositories.scan_repository import ScanRepository
 from agent_detector.infra.db.tables import utc_now_iso
@@ -69,7 +67,6 @@ class ScanWorkflow:
         with Session(self.engine) as session:
             scan_repo = ScanRepository(session)
             mode = "agent+traffic" if active else "agent"
-            scan_id = scan_repo.create(mode)
             if self._facts_provider is None:
                 from agent_detector.infra.process.inspector import collect_host_facts
                 self._facts_provider = collect_host_facts
@@ -78,8 +75,7 @@ class ScanWorkflow:
             cache_store = None
             if (self.docker_enabled and DOCKER_ENABLED
                     and DOCKER_PROBE_CACHE_TTL_S > 0):
-                cache_store = RepositoryStore(
-                    DockerProbeCacheRepository(session))
+                cache_store = RepositoryStore(sessionmaker(bind=self.engine))
 
             tool_runtime = self._tool_runtime
             resolved_hook_inspector = self._hook_inspector
@@ -176,6 +172,11 @@ class ScanWorkflow:
             if any(error["detector"] == "mcp-probe" for error in errors):
                 failed_detectors.add("mcp-probe")
 
+            # Create the row only after the provider phase: the insert pins
+            # SQLite's write lock, and Docker collection can spend minutes on
+            # image reads while the collector needs the same database.
+            scan_id = scan_repo.create(mode)
+            session.commit()
             docker_ctx["scope_key"] = docker_scope_key
             coverage_repo = CoverageRepository(session)
             coverage_scope_ids: dict[tuple[str, str], int] = {}

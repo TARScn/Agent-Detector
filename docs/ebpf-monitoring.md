@@ -1,6 +1,6 @@
 # 系统行为监测 · eBPF 通道（Tetragon 采集 + 进程树归属）
 
-在 Linux 上经 eBPF 观察进程执行与退出，可选加载 TracingPolicy 观察网络连接与关键目录写入，作为行为监测系统的**动态证据增强通道**——与 auditd / Sysmon / 采样模式共用同一条事实管线，不另建库、不另设规则。对应 docs/architecture.md §采集通道 与 docs/behavior.md 的"Linux DNS/内核观测后续增强"。
+在 Linux 上经 eBPF 观察进程执行与退出，可选加载 TracingPolicy 观察网络连接与关键目录写入，作为行为监测系统的**动态证据增强通道**——与 auditd / Sysmon / 采样模式共用同一条事实管线，不另建库、不另设规则。数据链路见 [syscall-monitoring.md](syscall-monitoring.md)，架构分层见 [architecture.md](architecture.md)。
 
 > **证据等级声明**：与 auditd 相同——进程树证明"该行为出自某 Agent 的进程或后代进程"，**不等于**"模型自主决定执行了该操作"；exec 事件证明"已启动"，exit 事件仅用于维护进程生命周期。语言无关 ≠ 框架可见：eBPF 能观察 Python/Node/Java/Go 的系统调用，**不能**据此断言执行了哪个框架函数（LangChain 已安装 + Langflow 进程外联 ≠ LangChain 已执行）；系统行为证据对应 BEHAVIOR_SUSPECTED 强度，不承诺内容级能力（HTTPS 内容、模型名、MCP 消息均不可见）。
 
@@ -10,20 +10,20 @@
 Tetragon（systemd 单机部署，内核 eBPF；本工具不接触内核）
    │  /var/log/tetragon/events.json（JSON 行导出，--export-filename，50MB×3 轮转）
    ▼
-collectors/ebpf/reader      TailReader（EOF 起读、轮转感知，与 auditd 同一实现）｜ ReplayReader（回放）
+domains/monitoring/collectors/ebpf/reader      TailReader（EOF 起读、轮转感知，与 auditd 同一实现）｜ ReplayReader（回放）
    ▼
-collectors/ebpf/parser      parse_event_json：process_exec / process_exit /（预留 kprobe·tracepoint·uprobe）
+domains/monitoring/collectors/ebpf/parser      parse_event_json：process_exec / process_exit /（预留 kprobe·tracepoint·uprobe）
    ▼
-collectors/ebpf/normalizer  fact_from_event → BehaviorFact
+domains/monitoring/collectors/ebpf/normalizer  fact_from_event → BehaviorFact
    │                          proc.exec（argv[0]=可执行文件，与其它通道同形）
    │                          proc.exit（仅生命周期：逐出进程图节点，不落库、不计风险）
    │                          事件携带 container_id（Tetragon docker 字段）与 exec_id（内核侧进程身份，抗 PID 复用）
    ▼
-detection/process_graph → detection/attribution → behavior_rules（behaviors.yaml，与 auditd 完全同一套）
+domains/monitoring/detection/process_graph → domains/monitoring/detection/attribution → behavior_rules（behaviors.yaml，与 auditd 完全同一套）
    ▼
-services/ingest（抑制窗口 + 速率上限 + 保留清理）→ SQLite behavior_events（source=tetragon）
+application/runtime/ingest（抑制窗口 + 速率上限 + 保留清理）→ SQLite behavior_events（source=tetragon）
    ▼
-Web 行为时间线 + /api/v1/events + CLI（collect --mode tetragon / replay --format tetragon）
+控制台事件时间线 + /api/v1/events + CLI（collect --mode tetragon / replay --format tetragon）
 ```
 
 ## 采集通道
@@ -57,14 +57,14 @@ sudo systemctl restart tetragon
 
 要点：
 
-- **容器身份**：开启 Tetragon 的 Docker netns 感知后，容器内进程事件带 `docker` 字段——实测为完整 64 位容器 ID 的**前 31 个十六进制字符**，与 `agent_assets.container_id` 做前缀匹配即可（见下文归属）。
+- **容器身份**：开启 Tetragon 的 Docker netns 感知后，容器内进程事件带 `docker` 字段——实测为完整 64 位容器 ID 的**前 31 个十六进制字符**，与 Docker 通道发现的容器实体 `container_id` 做前缀匹配即可（见下文归属）。
 - **事件体量**：导出文件按 50MB×3 轮转（`export-file-max-size-mb` / `export-file-max-backups`）；`enable-process-ns` 提供命名空间信息（宿主/容器判定），代价是事件略大。
 - **权限**：导出文件默认 `600 root:root`——采集进程需 root，或放宽该文件权限；不可读时启动会返回明确错误与修复指引（与 auditd 的 `log_group` 提示同风格）。
 - **多通道并存**：tetragon 与 auditd 可同时运行；抑制窗口键不含来源，同一行为不会双份入库。
 
 ## 判定与归属
 
-事实 → 行为沿用 `monitoring/data/behaviors.yaml`（首个命中规则胜出）：proc.exec 命中 SCRIPT_EXEC / GIT_OPERATION / PACKAGE_INSTALL / … / COMMAND_EXEC 兜底，与 auditd 完全一致。`proc.exit` **不进入规则引擎**——它在规则匹配前被消费，仅用于把已退出进程从进程图逐出（保持 PID 复用防护的准确性），既不落库也不产生风险分。
+事实 → 行为沿用 `domains/monitoring/data/behaviors.yaml`（首个命中规则胜出）：proc.exec 命中 SCRIPT_EXEC / GIT_OPERATION / PACKAGE_INSTALL / … / COMMAND_EXEC 兜底，与 auditd 完全一致。`proc.exit` **不进入规则引擎**——它在规则匹配前被消费，仅用于把已退出进程从进程图逐出（保持 PID 复用防护的准确性），既不落库也不产生风险分。
 
 归属算法与 auditd 相同（祖先回溯 ≤12 层，`running_pids` → 指纹规则 → 永不凭空创建资产）。容器事件的处理原则：
 
@@ -116,7 +116,7 @@ agent-detector replay tests/fixtures/tetragon/sample.jsonl --format tetragon
 agent-detector purge --all --source tetragon   # 清空演示数据
 ```
 
-Web：行为页来源筛选新增 eBPF；通道状态卡显示 tetragon 可用性（`/api/v1/telemetry/status` 的 `channels[]`）。
+Web：事件页来源筛选新增 eBPF；采集管理页通道状态卡显示 tetragon 可用性（`/api/v1/telemetry/status` 的 `channels[]`）。
 
 ## 常驻部署（systemd）
 
@@ -136,7 +136,7 @@ Web：行为页来源筛选新增 eBPF；通道状态卡显示 tetragon 可用�
 GET  /api/v1/capabilities                    # monitor.channels 含 tetragon
 GET  /api/v1/telemetry/status
 POST /api/v1/telemetry/behavior/start        # body: {"mode": "tetragon", "log_path": ..., "from_start": ...}
-GET  /api/assets/{asset_id}/events?source=tetragon
+GET  /api/v1/agents/{entity_id}/events?source=tetragon
 ```
 
 ## 配置
@@ -162,7 +162,7 @@ GET  /api/assets/{asset_id}/events?source=tetragon
 |---|---|
 | P0 样本 | 宿主 + 容器（busybox 探针）exec/exit 事件全部可观测；`docker` 字段 = 完整容器 ID 前 31 个 hex 字符（与 `docker inspect` 实测比对）；样本固化为 `tests/fixtures/tetragon/sample.jsonl` |
 | P1 通道 | 真机 `collect --mode tetragon`：激励进程 exec/exit 正确入库（source=tetragon、flow_id=tetragon-{exec_id}、container_id 列、证据标签齐全） |
-| P2 容器归属 | 真实 dify-api 容器内 `docker exec` 事件经 container_id 前缀匹配挂到容器资产（asset_id/agent_label/evidence 正确）；宿主进程保持未归属路径 |
+| P2 容器归属 | 真实 dify-api 容器内 `docker exec` 事件经 container_id 前缀匹配挂到容器资产（entity_id/agent_label/evidence 正确）；宿主进程保持未归属路径 |
 | P3 策略 | connect + file-writes 两份 TracingPolicy 加载成功；真实事件回放全链路：5 条 INET 连接 → NETWORK_CONNECT（endpoint=IP:port），5 条 MAY_WRITE → FILE_MODIFY |
 
 **已知观察（不影响验收）**：

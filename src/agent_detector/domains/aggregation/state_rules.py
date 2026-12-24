@@ -158,8 +158,8 @@ def resolve_state(*, entity_id: str, generation_id: int,
         agent_status = AgentStatus.UNKNOWN.value
         running_state = None
 
-    lifecycle = evaluate_lifecycle(presence, verification, removal_verdict,
-                                   last_known)
+    lifecycle = evaluate_inventory_bucket(presence, verification, removal_verdict,
+                                          last_known)
     if not reason:
         reason_code, reason = _reason(agent_status, presence, verification)
 
@@ -177,7 +177,7 @@ def resolve_state(*, entity_id: str, generation_id: int,
         "running": running_state,
         "claim_ids": claim_ids(current_claims),
         "conflicts": conflicts,
-        "verified": verification in (VERIFIED, PARTIAL),
+        "verified": verification == VERIFIED,
         "scope_checks": [check.as_dict() for check in checks],
     }
     if marker is not None:
@@ -256,7 +256,7 @@ def _running_this_run(claims: list[ClaimDTO], generation_id: int, *,
     return False
 
 
-def evaluate_lifecycle(presence: str, verification: str,
+def evaluate_inventory_bucket(presence: str, verification: str,
                        removal_verdict: str, last_known: str) -> str:
     if presence == ABSENT:
         return ARCHIVED if verification != NOT_CHECKED else WATCH
@@ -320,5 +320,5 @@ __all__ = [
     "ClaimDTO", "ResolvedState", "product_scope_refs", "default_scopes",
     "evaluate_scopes", "evaluate_verification", "resolve_state",
     "normalize_marker", "presence_from_claims", "claim_states",
-    "evaluate_lifecycle", "claim_ids", "durable_from_snapshot",
+    "evaluate_inventory_bucket", "claim_ids", "durable_from_snapshot",
 ]

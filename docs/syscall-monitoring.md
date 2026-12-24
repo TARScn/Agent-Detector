@@ -10,21 +10,21 @@
 Linux audit 子系统（由操作者以 root 安装的最小化规则，键 agent_detector_*）
    │  /var/log/audit/audit.log ← TailReader（EOF 起读、轮转感知）｜ ReplayReader（文件回放）
    ▼
-collectors/audit/parser     按 audit(msg=audit(ts:serial)) 分组，续行合并，十六进制字段解码
+domains/monitoring/collectors/audit/parser     按 audit(msg=audit(ts:serial)) 分组，续行合并，十六进制字段解码
    ▼
-collectors/audit/normalizer → BehaviorFact（事实层：kind / pid / ppid / 进程名 / argv / 路径对 / 结果）
+domains/monitoring/collectors/audit/normalizer → BehaviorFact（事实层：kind / pid / ppid / 进程名 / argv / 路径对 / 结果）
    ▲
    │  poll 模式（无权限降级）：psutil 采样 (pid, create_time) 差集 → 仅 proc.exec 事实
    ▼
-detection/process_graph  ProcessGraph（pid + create_time 身份；快照种子 + exec 事实更新 + /proc 实时校验）
+domains/monitoring/detection/process_graph  ProcessGraph（pid + create_time 身份；快照种子 + exec 事实更新 + /proc 实时校验）
    ▼
-detection/attribution  祖先回溯（≤12 层）→ 资产快照 running_pids / 指纹规则（与扫描同一套匹配原语）
+domains/monitoring/detection/attribution  祖先回溯（≤12 层）→ 资产快照 running_pids / Manifest 进程指纹（与扫描同一套匹配原语）
    ▼
-monitoring/detection/behavior_rules（monitoring/data/behaviors.yaml）事实 → 高级行为（首个命中规则胜出，兜底 COMMAND_EXEC）
+domains/monitoring/detection/behavior_rules（domains/monitoring/data/behaviors.yaml）事实 → 高级行为（首个命中规则胜出，兜底 COMMAND_EXEC）
    ▼
-services/ingest（抑制窗口去重 + 速率上限 + 保留清理）→ SQLite behavior_events（source=auditd/poll）
+application/runtime/ingest（抑制窗口去重 + 速率上限 + 保留清理）→ SQLite behavior_events（source=auditd/poll）
    ▼
-Web 行为页时间线 + /api/v1/events + CLI（channels / collect / replay / events / purge）
+控制台事件页 + /api/v1/events + CLI（channels / collect / replay / events / purge）
 ```
 
 ## 采集通道
@@ -41,7 +41,7 @@ Web 行为页时间线 + /api/v1/events + CLI（channels / collect / replay / ev
 
 ```bash
 # 查看推荐规则与安装/卸载命令（--persistent 追加 rules.d + augenrules 形式）
-agent-detector rules --watch-dir /home/user/agent-lab --persistent
+agent-detector audit-rules --watch-dir /home/user/agent-lab --persistent
 ```
 
 生成的规则形如：
@@ -63,7 +63,7 @@ agent-detector rules --watch-dir /home/user/agent-lab --persistent
 
 ## 判定与归属
 
-低层事实 → 高级行为（`monitoring/data/behaviors.yaml`，规则按顺序匹配、首个命中胜出）：
+低层事实 → 高级行为（`domains/monitoring/data/behaviors.yaml`，规则按顺序匹配、首个命中胜出）：
 
 | 事实 kind | 触发 | 高级行为 | 置信度 |
 |---|---|---|---|
@@ -85,8 +85,9 @@ agent-detector rules --watch-dir /home/user/agent-lab --persistent
 
 归属算法（自事件进程向父进程回溯，首个命中胜出）：
 
-1. 祖先 PID ∈ 最新资产快照 `running_pids` → 事件挂到该 `asset_id`（证据 `self_asset_pid` / `ancestor_asset_pid`）；
-2. 否则用扫描同一套指纹原语匹配进程（client_rule 的 ProcessSpec、signature 正则）→ `agent_label` = 规则名；若按与扫描一致的公式能算出候选 `asset_id`（client rule: `sha256(hostname|规则 id|user-home)`；signature: `sha256(hostname|规则名|process:可执行路径)`）**且该资产已存在于库中**才挂接（证据 `process_fingerprint`），**永不凭空创建资产**；
+1. 祖先 PID ∈ 最新实体快照 `running_pids` → 事件挂到该 `entity_id`（证据 `self_asset_pid` / `ancestor_asset_pid`）；
+2. 否则用扫描同一套进程指纹原语（Manifest 的 `process_match`）匹配进程 → `agent_label` = 产品名；
+   若候选 `detection_key` 对应的 canonical 实体已存在于库中才挂接（证据 `process_fingerprint`），**永不凭空创建资产**；
 3. 全部未命中 → 证据 `unattributed`，默认**不落库**（`AGENT_DETECTOR_BEHAVIOR_INCLUDE_UNATTRIBUTED=1` 可改为记录，agent_label 取进程名）。
 
 进程身份为 `(pid, create_time)`：exec 事实更新进程镜像信息，实时校验时 `create_time` 不一致即判定 PID 复用并丢弃缓存节点。
@@ -103,7 +104,7 @@ agent-detector rules --watch-dir /home/user/agent-lab --persistent
 | `result` | `started`（exec 成功启动）/ `success` / `denied`（EACCES/EPERM）/ `failed` |
 | `source` | `auditd` 或 `poll`（与既有的 `netmon` 同表，行为页按来源筛选） |
 
-其余沿用既有列：`agent_label`（归属 Agent 或进程名）、`asset_id`、`flow_id`=`{source}-{audit 序号}`、`protocol`=`SYS`、`event_type`=事实 kind、`operation`=高级行为、`confidence`、`evidence_json`（证据标签数组，如 `auditd` / `key:...` / `rule:SCRIPT_EXEC` / `ancestor_asset_pid` / `detail:status` / `exit:-13` / `unclassified_syscall`）。
+其余沿用既有列：`agent_label`（归属 Agent 或进程名）、`entity_id`（旧 `asset_id` 字段保留兼容）、`flow_id`=`{source}-{audit 序号}`、`protocol`=`SYS`、`event_type`=事实 kind、`operation`=高级行为、`confidence`、`evidence_json`（证据标签数组，如 `auditd` / `key:...` / `rule:SCRIPT_EXEC` / `ancestor_asset_pid` / `detail:status` / `exit:-13` / `unclassified_syscall`）。
 
 **语义**：抑制窗口（默认 300 秒，键 = Agent + 行为 + 目标）内同一行为只记一条——一条事件代表"窗口内存在该行为"，不是精确次数。
 
@@ -129,9 +130,9 @@ agent-detector rules --watch-dir /home/user/agent-lab --persistent
 
 ```bash
 # Linux 主机（root 或已加入 log_group 的用户）
-agent-detector rules --watch-dir /home/user/agent-lab   # 打印规则与安装命令（root 执行）
+agent-detector audit-rules --watch-dir /home/user/agent-lab   # 打印规则与安装命令（root 执行）
 agent-detector collect --duration 120                   # 限时观察，实时打印命中的行为
-agent-detector status                                   # 采集状态与计数
+agent-detector channels                                 # 采集状态与各通道可用性
 agent-detector events --limit 50 --source auditd        # 查询事件
 
 # 任意平台（含 Windows）
@@ -141,14 +142,15 @@ agent-detector maintain                                 # 聚合回填 + 分来�
 agent-detector purge                                    # 仅按策略清理行为事件
 ```
 
-Web：行为页（启动/停止采集、状态与计数、auditd 规则卡片、按 Agent / 来源筛选的行为时间线；netmon 的 LLM 调用事件与系统行为在同一时间线，按 `source` 区分）。
+Web：事件页（按 Agent / 来源筛选的行为时间线；采集管理页启动/停止采集并查看状态与计数；
+netmon 的 LLM 调用事件与系统行为在同一时间线，按 `source` 区分）。
 
 ```
 GET  /api/v1/telemetry/status （含 stats 与事件过滤）
 POST /api/v1/telemetry/behavior/start  (body: {mode, log_path, from_start})
 POST /api/v1/telemetry/behavior/stop
 GET  /api/v1/telemetry/audit-rules?watch_dir=&uid_min=
-GET  /api/assets/{asset_id}/events        # 资产维度的行为事件（产品文档 §7）
+GET  /api/v1/agents/{entity_id}/events    # 资产维度的行为事件（产品文档 §7）
 ```
 
 ## 配置
@@ -171,7 +173,7 @@ GET  /api/assets/{asset_id}/events        # 资产维度的行为事件（产品
 
 ## Linux 真机验收步骤（待执行）
 
-1. 目标主机安装 auditd，`agent-detector rules --watch-dir <工作目录>` 后以 root 执行规则；确认 `auditctl -l` 有 5 组键。
+1. 目标主机安装 auditd，`agent-detector audit-rules --watch-dir <工作目录>` 后以 root 执行规则；确认 `auditctl -l` 有 5 组键。
 2. 运行场景脚本（在监视目录内）：创建文件 → 运行 `python3 hello.py` → `mv` 重命名 → `rm` 删除 → `git status` →（可选）外联 connect。
 3. 启动真实 Agent（推荐 Claude Code，已有指纹；或经 `AGENT_DETECTOR_RULES_DIR` 注入演示指纹），让它执行同样操作。
 4. 验收标准：行为页（或 `behavior events`）出现归属正确的 SCRIPT_EXEC / FILE_MOVE / FILE_DELETE / GIT_OPERATION 等事件，`pid/ppid/进程名/目标/证据/置信度` 齐全；非 Agent 树进程默认不落库；记录事件率 / CPU / `auditctl -s` 的 backlog 与 lost 计数。

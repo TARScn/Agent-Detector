@@ -34,6 +34,13 @@ class AgentRow(Loose):
     presence: str = "UNKNOWN"
     verification: str = "STALE"
     lifecycle: str = "ACTIVE"
+    run_state: str = "STOPPED"
+    residual_config: bool = False
+    protection_display: str = "MONITOR_ONLY"
+    protection_substate: str = "UNSUPPORTED"
+    freshness_notice: dict[str, Any] | None = None
+    attention_reasons: list[str] = Field(default_factory=list)
+    bucket: str = "current"
     instance_count: int = 0
     session_count: int = 0
     protection: dict[str, Any] = Field(default_factory=dict)
@@ -44,6 +51,7 @@ class AgentListResponse(Loose):
     total: int
     limit: int
     offset: int
+    run_counts: dict[str, int] = Field(default_factory=dict)
     matrix_errors: list[str] = Field(default_factory=list)
 
 
@@ -190,6 +198,53 @@ class SettingsResponse(Loose):
     maintenance: dict[str, Any] | None = None
 
 
+class BehaviorProfileResponse(Loose):
+    entity_id: str
+    window: str
+    matrix: list[dict[str, Any]] = Field(default_factory=list)
+    top_carriers: list[dict[str, Any]] = Field(default_factory=list)
+    top_resources: list[dict[str, Any]] = Field(default_factory=list)
+    insights: list[dict[str, Any]] = Field(default_factory=list)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+    chain_count: int = 0
+
+
+class BehaviorChainListResponse(Loose):
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 30
+    next_cursor: str | None = None
+    window: str = "7d"
+
+
+class BehaviorChainDetailResponse(Loose):
+    chain_id: str
+    summary: str = ""
+    started_at: str = ""
+    ended_at: str = ""
+    mechanism: str = "unknown"
+    entry_mechanism: str = "unknown"
+    carrier: str = ""
+    resource_domains: list[str] = Field(default_factory=list)
+    effects: list[dict[str, Any]] = Field(default_factory=list)
+    event_count: int = 0
+    has_blocked: bool = False
+    risk_level: str | None = None
+    coverage: str = "unknown"
+    link_confidence: str = "single"
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class BehaviorOverviewResponse(Loose):
+    window: str = "7d"
+    chain_count: int = 0
+    mechanisms: list[dict[str, Any]] = Field(default_factory=list)
+    matrix: list[dict[str, Any]] = Field(default_factory=list)
+    top_resources: list[dict[str, Any]] = Field(default_factory=list)
+    insights: list[dict[str, Any]] = Field(default_factory=list)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+
+
 __all__ = [
     "HealthResponse", "CapabilitiesResponse", "AgentRow", "AgentListResponse",
     "AgentDetailResponse", "ItemsResponse", "ClaimsResponse", "CoverageResponse",
@@ -198,4 +253,6 @@ __all__ = [
     "TelemetryResponse", "HookListResponse", "SystemInfoResponse",
     "AttentionResponse", "ScanResultResponse", "ScanStatusResponse",
     "DiscoverySummaryResponse", "SettingsResponse",
+    "BehaviorProfileResponse", "BehaviorChainListResponse",
+    "BehaviorChainDetailResponse", "BehaviorOverviewResponse",
 ]

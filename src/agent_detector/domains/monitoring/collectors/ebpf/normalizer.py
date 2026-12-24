@@ -72,7 +72,7 @@ def _fact(event: TetragonEvent, *, kind: str, result: str,
         result=result, endpoint=endpoint, path=path,
         evidence=tuple(evidence),
         container_id=event.container_id, exec_id=event.exec_id,
-        start_time=event.start_time)
+        parent_exec_id=event.parent_exec_id, start_time=event.start_time)
 
 
 def _iter_args(event: TetragonEvent):

@@ -73,6 +73,16 @@ def test_network_connect_keeps_endpoint_and_hostname():
     assert "host:api.anthropic.com" in fact.evidence
 
 
+def test_events_of_one_process_get_distinct_replay_stable_serials():
+    exec_fact = fact_from_event(parse_event_xml(PROCESS_CREATE))
+    file_fact = fact_from_event(parse_event_xml(FILE_DELETE))
+    net_fact = fact_from_event(parse_event_xml(NETWORK_CONNECT))
+    assert exec_fact.process_guid == file_fact.process_guid
+    assert len({exec_fact.serial, file_fact.serial, net_fact.serial}) == 3
+    again = fact_from_event(parse_event_xml(FILE_DELETE))
+    assert again.serial == file_fact.serial
+
+
 def test_unsupported_and_foreign_events_are_ignored():
     assert parse_event_xml(FILE_DELETE.replace("<EventID>23</EventID>",
                                                "<EventID>7</EventID>")) is None

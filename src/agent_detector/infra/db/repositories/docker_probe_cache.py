@@ -37,6 +37,9 @@ class DockerProbeCacheRepository:
     Stale rows are simply ignored on lookup and refreshed by the next put;
     there is no background purge — rows are small and the key space is
     bounded by the distinct paths the read gates allow.
+
+    Lookups are read-only on purpose: refreshing ``last_hit_at`` per hit
+    would turn every cache read into a write transaction during a scan.
     """
 
     def __init__(self, session: Session):
@@ -56,7 +59,6 @@ class DockerProbeCacheRepository:
             return None
         if not isinstance(payload, dict):
             return None
-        row.last_hit_at = moment
         return payload
 
     def save(self, key: str, *, engine_key: str, image_id: str, kind: str,

@@ -8,6 +8,10 @@ from agent_detector.infra.db.tables.monitoring import (
     AgentInstanceRow,
     AgentSessionRow,
 )
+from agent_detector.infra.db.tables.behavior_analysis import (
+    BehaviorChainEventRow,
+    BehaviorChainRow,
+)
 from agent_detector.infra.db.tables.policy import (
     SecurityPolicyRow,
     SecurityAlertRow,
@@ -62,6 +66,8 @@ __all__ = [
     "ScanTaskRow",
     "BehaviorEventRow",
     "BehaviorRollupRow",
+    "BehaviorChainRow",
+    "BehaviorChainEventRow",
     "AgentInstanceRow",
     "AgentSessionRow",
     "SecurityPolicyRow",

@@ -1,6 +1,8 @@
 """Request bodies for the V0.2 API (design section 8)."""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -26,6 +28,7 @@ class BehaviorStartRequest(BaseModel):
 class PolicyUpdateRequest(BaseModel):
     enabled: bool | None = None
     decision: str | None = Field(default=None, pattern="^(allow|ask|deny|audit)$")
+    conditions: dict[str, Any] | None = None
 
 
 class AlertUpdateRequest(BaseModel):

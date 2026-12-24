@@ -337,6 +337,67 @@
             }
           },
           {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(current|attention|archived)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "name": "run_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(running|stopped|removed)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Status"
+            }
+          },
+          {
+            "name": "protection_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(protected|configured|unprotected|monitor_only)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Protection Status"
+            }
+          },
+          {
+            "name": "freshness_not_verified",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Freshness Not Verified"
+            }
+          },
+          {
             "name": "include_stopped",
             "in": "query",
             "required": false,
@@ -1931,6 +1992,48 @@
         }
       }
     },
+    "/api/v1/policies/{policy_id}/reset": {
+      "post": {
+        "tags": [
+          "policies"
+        ],
+        "summary": "Reset Policy",
+        "operationId": "reset_policy_api_v1_policies__policy_id__reset_post",
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loose"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "tags": [
@@ -2372,6 +2475,274 @@
         }
       }
     },
+    "/api/v1/agents/{entity_id}/behavior-profile": {
+      "get": {
+        "tags": [
+          "behavior-analysis"
+        ],
+        "summary": "Behavior Profile",
+        "operationId": "behavior_profile_api_v1_agents__entity_id__behavior_profile_get",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(24h|7d)$",
+              "default": "7d",
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{entity_id}/behavior-chains": {
+      "get": {
+        "tags": [
+          "behavior-analysis"
+        ],
+        "summary": "Behavior Chains",
+        "operationId": "behavior_chains_api_v1_agents__entity_id__behavior_chains_get",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(24h|7d)$",
+              "default": "7d",
+              "title": "Window"
+            }
+          },
+          {
+            "name": "mechanism",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mechanism"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Domain"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorChainListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/behavior-chains/{chain_id}": {
+      "get": {
+        "tags": [
+          "behavior-analysis"
+        ],
+        "summary": "Behavior Chain Detail",
+        "operationId": "behavior_chain_detail_api_v1_behavior_chains__chain_id__get",
+        "parameters": [
+          {
+            "name": "chain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chain Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorChainDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/behavior/overview": {
+      "get": {
+        "tags": [
+          "behavior-analysis"
+        ],
+        "summary": "Behavior Overview",
+        "operationId": "behavior_overview_api_v1_behavior_overview_get",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(24h|7d)$",
+              "default": "7d",
+              "title": "Window"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hooks": {
       "get": {
         "tags": [
@@ -2638,6 +3009,48 @@
         }
       }
     },
+    "/api/v1/hooks/{agent_type}/doctor": {
+      "post": {
+        "tags": [
+          "hooks"
+        ],
+        "summary": "Hook Doctor",
+        "operationId": "hook_doctor_api_v1_hooks__agent_type__doctor_post",
+        "parameters": [
+          {
+            "name": "agent_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loose"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/hooks/decide": {
       "post": {
         "tags": [
@@ -2709,6 +3122,238 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/state": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom State",
+        "operationId": "aibom_state_api_v1_aibom_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/topology": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Topology",
+        "operationId": "aibom_topology_api_v1_aibom_topology_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Aibom Topology Api V1 Aibom Topology Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/dossier": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Dossier",
+        "operationId": "aibom_dossier_api_v1_aibom_dossier_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Aibom Dossier Api V1 Aibom Dossier Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/fs": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Fs",
+        "operationId": "aibom_fs_api_v1_aibom_fs_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomFsListing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/setup": {
+      "post": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Setup",
+        "operationId": "aibom_setup_api_v1_aibom_setup_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/scans": {
+      "post": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Start Scan",
+        "operationId": "aibom_start_scan_api_v1_aibom_scans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AibomScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomStateView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aibom/settings": {
+      "get": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Get Settings",
+        "operationId": "aibom_get_settings_api_v1_aibom_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "aibom"
+        ],
+        "summary": "Aibom Put Settings",
+        "operationId": "aibom_put_settings_api_v1_aibom_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AibomSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AibomSettingsView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -2809,6 +3454,50 @@
             "title": "Lifecycle",
             "default": "ACTIVE"
           },
+          "run_state": {
+            "type": "string",
+            "title": "Run State",
+            "default": "STOPPED"
+          },
+          "residual_config": {
+            "type": "boolean",
+            "title": "Residual Config",
+            "default": false
+          },
+          "protection_display": {
+            "type": "string",
+            "title": "Protection Display",
+            "default": "MONITOR_ONLY"
+          },
+          "protection_substate": {
+            "type": "string",
+            "title": "Protection Substate",
+            "default": "UNSUPPORTED"
+          },
+          "freshness_notice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Notice"
+          },
+          "attention_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attention Reasons"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": "current"
+          },
           "instance_count": {
             "type": "integer",
             "title": "Instance Count",
@@ -2852,6 +3541,13 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "run_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Run Counts"
           },
           "matrix_errors": {
             "items": {
@@ -2948,6 +3644,50 @@
             "title": "Lifecycle",
             "default": "ACTIVE"
           },
+          "run_state": {
+            "type": "string",
+            "title": "Run State",
+            "default": "STOPPED"
+          },
+          "residual_config": {
+            "type": "boolean",
+            "title": "Residual Config",
+            "default": false
+          },
+          "protection_display": {
+            "type": "string",
+            "title": "Protection Display",
+            "default": "MONITOR_ONLY"
+          },
+          "protection_substate": {
+            "type": "string",
+            "title": "Protection Substate",
+            "default": "UNSUPPORTED"
+          },
+          "freshness_notice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness Notice"
+          },
+          "attention_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Attention Reasons"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket",
+            "default": "current"
+          },
           "instance_count": {
             "type": "integer",
             "title": "Instance Count",
@@ -2970,6 +3710,400 @@
           "entity_id"
         ],
         "title": "AgentRow"
+      },
+      "AibomDirectoryItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "AibomDirectoryItem"
+      },
+      "AibomFsListing": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/AibomDirectoryItem"
+            },
+            "type": "array",
+            "title": "Directories"
+          },
+          "roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "AibomFsListing"
+      },
+      "AibomLatestView": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "target_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dir"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "title": "AibomLatestView"
+      },
+      "AibomOfflineDbView": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          },
+          "ecosystems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ecosystems"
+          },
+          "kev_count": {
+            "type": "integer",
+            "title": "Kev Count",
+            "default": 0
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "title": "AibomOfflineDbView"
+      },
+      "AibomOperationView": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "default": false
+          },
+          "step": {
+            "type": "string",
+            "title": "Step",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "target_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dir"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          },
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Logs"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "AibomOperationView"
+      },
+      "AibomScanRequest": {
+        "properties": {
+          "directory": {
+            "type": "string",
+            "title": "Directory"
+          }
+        },
+        "type": "object",
+        "required": [
+          "directory"
+        ],
+        "title": "AibomScanRequest"
+      },
+      "AibomSettingsUpdate": {
+        "properties": {
+          "auto_update_offline_db": {
+            "type": "boolean",
+            "title": "Auto Update Offline Db"
+          }
+        },
+        "type": "object",
+        "required": [
+          "auto_update_offline_db"
+        ],
+        "title": "AibomSettingsUpdate"
+      },
+      "AibomSettingsView": {
+        "properties": {
+          "auto_update_offline_db": {
+            "type": "boolean",
+            "title": "Auto Update Offline Db",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "AibomSettingsView"
+      },
+      "AibomStateView": {
+        "properties": {
+          "toolchain": {
+            "$ref": "#/components/schemas/AibomToolchainView"
+          },
+          "offline_db": {
+            "$ref": "#/components/schemas/AibomOfflineDbView"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/AibomOperationView"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AibomLatestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AibomSettingsView"
+          },
+          "default_dir": {
+            "type": "string",
+            "title": "Default Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "toolchain",
+          "offline_db",
+          "operation",
+          "settings",
+          "default_dir"
+        ],
+        "title": "AibomStateView"
+      },
+      "AibomToolchainComponent": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "ready"
+        ],
+        "title": "AibomToolchainComponent"
+      },
+      "AibomToolchainView": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/AibomToolchainComponent"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "title": "AibomToolchainView"
       },
       "AlertListResponse": {
         "properties": {
@@ -3035,6 +4169,260 @@
           "generated_at"
         ],
         "title": "AttentionResponse"
+      },
+      "BehaviorChainDetailResponse": {
+        "properties": {
+          "chain_id": {
+            "type": "string",
+            "title": "Chain Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At",
+            "default": ""
+          },
+          "ended_at": {
+            "type": "string",
+            "title": "Ended At",
+            "default": ""
+          },
+          "mechanism": {
+            "type": "string",
+            "title": "Mechanism",
+            "default": "unknown"
+          },
+          "entry_mechanism": {
+            "type": "string",
+            "title": "Entry Mechanism",
+            "default": "unknown"
+          },
+          "carrier": {
+            "type": "string",
+            "title": "Carrier",
+            "default": ""
+          },
+          "resource_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resource Domains"
+          },
+          "effects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Effects"
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count",
+            "default": 0
+          },
+          "has_blocked": {
+            "type": "boolean",
+            "title": "Has Blocked",
+            "default": false
+          },
+          "risk_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Level"
+          },
+          "coverage": {
+            "type": "string",
+            "title": "Coverage",
+            "default": "unknown"
+          },
+          "link_confidence": {
+            "type": "string",
+            "title": "Link Confidence",
+            "default": "single"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "chain_id"
+        ],
+        "title": "BehaviorChainDetailResponse"
+      },
+      "BehaviorChainListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "default": 30
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "default": "7d"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "BehaviorChainListResponse"
+      },
+      "BehaviorOverviewResponse": {
+        "properties": {
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "default": "7d"
+          },
+          "chain_count": {
+            "type": "integer",
+            "title": "Chain Count",
+            "default": 0
+          },
+          "mechanisms": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Mechanisms"
+          },
+          "matrix": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Matrix"
+          },
+          "top_resources": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Top Resources"
+          },
+          "insights": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Insights"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Coverage"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "BehaviorOverviewResponse"
+      },
+      "BehaviorProfileResponse": {
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window"
+          },
+          "matrix": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Matrix"
+          },
+          "top_carriers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Top Carriers"
+          },
+          "top_resources": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Top Resources"
+          },
+          "insights": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Insights"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Coverage"
+          },
+          "chain_count": {
+            "type": "integer",
+            "title": "Chain Count",
+            "default": 0
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "entity_id",
+          "window"
+        ],
+        "title": "BehaviorProfileResponse"
       },
       "BehaviorStartRequest": {
         "properties": {
@@ -3581,6 +4969,18 @@
               }
             ],
             "title": "Decision"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
           }
         },
         "type": "object",

@@ -2,6 +2,7 @@
 from agent_detector.infra.db.repositories.runtime_repository import AgentInventoryRepository
 from agent_detector.infra.db.repositories.alert_repository import AlertRepository
 from agent_detector.infra.db.repositories.behavior_event_repository import BehaviorEventRepository
+from agent_detector.infra.db.repositories.behavior_analysis_repository import BehaviorAnalysisRepository
 from agent_detector.infra.db.repositories.claim_repository import ClaimRepository
 from agent_detector.infra.db.repositories.component_repository import ComponentRepository
 from agent_detector.infra.db.repositories.coverage_repository import CoverageRepository
@@ -16,6 +17,7 @@ from agent_detector.infra.db.repositories.state_input import SqlStateInput
 
 __all__ = [
     "AgentInventoryRepository", "AlertRepository", "BehaviorEventRepository",
+    "BehaviorAnalysisRepository",
     "ClaimRepository", "ComponentRepository", "CoverageRepository",
     "DockerProbeCacheRepository", "EndpointRepository", "EntityRepository",
     "IdentityRepository", "McpConfigRefRepository", "PolicyRepository",

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "demo-mcp-server@1.0.0", "/workspace"],
+      "env": {}
+    }
+  }
+}

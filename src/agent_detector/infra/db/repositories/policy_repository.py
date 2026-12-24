@@ -15,6 +15,14 @@ from sqlalchemy.orm import Session
 from agent_detector.infra.db.tables import SecurityPolicyRow, utc_now_iso
 
 
+def _json_dict(text: str | None) -> dict:
+    try:
+        value = json.loads(text or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 class PolicyRepository:
     def __init__(self, session: Session):
         self._session = session
@@ -40,6 +48,9 @@ class PolicyRepository:
                     priority=rule.priority,
                     conditions_json=json.dumps(rule.conditions(),
                                                ensure_ascii=False),
+                    base_conditions_json=json.dumps(rule.conditions(),
+                                                    ensure_ascii=False),
+                    override_conditions_json=None,
                     reason=rule.reason or rule.description)
                 self._recompute(row)
                 try:
@@ -57,8 +68,8 @@ class PolicyRepository:
             row.scope = rule.scope.value
             row.risk_level = rule.risk.value
             row.priority = rule.priority
-            row.conditions_json = json.dumps(rule.conditions(),
-                                             ensure_ascii=False)
+            row.base_conditions_json = json.dumps(rule.conditions(),
+                                                  ensure_ascii=False)
             row.reason = rule.reason or rule.description
             row.base_decision = rule.decision.value
             row.base_enabled = 1 if rule.enabled else 0
@@ -71,10 +82,15 @@ class PolicyRepository:
             select(SecurityPolicyRow).where(or_(
                 SecurityPolicyRow.override_decision.is_not(None),
                 SecurityPolicyRow.override_enabled.is_not(None),
+                SecurityPolicyRow.override_conditions_json.is_not(None),
             )))
-        return {row.policy_id: {"enabled": bool(row.enabled),
-                                "decision": row.decision}
-                for row in rows}
+        overrides: dict[str, dict] = {}
+        for row in rows:
+            entry = {"enabled": bool(row.enabled), "decision": row.decision}
+            if row.override_conditions_json is not None:
+                entry["conditions"] = _json_dict(row.override_conditions_json)
+            overrides[row.policy_id] = entry
+        return overrides
 
     def list_policies(self) -> list[dict]:
         rows = self._session.scalars(select(SecurityPolicyRow).order_by(
@@ -86,7 +102,8 @@ class PolicyRepository:
         return self._to_dict(row) if row else None
 
     def update_policy(self, policy_id: str, *, enabled: bool | None = None,
-                      decision: str | None = None) -> dict | None:
+                      decision: str | None = None,
+                      conditions: dict | None = None) -> dict | None:
         row = self._session.get(SecurityPolicyRow, policy_id)
         if row is None:
             return None
@@ -99,6 +116,12 @@ class PolicyRepository:
         if decision is not None:
             row.override_decision = (
                 None if decision == row.base_decision else decision)
+        if conditions is not None:
+            base_conditions = _json_dict(
+                row.base_conditions_json or row.conditions_json)
+            row.override_conditions_json = (
+                None if conditions == base_conditions
+                else json.dumps(conditions, ensure_ascii=False))
         row.updated_at = utc_now_iso()
         self._recompute(row)
         return self._to_dict(row)
@@ -110,6 +133,7 @@ class PolicyRepository:
             return None
         row.override_decision = None
         row.override_enabled = None
+        row.override_conditions_json = None
         row.updated_at = utc_now_iso()
         self._recompute(row)
         return self._to_dict(row)
@@ -131,6 +155,14 @@ class PolicyRepository:
             row.enabled = row.override_enabled
         else:
             row.enabled = row.base_enabled
+        if not row.base_conditions_json:
+            row.base_conditions_json = row.conditions_json or "{}"
+        if (row.override_conditions_json is not None
+                and _json_dict(row.override_conditions_json)
+                == _json_dict(row.base_conditions_json)):
+            row.override_conditions_json = None
+        row.conditions_json = (row.override_conditions_json
+                               or row.base_conditions_json or "{}")
 
     @staticmethod
     def _to_dict(row: SecurityPolicyRow) -> dict:
@@ -144,6 +176,12 @@ class PolicyRepository:
                 "override_enabled": (None if row.override_enabled is None
                                      else bool(row.override_enabled)),
                 "overridden": (row.override_decision is not None
-                               or row.override_enabled is not None),
-                "conditions": json.loads(row.conditions_json or "{}"),
+                               or row.override_enabled is not None
+                               or row.override_conditions_json is not None),
+                "conditions": _json_dict(row.conditions_json),
+                "base_conditions": _json_dict(
+                    row.base_conditions_json or row.conditions_json),
+                "override_conditions": (
+                    _json_dict(row.override_conditions_json)
+                    if row.override_conditions_json is not None else None),
                 "reason": row.reason, "updated_at": row.updated_at}

@@ -180,3 +180,15 @@ def test_risk_at_least_ignores_unknown_values():
     assert not risk_at_least("low", "high")
     assert not risk_at_least("", "high")
     assert not risk_at_least("medium", "unknown")
+
+def test_conditions_override_replaces_the_yaml_match():
+    ruleset = PolicySet.model_validate({
+        "kind": "policy_set",
+        "rules": [{"id": "deny-rm", "name": "no rm", "decision": "deny",
+                   "risk": "high", "priority": 1,
+                   "match": {"command_patterns": ["rm -rf"]}}]})
+    engine = PolicyEngine(ruleset, overrides={"deny-rm": {
+        "enabled": True, "decision": "deny",
+        "conditions": {"command_patterns": ["echo"]}}})
+    assert engine.decide(call("Bash", {"command": "echo hi"})).decision is Decision.DENY
+    assert engine.decide(call("Bash", {"command": "rm -rf /tmp/x"})).decision is Decision.ALLOW

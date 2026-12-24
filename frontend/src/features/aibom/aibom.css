@@ -1,0 +1,1180 @@
+/* AI-BOM feature styles. Uses the console design tokens and shared component
+   classes; page-specific classes stay under .aibom-page. */
+
+.aibom-page {
+  --surface-2: #f7f8fa;
+  --sev-high: #b45309;
+  --sev-medium: #8a6a00;
+  --sev-medium-weak: #fff8e1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Summary strip */
+.aibom-page .aibom-summary-strip {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 5px 0;
+}
+
+.aibom-page .aibom-summary-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 14px;
+}
+
+.aibom-page .aibom-summary-cell + .aibom-summary-cell {
+  border-left: 1px solid var(--border);
+}
+
+.aibom-page .aibom-summary-label {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aibom-page .aibom-summary-value {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 23px;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aibom-page .aibom-summary-cell.tone-danger .aibom-summary-value {
+  color: var(--danger);
+}
+
+.aibom-page .aibom-summary-cell.tone-warning .aibom-summary-value {
+  color: var(--sev-high);
+}
+
+.aibom-page .aibom-summary-cell.tone-brand .aibom-summary-value {
+  color: var(--brand);
+}
+
+.aibom-page .aibom-summary-cell.tone-muted .aibom-summary-value {
+  color: var(--text-2);
+}
+
+/* Scan bar */
+.aibom-page .aibom-scan-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.aibom-page .aibom-scan-label {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-path-input {
+  flex: 1 1 320px;
+  min-width: 160px;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  outline: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.aibom-page .aibom-path-input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px rgba(0, 82, 217, 0.08);
+}
+
+.aibom-page .aibom-path-input:disabled {
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+
+.aibom-page .aibom-scan-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 340px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: var(--text-3);
+  background: #f2f3f5;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-scan-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aibom-page .aibom-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.aibom-page .aibom-scan-status.is-running {
+  color: var(--brand);
+  background: var(--brand-weak);
+  border-color: #c9d8f7;
+}
+
+.aibom-page .aibom-scan-status.is-done {
+  color: #00875a;
+  background: var(--success-weak);
+  border-color: #c6f0e0;
+}
+
+.aibom-page .aibom-scan-status.is-error {
+  color: var(--danger);
+  background: var(--danger-weak);
+  border-color: #f8d2d6;
+}
+
+.aibom-page .aibom-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(0, 82, 217, 0.2);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: aibom-spin 0.8s linear infinite;
+}
+
+@keyframes aibom-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.aibom-page .aibom-state-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: 24px;
+}
+
+/* Graph card */
+.aibom-page .aibom-graph-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: clamp(420px, 52vh, 620px);
+  min-height: 320px;
+  overflow: hidden;
+}
+
+.aibom-page .aibom-graph-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.aibom-page .aibom-graph-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.aibom-page .aibom-graph-extra {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.aibom-page .aibom-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.aibom-page .aibom-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-legend-item i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.aibom-page .aibom-legend-item i.legend-kev {
+  background: var(--warning);
+  border-radius: 2px;
+}
+
+.aibom-page .aibom-legend-item i.legend-tool {
+  background: var(--danger);
+  border-radius: 2px;
+}
+
+.aibom-page .aibom-legend-item i.legend-dashed {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 1.5px dashed var(--text-4);
+}
+
+.aibom-page .aibom-selection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  color: var(--brand);
+  background: var(--brand-weak);
+  border: 1px solid #c9d8f7;
+  border-radius: 13px;
+  font-size: 12px;
+}
+
+.aibom-page .aibom-selection-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  color: var(--brand);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.aibom-page .aibom-link-button:hover {
+  background: rgba(0, 82, 217, 0.08);
+}
+
+.aibom-page .aibom-selection-hint {
+  color: var(--text-4);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-graph-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #fbfcfd;
+}
+
+.aibom-page .aibom-graph-body .react-flow {
+  --xy-background-color: #fbfcfd;
+  --xy-background-color-default: #fbfcfd;
+  --xy-background-pattern-color: #dfe3e8;
+  --xy-background-pattern-dots-color-default: #dfe3e8;
+  --xy-minimap-background-color: #ffffff;
+  background: #fbfcfd;
+}
+
+.aibom-page .aibom-graph-body .react-flow__background {
+  background-color: transparent !important;
+}
+
+.aibom-page .react-flow__node-risk {
+  width: auto;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.aibom-page .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: #fff;
+}
+
+.aibom-page .react-flow__controls-button {
+  background: #fff;
+  border-bottom: 1px solid #eef0f3;
+  color: var(--text-2);
+  fill: var(--text-2);
+}
+
+.aibom-page .react-flow__controls-button:hover {
+  background: var(--surface-2);
+}
+
+.aibom-page .react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+.aibom-page .react-flow__attribution {
+  display: none;
+}
+
+/* Risk nodes */
+.aibom-page .aibom-risk-node {
+  width: 204px;
+  height: 84px;
+  padding: 7px 9px 7px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.05);
+  transition: opacity 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aibom-page .aibom-risk-node.kind-agent {
+  border-left-color: var(--brand);
+  background: linear-gradient(180deg, #f8fbff 0%, #fff 100%);
+}
+
+.aibom-page .aibom-risk-node.kind-mcp {
+  border-left-color: var(--info);
+}
+
+.aibom-page .aibom-risk-node.kind-model,
+.aibom-page .aibom-risk-node.kind-tool {
+  border-left-color: var(--warning);
+}
+
+.aibom-page .aibom-risk-node.kind-dependency {
+  border-left-color: #a9b7c9;
+}
+
+.aibom-page .aibom-risk-node.is-out-of-scope {
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--surface-2);
+}
+
+.aibom-page .aibom-risk-node.is-highlighted {
+  border-color: var(--brand);
+  border-left-color: var(--brand);
+  background: #fff;
+  box-shadow:
+    0 0 0 2px rgba(0, 82, 217, 0.12),
+    0 6px 16px rgba(31, 35, 41, 0.1);
+}
+
+.aibom-page .aibom-risk-node.is-dimmed {
+  opacity: 0.38;
+}
+
+.aibom-page .aibom-risk-node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aibom-page .aibom-kind-pill {
+  flex: none;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--text-2);
+  background: #f2f3f5;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-kind-pill-agent {
+  color: var(--brand);
+  background: var(--brand-weak);
+}
+
+.aibom-page .aibom-kind-pill-mcp {
+  color: #0060b9;
+  background: var(--info-weak);
+}
+
+.aibom-page .aibom-kind-pill-model,
+.aibom-page .aibom-kind-pill-tool {
+  color: var(--sev-high);
+  background: var(--warning-weak);
+}
+
+.aibom-page .aibom-kind-pill-dependency {
+  color: var(--text-2);
+  background: #f2f3f5;
+}
+
+.aibom-page .aibom-risk-node-title {
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-risk-node-sub {
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-risk-node-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 16px;
+  align-items: center;
+}
+
+.aibom-page .aibom-sev-badge,
+.aibom-page .aibom-kev-badge,
+.aibom-page .aibom-tool-risk-badge,
+.aibom-page .aibom-clean-badge,
+.aibom-page .aibom-kev-no {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-risk-node .aibom-sev-badge,
+.aibom-page .aibom-risk-node .aibom-kev-badge,
+.aibom-page .aibom-risk-node .aibom-tool-risk-badge,
+.aibom-page .aibom-risk-node .aibom-clean-badge {
+  padding: 0 4px;
+}
+
+.aibom-page .aibom-sev-badge.sev-C {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+
+.aibom-page .aibom-sev-badge.sev-H {
+  color: var(--sev-high);
+  background: var(--warning-weak);
+}
+
+.aibom-page .aibom-sev-badge.sev-M {
+  color: var(--sev-medium);
+  background: var(--sev-medium-weak);
+}
+
+.aibom-page .aibom-sev-badge.sev-L {
+  color: var(--text-3);
+  background: #f2f3f5;
+}
+
+.aibom-page .aibom-kev-badge {
+  color: var(--warning);
+  background: var(--warning-weak);
+  border: 1px solid #f8d8bd;
+  letter-spacing: 0.02em;
+}
+
+.aibom-page .aibom-kev-no {
+  color: var(--text-4);
+  background: #f7f8fa;
+  font-weight: 500;
+}
+
+.aibom-page .aibom-tool-risk-badge {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+
+.aibom-page .aibom-tool-risk-badge.risk-M {
+  color: var(--sev-high);
+  background: var(--warning-weak);
+}
+
+.aibom-page .aibom-clean-badge {
+  color: var(--text-4);
+  background: #f2f3f5;
+  font-weight: 500;
+}
+
+.aibom-page .aibom-risk-handle {
+  width: 6px;
+  height: 6px;
+  border: none;
+  background: #9dbcf5;
+  opacity: 0.9;
+}
+
+.aibom-page .aibom-risk-node.is-highlighted .aibom-risk-handle {
+  background: var(--brand);
+}
+
+/* Details card */
+.aibom-page .aibom-details-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: clamp(260px, 34vh, 400px);
+  min-height: 220px;
+  overflow: hidden;
+}
+
+.aibom-page .aibom-details-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.aibom-page .aibom-details-head .tabs {
+  gap: 22px;
+  margin: 0;
+  border-bottom: 0;
+}
+
+.aibom-page .aibom-details-head .tab {
+  padding: 9px 0 10px;
+}
+
+.aibom-page .aibom-details-head .segmented {
+  height: 30px;
+  padding: 2px;
+}
+
+.aibom-page .aibom-details-head .segment {
+  height: 24px;
+  padding: 0 8px;
+}
+
+.aibom-page .aibom-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.aibom-page .aibom-table-scroll .data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 14px;
+  background: var(--surface-2);
+}
+
+.aibom-page .aibom-table-scroll .data-table.compact td {
+  padding: 8px 14px;
+  color: var(--text-2);
+}
+
+.aibom-page .aibom-table-scroll .data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.aibom-page .aibom-table-scroll .data-table tr.is-clickable {
+  cursor: pointer;
+}
+
+.aibom-page .aibom-table-scroll .data-table tr.is-component-selected td {
+  background: var(--brand-soft);
+}
+
+.aibom-page .aibom-table-scroll .data-table tr.is-selected td {
+  background: var(--brand-weak);
+}
+
+.aibom-page .aibom-table-scroll .data-table tr.is-component-selected:hover td,
+.aibom-page .aibom-table-scroll .data-table tr.is-selected:hover td {
+  background: var(--brand-weak);
+}
+
+.aibom-page .aibom-table-scroll .data-table td.mono {
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-table-scroll .data-table td .primary-cell.mono,
+.aibom-page .aibom-table-scroll .data-table td .secondary-line.mono {
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-table-scroll .data-table td .aibom-sev-badge,
+.aibom-page .aibom-table-scroll .data-table td .aibom-kev-badge,
+.aibom-page .aibom-table-scroll .data-table td .aibom-kev-no {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: 11px;
+  line-height: 22px;
+}
+
+.aibom-page .aibom-cell-summary {
+  max-width: 360px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-cell-owasp {
+  max-width: 260px;
+  color: var(--text-2);
+}
+
+.aibom-page .aibom-empty-cell {
+  padding: 24px 14px !important;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.aibom-page .aibom-cell-detail {
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--brand);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-detail-link:hover {
+  text-decoration: underline;
+}
+
+.aibom-page .aibom-detail-link svg {
+  flex: none;
+}
+
+/* Directory picker */
+.aibom-page .aibom-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.32);
+}
+
+.aibom-page .aibom-picker-modal {
+  width: min(620px, 94vw);
+  height: min(520px, 82vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.2);
+}
+
+.aibom-page .aibom-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.aibom-page .aibom-picker-heading {
+  min-width: 0;
+}
+
+.aibom-page .aibom-picker-title {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.aibom-page .aibom-picker-path {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.aibom-page .aibom-picker-action-button {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.aibom-page .aibom-picker-select-button {
+  margin-left: auto;
+}
+
+.aibom-page .aibom-drive-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aibom-page .aibom-chip-button {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--text-2);
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.aibom-page .aibom-chip-button:hover:not(:disabled) {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
+.aibom-page .aibom-picker-error {
+  padding: 8px 18px;
+  color: var(--danger);
+  background: var(--danger-weak);
+  border-bottom: 1px solid #f8d2d6;
+  font-size: 12px;
+}
+
+.aibom-page .aibom-picker-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px;
+  overflow: auto;
+}
+
+.aibom-page .aibom-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+}
+
+.aibom-page .aibom-picker-item:hover:not(:disabled) {
+  color: var(--brand);
+  background: var(--surface-2);
+}
+
+.aibom-page .aibom-picker-icon {
+  flex: none;
+  color: var(--text-4);
+}
+
+.aibom-page .aibom-picker-item:hover .aibom-picker-icon {
+  color: var(--brand);
+}
+
+.aibom-page .aibom-folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-picker-empty {
+  padding: 28px 12px;
+  color: var(--text-4);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Flowing highlight along the selected risk path */
+.aibom-page .aibom-edge-flow {
+  stroke-dasharray: 9 15;
+  stroke-dashoffset: 24;
+  animation: aibom-edge-flow 0.9s linear infinite;
+}
+
+@keyframes aibom-edge-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aibom-page .aibom-spinner,
+  .aibom-page .aibom-edge-flow {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+.aibom-page .aibom-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aibom-page .aibom-export-button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.aibom-page .aibom-boundary-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--text-3);
+  background: #eef0f3;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-confidence-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--brand);
+  background: #edf3ff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.aibom-page .aibom-cell-chain {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aibom-page .aibom-path-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.aibom-page .aibom-path-table th,
+.aibom-page .aibom-path-table td {
+  min-width: 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.aibom-page .aibom-path-table th:nth-child(1) {
+  width: 25%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(2) {
+  width: 12%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(3) {
+  width: 9%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(4) {
+  width: 8%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(5) {
+  width: 10%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(6) {
+  width: 17%;
+}
+
+.aibom-page .aibom-path-table th:nth-child(7) {
+  width: 19%;
+}
+
+.aibom-page .aibom-path-table .primary-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.aibom-page .aibom-path-table .aibom-cell-chain {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.aibom-page .aibom-path-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+}
+
+.aibom-page .aibom-path-pill.tone-danger {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+
+.aibom-page .aibom-path-pill.tone-warning {
+  color: var(--sev-high);
+  background: var(--warning-weak);
+}
+
+.aibom-page .aibom-path-pill.tone-neutral {
+  color: var(--text-3);
+  background: #f2f3f5;
+}
+
+.aibom-page .aibom-cell-evidence {
+  white-space: normal;
+}
+
+.aibom-page .aibom-evidence-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: default;
+}
+
+.aibom-page .aibom-evidence-primary {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.aibom-page .aibom-evidence-secondary {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.aibom-tooltip-pre {
+  display: block;
+  max-width: 420px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.aibom-page .aibom-details-head .tabs {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.aibom-page .aibom-exposure-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 14px 14px;
+}
+
+.aibom-page .aibom-exposure-section h3 {
+  margin: 0 0 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aibom-page .aibom-exposure-section .data-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.aibom-page .aibom-exposure-section .data-table th,
+.aibom-page .aibom-exposure-section .data-table td {
+  min-width: 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.aibom-page .aibom-exposure-section .data-table td.mono,
+.aibom-page .aibom-exposure-section .data-table td .primary-cell,
+.aibom-page .aibom-exposure-section .data-table td .secondary-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.aibom-page .aibom-exposure-section .data-table .aibom-cell-summary {
+  display: block;
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.aibom-page .aibom-exposure-section .aibom-confidence-tag {
+  height: auto;
+  max-width: 100%;
+  padding: 2px 6px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.aibom-page .aibom-prompt-table th:nth-child(1) {
+  width: 14%;
+}
+
+.aibom-page .aibom-prompt-table th:nth-child(2) {
+  width: 28%;
+}
+
+.aibom-page .aibom-prompt-table th:nth-child(3) {
+  width: 20%;
+}
+
+.aibom-page .aibom-prompt-table th:nth-child(4) {
+  width: 38%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(1) {
+  width: 15%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(2) {
+  width: 10%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(3) {
+  width: 20%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(4) {
+  width: 19%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(5) {
+  width: 18%;
+}
+
+.aibom-page .aibom-mcp-table th:nth-child(6) {
+  width: 18%;
+}
+
+@media (max-width: 1180px) {
+  .aibom-page .aibom-summary-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 6px;
+    padding: 8px 0;
+  }
+
+  .aibom-page .aibom-summary-cell:nth-child(4) {
+    border-left: 0;
+  }
+
+  .aibom-page .aibom-cell-summary {
+    max-width: 220px;
+  }
+}
+
+@media (max-width: 760px) {
+  .aibom-page .aibom-scan-status {
+    margin-left: 0;
+    max-width: 100%;
+  }
+
+  .aibom-page .aibom-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aibom-page .aibom-summary-cell:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .aibom-page .aibom-summary-cell:nth-child(4) {
+    border-left: 1px solid var(--border);
+  }
+}

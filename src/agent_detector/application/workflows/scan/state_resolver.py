@@ -61,8 +61,12 @@ def resolve(session: Session, *, entity_id: str, generation_id: int,
         coverage_summary=coverage_summary)
 
 
-def removal_for(state: ResolvedState) -> str:
-    """Compatibility alias written to the old snapshot column."""
+def legacy_removal_verdict(state: ResolvedState) -> str:
+    """Deprecated alias written to the old snapshot column.
+
+    Kept only so existing databases keep a readable ``removal_verdict`` value;
+    new code must use ``lifecycle``/``bucket`` semantics instead.
+    """
     if state.lifecycle == ARCHIVED:
         return "CONFIRMED"
     if state.lifecycle == WATCH and state.presence == ABSENT:
@@ -86,5 +90,5 @@ __all__ = [
     "ClaimDTO", "ResolvedState", "entity_context", "product_scope_refs",
     "default_scopes", "evaluate_scopes", "evaluate_verification",
     "presence_from_claims", "normalize_marker", "durable_from_snapshot",
-    "resolve", "removal_for", "invalidate_on_absence",
+    "resolve", "legacy_removal_verdict", "invalidate_on_absence",
 ]

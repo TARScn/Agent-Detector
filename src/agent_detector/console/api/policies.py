@@ -24,7 +24,8 @@ def list_policies(services: Services = Depends(_services)):
 def update_policy(policy_id: str, body: PolicyUpdateRequest,
                   services: Services = Depends(_services)):
     return policy_query.update_policy(
-        services, policy_id, enabled=body.enabled, decision=body.decision)
+        services, policy_id, enabled=body.enabled, decision=body.decision,
+        conditions=body.conditions)
 
 
 @router.post("/policies/reload", response_model=Loose)

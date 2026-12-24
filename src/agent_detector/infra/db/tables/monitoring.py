@@ -61,6 +61,7 @@ class BehaviorEventRow(Base):
     actor_entity_id: Mapped[str | None] = mapped_column(String(96), index=True)
     actor_instance_id: Mapped[str | None] = mapped_column(String(96))
     actor_process_key: Mapped[str | None] = mapped_column(String(96), index=True)
+    parent_process_key: Mapped[str | None] = mapped_column(String(96), index=True)
     target_asset_id: Mapped[str | None] = mapped_column(String(96), index=True)
     target_entity_id: Mapped[str | None] = mapped_column(String(96), index=True)
     target_endpoint_id: Mapped[str | None] = mapped_column(String(96), index=True)
@@ -70,6 +71,12 @@ class BehaviorEventRow(Base):
     source_event_uid: Mapped[str | None] = mapped_column(String(96))
     # P2.3: MCP server name parsed from mcp__<server>__<tool>.
     mcp_server: Mapped[str | None] = mapped_column(String(96), index=True)
+    # Three-dimensional behavior semantics (derived from the fields above).
+    mechanism: Mapped[str | None] = mapped_column(String(24))
+    resource_domain: Mapped[str | None] = mapped_column(String(24))
+    resource_kind: Mapped[str | None] = mapped_column(String(32))
+    action_verb: Mapped[str | None] = mapped_column(String(24))
+    classification_revision: Mapped[int] = mapped_column(Integer, default=0)
     # An event is unique per source event; replaying the same source row is
     # idempotent, while two real connections remain two events.
     __table_args__ = (

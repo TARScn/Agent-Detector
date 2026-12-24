@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | Sysmon | 需手动安装并启用通道 | 进程创建 / 网络连接 / 文件创建与删除；Event ID 3 默认关闭 |
 | auditd | 不可用 | Linux 专用 |
+| Tetragon | 不可用 | Linux eBPF 专用（见 [ebpf-monitoring.md](ebpf-monitoring.md)） |
 | 进程采样（poll） | 始终可用 | 无需权限，只有进程执行级信息 |
 | 出站连接观察（netmon） | 始终可用 | 只读 socket 表与 DNS 缓存，连接级证据 |
 | 原生 Hook | 按 Agent 安装 | 唯一的**执行前拦截**通道 |
@@ -114,11 +115,18 @@ agent-detector hooks uninstall claude_code --apply
 ```
 
 - Claude Code：`%USERPROFILE%\.claude\settings.json`，`PreToolUse` + `PostToolUse`。
-- Codex CLI：`%USERPROFILE%\.codex\hooks.json`，使用 `command_windows` 字段。
+- Codex CLI：`%USERPROFILE%\.codex\hooks.json`（0.167+ 使用事件 → matcher group → handlers 三层结构）。
 - Cursor：`%USERPROFILE%\.cursor\hooks.json`，`beforeShellExecution` + `beforeMCPExecution`。
+- GitHub Copilot CLI：`%USERPROFILE%\.copilot\hooks\agent-detector.json`（独立 drop-in 文件，可用 `COPILOT_HOME` 调整根目录）。
+- OpenCode：`%USERPROFILE%\.config\opencode\plugins\agent-detector.js`（生成的插件模块）。
+- Cline CLI：`%USERPROFILE%\.cline\hooks\PreToolUse` / `PostToolUse`（生成的脚本）。
+- Kiro CLI：`%USERPROFILE%\.kiro\hooks\agent-detector.json`（v1 hooks 列表；按文档实现，待实机核对）。
 
-生成命令使用当前 Python 解释器的绝对路径（`"<python.exe>" -m hook_bridge.entry --agent <type>`），
-不依赖 PATH。若服务装在别处，可用 `AGENT_DETECTOR_PYTHON` 指定解释器后再安装。
+生成命令使用当前 Python 解释器的绝对路径
+（`"<python.exe>" -S "<entry.py>" --agent <type> --runtime-file "<hook-runtime.json>" --timeout <秒>`），
+不依赖 PATH 或当前工作目录；runtime 描述符由 `serve` 启动时写入。若服务装在别处，可用
+`AGENT_DETECTOR_PYTHON` 指定解释器后再安装。`agent-detector hooks doctor <agent>` 可用安装好的
+命令做一次真实决策往返自检。
 
 ## 已知限制
 

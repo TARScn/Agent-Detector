@@ -87,6 +87,14 @@ def main(argv=None, *, app_factory=None) -> int:
                         help="日志格式：auditd 文本（默认）或 Tetragon JSON 行")
     replay.add_argument("--json", action="store_true")
 
+    analyze = commands.add_parser(
+        "behavior-analyze",
+        help="回填行为语义并重建行为链（仅读取留存的原始事件）")
+    analyze.add_argument("--entity", default=None, help="只重建指定 Agent")
+    analyze.add_argument("--skip-backfill", action="store_true",
+                         help="不重新分类历史事件")
+    analyze.add_argument("--json", action="store_true", help="输出原始 JSON")
+
     commands.add_parser("channels", help="查看各采集通道可用状态")
 
     audit_rules = commands.add_parser("audit-rules", help="打印 auditd 规则与安装命令")
@@ -166,7 +174,8 @@ def main(argv=None, *, app_factory=None) -> int:
     handlers = {
         "serve": lambda a, e: _serve(a, e, app_factory), "scan": _scan, "assets": _assets, "agents": _agents,
         "events": _events, "alerts": _alerts, "monitor": _monitor, "collect": _collect,
-        "replay": _replay, "channels": _channels, "audit-rules": _audit_rules,
+        "replay": _replay, "behavior-analyze": _behavior_analyze,
+        "channels": _channels, "audit-rules": _audit_rules,
         "tetragon": _tetragon,
         "policy": _policy, "hooks": _hooks, "purge": _purge,
         "maintain": _maintain,
@@ -604,6 +613,26 @@ def _replay_evidence(args, engine) -> int:
         ScanRepository(session).finish(target, "completed", stats)
         session.commit()
     print(json.dumps(stats, ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
+def _behavior_analyze(args, engine) -> int:
+    from agent_detector.application.runtime.behavior_analysis import (
+        rebuild_all_chains, rebuild_entity_chains)
+    from agent_detector.application.runtime.classification import (
+        backfill_classifications)
+
+    backfilled = 0 if args.skip_backfill else backfill_classifications(engine)
+    if args.entity:
+        chains = {args.entity: rebuild_entity_chains(engine, args.entity)}
+    else:
+        chains = rebuild_all_chains(engine)
+    result = {"classified": backfilled, "chains": chains}
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"classified: {backfilled} event(s)")
+        print(f"chains: {sum(chains.values())} across {len(chains)} entity(ies)")
     return EXIT_OK
 
 

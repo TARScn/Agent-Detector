@@ -10,6 +10,7 @@ is not atomic across processes: both can pass the check and one then fails
 with "table ... already exists". Initialization therefore retries benign
 already-exists errors; the loser simply re-checks and finds the winner's DDL.
 """
+import logging
 import sqlite3
 import time
 from pathlib import Path
@@ -19,6 +20,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
 from agent_detector.infra.db.tables import Base
+
+logger = logging.getLogger(__name__)
 
 _BENIGN_INIT_RACE = ("already exists", "duplicate column name")
 _INIT_RETRIES = 4
@@ -63,6 +66,19 @@ _ADDITIVE_COLUMNS["behavior_events"].update({
     "source_event_uid": "VARCHAR(96)",
     "mcp_server": "VARCHAR(96)",
 })
+# Causal-chain prerequisite: the parent process instance, when the live
+# ProcessGraph can establish it at ingest time.
+_ADDITIVE_COLUMNS["behavior_events"]["parent_process_key"] = "VARCHAR(96)"
+# Behavior-analysis semantics. Revision 0 marks rows that predate the
+# classifier and lets the backfill scan stay resumable/idempotent.
+_ADDITIVE_COLUMNS["behavior_events"].update({
+    "mechanism": "VARCHAR(24)",
+    "resource_domain": "VARCHAR(24)",
+    "resource_kind": "VARCHAR(32)",
+    "action_verb": "VARCHAR(24)",
+    "classification_revision": "INTEGER DEFAULT 0",
+})
+_ADDITIVE_COLUMNS.setdefault("behavior_chains", {})["risk_level"] = "VARCHAR(16)"
 
 _ADDITIVE_COLUMNS["entity_aliases"] = {"status": "VARCHAR(16) DEFAULT 'OK'"}
 
@@ -134,6 +150,8 @@ _ADDITIVE_COLUMNS.setdefault("security_policies", {}).update({
     "base_enabled": "INTEGER",
     "override_decision": "VARCHAR(16)",
     "override_enabled": "INTEGER",
+    "base_conditions_json": "TEXT",
+    "override_conditions_json": "TEXT",
 })
 
 _ADDITIVE_INDEXES = (
@@ -145,6 +163,10 @@ _ADDITIVE_INDEXES = (
     "ON behavior_events(target_asset_id)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_actor_process "
     "ON behavior_events(actor_process_key)",
+    "CREATE INDEX IF NOT EXISTS ix_behavior_parent_process "
+    "ON behavior_events(parent_process_key)",
+    "CREATE INDEX IF NOT EXISTS ix_behavior_entity_observed "
+    "ON behavior_events(actor_entity_id, observed_at)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_actor_entity "
     "ON behavior_events(actor_entity_id)",
     "CREATE INDEX IF NOT EXISTS ix_behavior_target_entity "
@@ -244,6 +266,43 @@ def _migrate_policy_baseline(connection) -> None:
         "UPDATE security_policies SET "
         "decision = COALESCE(override_decision, base_decision, decision), "
         "enabled = COALESCE(override_enabled, base_enabled, enabled)")
+    if "base_conditions_json" not in columns:
+        return
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "base_conditions_json = COALESCE(base_conditions_json, "
+        "conditions_json, '{}')")
+    connection.exec_driver_sql(
+        "UPDATE security_policies SET "
+        "conditions_json = COALESCE(override_conditions_json, "
+        "base_conditions_json, conditions_json, '{}')")
+
+
+def _apply_connection_pragmas(cursor) -> None:
+    """Connection-scoped pragmas; a busy database must not kill the opener."""
+    # busy_timeout must be in place first: switching a brand-new database
+    # to WAL takes a brief exclusive lock and otherwise fails immediately
+    # when two processes open it at the same moment.
+    cursor.execute("PRAGMA busy_timeout=10000")
+    # auto_vacuum is a persistent file property: a new database picks it up
+    # here, while an older NONE database only switches after the maintenance
+    # VACUUM. Re-applying it takes a write lock, so a long-running writer (a
+    # scan reading Docker images for minutes) can hold it past busy_timeout.
+    # Never take the process down for a mode the file already stores.
+    try:
+        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
+    except sqlite3.OperationalError as exc:
+        logger.warning("auto_vacuum pragma skipped: %s", exc)
+    # Keep the WAL sidecar bounded once checkpoints start truncating.
+    cursor.execute("PRAGMA journal_size_limit=16777216")
+    for attempt in range(5):
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower() or attempt == 4:
+                raise
+            time.sleep(0.1 * (attempt + 1))
 
 
 def make_engine(db_path) -> Engine:
@@ -254,24 +313,10 @@ def make_engine(db_path) -> Engine:
     @event.listens_for(engine, "connect")
     def _pragmas(dbapi_connection, _record):
         cursor = dbapi_connection.cursor()
-        # busy_timeout must be in place first: switching a brand-new database
-        # to WAL takes a brief exclusive lock and otherwise fails immediately
-        # when two processes open it at the same moment.
-        cursor.execute("PRAGMA busy_timeout=10000")
-        # Applies immediately on a new database; on an existing NONE database
-        # the mode only changes after the one-time VACUUM in maintenance.
-        cursor.execute("PRAGMA auto_vacuum=INCREMENTAL")
-        # Keep the WAL sidecar bounded once checkpoints start truncating.
-        cursor.execute("PRAGMA journal_size_limit=16777216")
-        for attempt in range(5):
-            try:
-                cursor.execute("PRAGMA journal_mode=WAL")
-                break
-            except sqlite3.OperationalError as exc:
-                if "locked" not in str(exc).lower() or attempt == 4:
-                    raise
-                time.sleep(0.1 * (attempt + 1))
-        cursor.close()
+        try:
+            _apply_connection_pragmas(cursor)
+        finally:
+            cursor.close()
 
     _init_schema(engine)
     ensure_schema(engine)

@@ -24,6 +24,8 @@ class SecurityPolicyRow(Base):
     override_enabled: Mapped[int | None] = mapped_column(Integer)
     priority: Mapped[int] = mapped_column(Integer, default=100)
     conditions_json: Mapped[str] = mapped_column(Text, default="{}")
+    base_conditions_json: Mapped[str] = mapped_column(Text, default="{}")
+    override_conditions_json: Mapped[str | None] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[str] = mapped_column(String(48), default=utc_now_iso)
 

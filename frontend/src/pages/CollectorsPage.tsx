@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DialogPlugin, MessagePlugin } from "tdesign-react";
 import { CloseIcon, PlayCircleIcon, RefreshIcon, ServerIcon } from "tdesign-icons-react";
 import { useChannelControl, useHookInstall, useHookPlan, useHookUninstall, useHooks, useTelemetry } from "../api/queries";
@@ -20,7 +20,7 @@ const INSTALL_STATE: Record<string, { label: string; tone: string }> = {
   CONFLICT: { label: "配置冲突", tone: "danger" },
   NOT_INSTALLED: { label: "未安装", tone: "neutral" },
   UNSUPPORTED: { label: "不支持", tone: "neutral" },
-  UNKNOWN: { label: "未知", tone: "neutral" },
+  UNKNOWN: { label: "未探测", tone: "neutral" },
 };
 
 const INSTALL_HINTS: Record<string, string> = {
@@ -29,7 +29,7 @@ const INSTALL_HINTS: Record<string, string> = {
   CONFLICT: "配置文件无法解析，或被其他条目占用",
   NOT_INSTALLED: "尚未写入本工具的 Hook 配置",
   UNSUPPORTED: "该 Agent 不支持原生 Hook 接入",
-  UNKNOWN: "无法确认 Hook 安装状态",
+  UNKNOWN: "尚未取得 Hook 安装状态",
 };
 
 const CHANNEL_HINTS: Record<string, string> = {
@@ -57,6 +57,7 @@ export function CollectorsPage() {
   const control = useChannelControl();
   const [preview, setPreview] = useState<HookPlanResponse | null>(null);
   const [previewMode, setPreviewMode] = useState<"install" | "uninstall">("install");
+  const [starting, setStarting] = useState<string | null>(null);
 
   const health = telemetry.data?.health;
   const healthSpec = HEALTH_STATE[health?.state || "UNKNOWN"];
@@ -65,21 +66,46 @@ export function CollectorsPage() {
     (channel) => channel.control === "behavior" && channel.state === "RUNNING",
   );
 
+  // The collector publishes its status a moment after the spawn returns;
+  // keep the card in "启动中" until telemetry reports it RUNNING.
+  useEffect(() => {
+    if (!starting) return;
+    const channel = (telemetry.data?.channels || []).find(
+      (item) => item.id === starting,
+    );
+    if (channel?.state === "RUNNING") setStarting(null);
+  }, [telemetry.data, starting]);
+
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setTimeout(() => setStarting(null), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [starting]);
+
   const startChannel = (channel: ChannelView) => {
     const controlKind = channel.control as "monitor" | "behavior";
-    const doStart = () =>
+    const doStart = () => {
+      setStarting(channel.id);
       control.mutate(
         { control: controlKind, id: channel.id, action: "start" },
         {
-          onSuccess: () =>
+          onSuccess: () => {
             MessagePlugin.success(
               activeBehavior && activeBehavior.id !== channel.id && controlKind === "behavior"
-                ? `已切换至 ${channel.name}`
-                : "已启动",
-            ),
-          onError: (error) => MessagePlugin.error((error as Error).message),
+                ? `正在切换至 ${channel.name}`
+                : `${channel.name} 启动中`,
+            );
+            // The child writes its status shortly after spawn; refetch once
+            // instead of waiting for the 15s telemetry poll.
+            window.setTimeout(() => telemetry.refetch(), 1500);
+          },
+          onError: (error) => {
+            setStarting(null);
+            MessagePlugin.error((error as Error).message);
+          },
         },
       );
+    };
     if (controlKind === "behavior" && activeBehavior && activeBehavior.id !== channel.id) {
       const dialog = DialogPlugin.confirm({
         header: "切换行为通道",
@@ -233,7 +259,9 @@ export function CollectorsPage() {
         {telemetry.data?.channels.length ? (
           <div className="collector-list">
             {telemetry.data.channels.map((channel) => {
-              const spec = CHANNEL_STATE[channel.state] || CHANNEL_STATE.UNKNOWN;
+              const isStarting = starting === channel.id && channel.state !== "RUNNING";
+              const spec = CHANNEL_STATE[isStarting ? "STARTING" : channel.state]
+                || CHANNEL_STATE.UNKNOWN;
               return (
                 <div className="collector-row" key={channel.id}>
                   <div className="collector-main">
@@ -258,11 +286,13 @@ export function CollectorsPage() {
                       <button
                         type="button"
                         className="link-button"
-                        disabled={control.isPending}
+                        disabled={control.isPending || starting !== null}
                         title={
-                          channel.state === "RUNNING"
-                            ? "停止该采集通道"
-                            : "启动该采集通道"
+                          isStarting
+                            ? "正在等待通道就绪"
+                            : channel.state === "RUNNING"
+                              ? "停止该采集通道"
+                              : "启动该采集通道"
                         }
                         onClick={() =>
                           channel.state === "RUNNING"
@@ -270,7 +300,11 @@ export function CollectorsPage() {
                             : startChannel(channel)
                         }
                       >
-                        {channel.state === "RUNNING" ? "停止" : "启动"}
+                        {isStarting
+                          ? "启动中"
+                          : channel.state === "RUNNING"
+                            ? "停止"
+                            : "启动"}
                       </button>
                     ) : (
                       <span className="muted">—</span>
@@ -306,16 +340,6 @@ export function CollectorsPage() {
                   <div className="collector-state">
                     <Tag tone={spec.tone} title={INSTALL_HINTS[hook.state]}>
                       {spec.label}
-                    </Tag>
-                    <Tag
-                      tone={hook.schema_verified ? "success" : "warning"}
-                      title={
-                        hook.schema_verified
-                          ? "Hook Schema 已按本机版本核对"
-                          : "Hook Schema 尚未按本机版本核对"
-                      }
-                    >
-                      {hook.schema_verified ? "已验证" : "待验证"}
                     </Tag>
                     <span
                       className="collector-sub"
@@ -385,24 +409,6 @@ export function CollectorsPage() {
               </button>
             </header>
             <div className="drawer-body">
-              <div className="drawer-tags">
-                <Tag tone={preview.written ? "success" : "info"}>
-                  {previewMode === "uninstall"
-                    ? preview.written
-                      ? "已卸载"
-                      : "未修改"
-                    : preview.written
-                      ? "已写入"
-                      : "仅预览"}
-                </Tag>
-                <Tag tone={preview.changed ? "warning" : "neutral"}>
-                  {preview.changed ? "有变更" : "无变更"}
-                </Tag>
-                {previewMode === "uninstall" && preview.removed !== undefined ? (
-                  <Tag tone="warning">移除 {preview.removed} 个条目</Tag>
-                ) : null}
-                {preview.backup ? <Tag tone="neutral">已备份</Tag> : null}
-              </div>
               {preview.command ? <p className="note-text mono">{preview.command}</p> : null}
               {preview.backup ? (
                 <p className="note-text">备份文件：{preview.backup}</p>

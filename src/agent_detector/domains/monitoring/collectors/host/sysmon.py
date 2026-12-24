@@ -19,6 +19,7 @@ a filter driver.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import logging
 import os
 import re
@@ -72,6 +73,7 @@ class SysmonEvent:
     event_id: int
     name: str
     ts: float
+    record_id: str = ""
     process_guid: str = ""
     parent_process_guid: str = ""
     pid: int | None = None
@@ -122,9 +124,11 @@ def parse_event_xml(xml: str) -> SysmonEvent | None:
     if event_id is None or event_id not in SUPPORTED_EVENTS:
         return None
     fields = _event_data(root)
+    record = _child(system, "EventRecordID")
     return SysmonEvent(
         event_id=event_id, name=SUPPORTED_EVENTS[event_id],
         ts=_utc_time(fields.get("UtcTime") or _system_time(system)),
+        record_id=(record.text or "").strip() if record is not None else "",
         process_guid=fields.get("ProcessGuid", ""),
         parent_process_guid=fields.get("ParentProcessGuid", ""),
         pid=_int(fields.get("ProcessId")), ppid=_int(fields.get("ParentProcessId")),
@@ -224,10 +228,19 @@ def fact_from_event(event: SysmonEvent) -> BehaviorFact | None:
     evidence = ("sysmon", f"sysmon_event:{event.event_id}")
     if event.process_guid:
         evidence += (f"process_guid:{event.process_guid}",)
-    serial = event.process_guid or f"{event.pid}-{int(event.ts)}"
+    # ProcessGuid identifies the process, not one event: a process's create,
+    # file-write and connect records share it. Hash the event's own identity so
+    # the (source, source_event_uid) uniqueness constraint only drops a true
+    # replay of the same record.
+    identity = "|".join((
+        event.process_guid or str(event.pid), str(event.event_id),
+        event.record_id, f"{event.ts:.6f}", event.target_filename,
+        event.destination_ip, str(event.destination_port or "")))
+    serial = "sm-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     common = {"ts": event.ts, "serial": serial, "pid": event.pid,
               "ppid": event.ppid, "process_name": event.process_name,
-              "exe": event.image or None}
+              "exe": event.image or None, "process_guid": event.process_guid or None,
+              "parent_process_guid": (event.parent_process_guid or None)}
     if event.event_id == 1:
         return BehaviorFact(kind="proc.exec", evidence=evidence,
                             argv=split_command_line(event.command_line), **common)

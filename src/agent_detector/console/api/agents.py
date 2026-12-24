@@ -27,6 +27,10 @@ def list_agents(
         lifecycle: str | None = Query(default=None, pattern="^(ACTIVE|WATCH|ARCHIVED)$"),
         verification: str | None = Query(default=None, pattern="^(VERIFIED|PARTIAL|FAILED|NOT_CHECKED|STALE)$"),
         needs_verification: bool = False,
+        bucket: str | None = Query(default=None, pattern="^(current|attention|archived)$"),
+        run_status: str | None = Query(default=None, pattern="^(running|stopped|removed)$"),
+        protection_status: str | None = Query(default=None, pattern="^(protected|configured|unprotected|monitor_only)$"),
+        freshness_not_verified: bool = False,
         include_stopped: bool = False, include_removed: bool = False,
         limit: int = Query(default=100, ge=1, le=500),
         offset: int = Query(default=0, ge=0),
@@ -38,6 +42,9 @@ def list_agents(
             agent_status=agent_status, protection=protection,
             alias_status=alias_status, origin=origin, lifecycle=lifecycle,
             verification=verification, needs_verification=needs_verification,
+            bucket=bucket, run_status=run_status,
+            protection_status=protection_status,
+            freshness_not_verified=freshness_not_verified,
             include_stopped=include_stopped, include_removed=include_removed,
             limit=limit, offset=offset)
 

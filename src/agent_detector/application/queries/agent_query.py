@@ -6,6 +6,7 @@ import json
 from sqlalchemy.orm import Session
 
 from agent_detector.application.queries.errors import ConflictError, NotFoundError
+from agent_detector.application.queries.agent_display import enrich_agent_row
 from agent_detector.application.queries.evidence_query import (
     claims_for_entity, coverage_for_entity, entity_or_404, relations_for_entity)
 from agent_detector.application.queries.protection import attach_protection
@@ -48,22 +49,44 @@ def list_agents(session: Session, services, *, q: str | None = None,
                 origin: str | None = None, lifecycle: str | None = None,
                 verification: str | None = None,
                 needs_verification: bool = False,
+                bucket: str | None = None,
+                run_status: str | None = None,
+                protection_status: str | None = None,
+                freshness_not_verified: bool = False,
                 include_stopped: bool = False, include_removed: bool = False,
                 limit: int = 100, offset: int = 0) -> dict:
-    items = EntityRepository(session).list_agents(include_hidden=include_removed)
+    include_hidden = include_removed or bucket == "archived"
+    items = EntityRepository(session).list_agents(include_hidden=include_hidden)
     telemetry_running, telemetry_scope = services.telemetry_context()
     attach_protection(items, telemetry_running=telemetry_running,
                       telemetry_scope=telemetry_scope)
+    items = [enrich_agent_row(item) for item in items]
     items = [item for item in items if _matches(
         item, q=q, agent_type=agent_type, agent_status=agent_status,
         protection=protection, alias_status=alias_status, origin=origin,
         lifecycle=lifecycle, verification=verification,
-        needs_verification=needs_verification)]
+        needs_verification=needs_verification, bucket=bucket,
+        protection_status=protection_status,
+        freshness_not_verified=freshness_not_verified)]
+    run_counts = _run_counts(items)
+    if run_status:
+        items = [item for item in items
+                 if str(item.get("run_state") or "").lower() == run_status]
     items.sort(key=_agent_sort_key)
     total = len(items)
     return {"items": items[offset:offset + limit], "total": total,
             "limit": limit, "offset": offset,
+            "run_counts": run_counts,
             "matrix_errors": services.matrix.errors}
+
+
+def _run_counts(items: list[dict]) -> dict[str, int]:
+    counts = {"all": len(items), "running": 0, "stopped": 0, "removed": 0}
+    for item in items:
+        key = str(item.get("run_state") or "").lower()
+        if key in counts:
+            counts[key] += 1
+    return counts
 
 
 def archive_agent(session: Session, entity_id: str) -> dict:
@@ -114,7 +137,7 @@ def agent_detail(session: Session, services, entity_id: str) -> dict:
     telemetry_running, telemetry_scope = services.telemetry_context()
     attach_protection([asset], telemetry_running=telemetry_running,
                       telemetry_scope=telemetry_scope)
-    return asset
+    return enrich_agent_row(asset)
 
 
 def instances_for_entity(session: Session, entity_id: str,
@@ -214,7 +237,10 @@ def _matches(item: dict, *, q: str | None, agent_type: str | None,
              alias_status: str | None, origin: str | None,
              lifecycle: str | None = None,
              verification: str | None = None,
-             needs_verification: bool = False) -> bool:
+             needs_verification: bool = False,
+             bucket: str | None = None,
+             protection_status: str | None = None,
+             freshness_not_verified: bool = False) -> bool:
     if q:
         needle = q.casefold()
         haystack = " ".join(str(item.get(key) or "") for key in
@@ -237,6 +263,14 @@ def _matches(item: dict, *, q: str | None, agent_type: str | None,
         return False
     if needs_verification and item.get("verification") not in (
             "FAILED", "NOT_CHECKED", "STALE"):
+        return False
+    if bucket and item.get("bucket") != bucket:
+        return False
+    if protection_status:
+        display = str(item.get("protection_display") or "").lower()
+        if display != protection_status:
+            return False
+    if freshness_not_verified and item.get("verification") == "VERIFIED":
         return False
     return True
 

@@ -197,7 +197,7 @@ export function EventsPage() {
             <option value="succeeded">执行成功</option>
             <option value="failed">执行失败</option>
             <option value="pending">待执行</option>
-            <option value="unknown">未知</option>
+            <option value="unknown">暂无数据</option>
           </select>
         </label>
         <span className="filter-summary">

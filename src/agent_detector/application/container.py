@@ -16,6 +16,7 @@ import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy.engine import Engine
 
@@ -63,6 +64,8 @@ class AppContainer:
     # and the systemd deployment leave it None and use the in-process ingest.
     collector: CollectorProcessManager | None = None
     collector_status_path: Path = COLLECTOR_STATUS_PATH
+    # Isolated AI-BOM feature service (own data directory, no core DB tables).
+    aibom: Any = None
 
     def __post_init__(self) -> None:
         if self.monitor is None:
@@ -196,7 +199,12 @@ class AppContainer:
         if self.ingest is not None:
             try:
                 self.ingest.close()
-            except Exception:  # pragma: no cover
+            except Exception:  # pragma: no cover - shutdown must not raise
+                pass
+        if self.aibom is not None:
+            try:
+                self.aibom.close()
+            except Exception:  # pragma: no cover - shutdown must not raise
                 pass
 
 
@@ -211,6 +219,8 @@ def create_default_container(db_path: Path | str | None = None) -> AppContainer:
     ``db_path`` is the CLI's global ``--db`` override; ``None`` keeps the
     configured ``DB_PATH``.
     """
+    from agent_detector.aibom.config import resolve_data_dir
+    from agent_detector.aibom.service import AibomService
     from agent_detector.infra.config import COLLECTOR_STATUS_PATH, DB_PATH
     from agent_detector.infra.db.engine import make_engine
     from agent_detector.application.runtime.collector_process import (
@@ -220,7 +230,8 @@ def create_default_container(db_path: Path | str | None = None) -> AppContainer:
     return AppContainer(
         make_engine(path),
         collector=CollectorProcessManager(path),
-        collector_status_path=COLLECTOR_STATUS_PATH)
+        collector_status_path=COLLECTOR_STATUS_PATH,
+        aibom=AibomService(resolve_data_dir(path)))
 
 
 __all__ = ["AppContainer", "ScanRun", "build_container",

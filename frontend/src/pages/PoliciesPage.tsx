@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { MessagePlugin } from "tdesign-react";
-import { CloseIcon, LockOnIcon, RefreshIcon } from "tdesign-icons-react";
+import { MessagePlugin, Switch } from "tdesign-react";
+import { CloseIcon, DeleteIcon, LockOnIcon, RefreshIcon } from "tdesign-icons-react";
 import { usePolicies, useReloadPolicies, useUpdatePolicy } from "../api/queries";
-import type { PolicyView } from "../api/types";
+import type { PolicyConditions, PolicyView } from "../api/types";
 import {
   EmptyState,
   ErrorState,
+  HintLabel,
   KeyValue,
   LoadingBlock,
   PageHeader,
@@ -13,24 +14,101 @@ import {
 } from "../components/ui";
 import { DECISION, RISK, number, time } from "../lib/format";
 
+type ListConditionKey = Exclude<keyof PolicyConditions, "outside_cwd">;
+
+const CONDITION_FIELDS: { key: ListConditionKey; label: string; hint: string }[] = [
+  { key: "agent_types", label: "Agent 类型", hint: "命中其中任一 Agent 类型，不区分大小写" },
+  { key: "tools", label: "工具名", hint: "命中其中任一工具名，不区分大小写" },
+  { key: "tool_args", label: "工具参数", hint: "调用参数包含其中任一字段" },
+  { key: "command_patterns", label: "命令正则", hint: "命令行匹配其中任一正则，不区分大小写" },
+  { key: "text_patterns", label: "文本正则", hint: "调用文本匹配其中任一正则，不区分大小写" },
+  { key: "path_patterns", label: "路径模式", hint: "调用涉及的路径匹配其中任一模式，支持 * 与 **" },
+  { key: "command_contains", label: "命令包含", hint: "命令行包含其中任一子串" },
+  { key: "command_not_contains", label: "命令不包含", hint: "命令行不包含任一子串" },
+  { key: "cwd_patterns", label: "工作目录模式", hint: "会话工作目录匹配其中任一模式" },
+];
+
+const FIELD_BY_KEY = Object.fromEntries(
+  CONDITION_FIELDS.map((field) => [field.key, field]),
+) as Record<ListConditionKey, (typeof CONDITION_FIELDS)[number]>;
+
+interface ConditionRow {
+  key: ListConditionKey;
+  value: string;
+}
+
+function rowsFromConditions(conditions: PolicyConditions): ConditionRow[] {
+  const rows: ConditionRow[] = [];
+  for (const field of CONDITION_FIELDS) {
+    const value = conditions[field.key];
+    if (Array.isArray(value) && value.length) {
+      rows.push({ key: field.key, value: value.join("\n") });
+    }
+  }
+  return rows;
+}
+
+function conditionsFromRows(rows: ConditionRow[], outsideCwd: boolean): PolicyConditions {
+  const conditions: PolicyConditions = {};
+  for (const row of rows) {
+    const items = row.value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (items.length) conditions[row.key] = items;
+  }
+  if (outsideCwd) conditions.outside_cwd = true;
+  return conditions;
+}
+
 export function PoliciesPage() {
   const policies = usePolicies();
   const update = useUpdatePolicy();
   const reload = useReloadPolicies();
   const [selected, setSelected] = useState<PolicyView | null>(null);
+  const [enabled, setEnabled] = useState(false);
   const [decision, setDecision] = useState("");
+  const [rows, setRows] = useState<ConditionRow[]>([]);
+  const [outsideCwd, setOutsideCwd] = useState(false);
 
   const open = (policy: PolicyView) => {
     setSelected(policy);
+    setEnabled(policy.enabled);
     setDecision(policy.decision);
+    setRows(rowsFromConditions(policy.conditions || {}));
+    setOutsideCwd(Boolean(policy.conditions?.outside_cwd));
   };
 
-  const save = async (enabled: boolean, nextDecision: string) => {
+  const addCondition = (key: string) => {
+    if (!key) return;
+    if (key === "outside_cwd") {
+      setOutsideCwd(true);
+      return;
+    }
+    setRows((current) => [...current, { key: key as ListConditionKey, value: "" }]);
+  };
+
+  const removeCondition = (key: ListConditionKey) => {
+    setRows((current) => current.filter((row) => row.key !== key));
+  };
+
+  const updateCondition = (key: ListConditionKey, value: string) => {
+    setRows((current) =>
+      current.map((row) => (row.key === key ? { ...row, value } : row)),
+    );
+  };
+
+  const save = async () => {
     if (!selected) return;
+    const conditions = conditionsFromRows(rows, outsideCwd);
+    if (!Object.keys(conditions).length) {
+      MessagePlugin.error("匹配条件不能为空");
+      return;
+    }
     try {
       await update.mutateAsync({
         id: selected.policy_id,
-        patch: { enabled, decision: nextDecision },
+        patch: { enabled, decision, conditions },
       });
       MessagePlugin.success("策略已更新");
       setSelected(null);
@@ -94,7 +172,6 @@ export function PoliciesPage() {
             <thead>
               <tr>
                 <th>策略</th>
-                <th>优先级</th>
                 <th>决策</th>
                 <th>风险</th>
                 <th>启用</th>
@@ -111,7 +188,6 @@ export function PoliciesPage() {
                       <div className="primary-cell">{policy.name}</div>
                       <div className="secondary-line mono">{policy.policy_id}</div>
                     </td>
-                    <td className="num">{policy.priority}</td>
                     <td>
                       <Tag tone={decisionSpec.tone}>{decisionSpec.label}</Tag>
                     </td>
@@ -154,11 +230,19 @@ export function PoliciesPage() {
                 items={[
                   { label: "作用域", value: selected.scope },
                   { label: "风险", value: (RISK[selected.risk_level] || RISK.medium).label },
-                  { label: "优先级", value: selected.priority },
                   { label: "说明", value: selected.reason || "—" },
                   { label: "更新时间", value: time(selected.updated_at) },
                 ]}
               />
+              <h3>状态</h3>
+              <div className="policy-toggle-row">
+                <HintLabel label="启用" hint="停用后该规则不参与匹配" />
+                <Switch
+                  value={enabled}
+                  onChange={(value) => setEnabled(Boolean(value))}
+                  aria-label="启用策略"
+                />
+              </div>
               <h3>决策</h3>
               <select
                 className="text-select"
@@ -171,25 +255,84 @@ export function PoliciesPage() {
                 <option value="audit">仅审计</option>
               </select>
               <h3>匹配条件</h3>
-              <pre className="code-block">{JSON.stringify(selected.conditions, null, 2)}</pre>
+              <div className="condition-editor">
+                {rows.map((row) => {
+                  const field = FIELD_BY_KEY[row.key];
+                  return (
+                    <div className="condition-row" key={row.key}>
+                      <div className="condition-row-head">
+                        <HintLabel label={field.label} hint={field.hint} />
+                        <button
+                          type="button"
+                          className="condition-remove"
+                          aria-label={`删除${field.label}`}
+                          onClick={() => removeCondition(row.key)}
+                        >
+                          <DeleteIcon size="14px" />
+                        </button>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={row.value}
+                        spellCheck={false}
+                        aria-label={field.label}
+                        onChange={(event) => updateCondition(row.key, event.target.value)}
+                      />
+                    </div>
+                  );
+                })}
+                {outsideCwd ? (
+                  <div className="condition-row condition-row-inline">
+                    <HintLabel
+                      label="工作目录之外"
+                      hint="调用提到的所有路径都在会话工作目录之外时命中；无法判定时不命中"
+                    />
+                    <div className="condition-row-tail">
+                      <Switch
+                        value={outsideCwd}
+                        onChange={(value) => setOutsideCwd(Boolean(value))}
+                        aria-label="工作目录之外"
+                      />
+                      <button
+                        type="button"
+                        className="condition-remove"
+                        aria-label="删除工作目录之外"
+                        onClick={() => setOutsideCwd(false)}
+                      >
+                        <DeleteIcon size="14px" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                <div className="condition-add-row">
+                  <select
+                    className="condition-add"
+                    value=""
+                    aria-label="添加条件"
+                    onChange={(event) => addCondition(event.target.value)}
+                  >
+                    <option value="">添加条件</option>
+                    {CONDITION_FIELDS.filter(
+                      (field) => !rows.some((row) => row.key === field.key),
+                    ).map((field) => (
+                      <option key={field.key} value={field.key}>
+                        {field.label}
+                      </option>
+                    ))}
+                    {!outsideCwd ? <option value="outside_cwd">工作目录之外</option> : null}
+                  </select>
+                </div>
+              </div>
             </div>
             <footer className="drawer-foot">
               <div className="drawer-actions">
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  disabled={update.isPending}
-                  onClick={() => save(!selected.enabled, decision)}
-                >
-                  {selected.enabled ? "停用" : "启用"}
-                </button>
-                <button
-                  type="button"
                   className="btn btn-primary"
                   disabled={update.isPending}
-                  onClick={() => save(selected.enabled, decision)}
+                  onClick={() => void save()}
                 >
-                  保存决策
+                  保存
                 </button>
               </div>
             </footer>

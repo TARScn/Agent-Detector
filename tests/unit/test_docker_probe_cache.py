@@ -6,13 +6,15 @@ TTL=0 时门面退化为纯直连且不计统计。
 from __future__ import annotations
 
 import base64
+import sqlite3
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from agent_detector.infra.docker import client as dockerapi
 from agent_detector.infra.docker.probe_cache import (
     DictProbeCacheStore,
     ProbeCache,
+    RepositoryStore,
     build_key,
 )
 from agent_detector.infra.db.engine import make_engine
@@ -137,3 +139,25 @@ def test_repository_roundtrip_ttl_and_upsert(tmp_path):
                   spec=spec, payload={"found": False, "content_b64": ""})
         assert repo.lookup(key, ttl_s=3600) == {"found": False,
                                                 "content_b64": ""}
+
+
+def test_store_releases_the_write_lock_between_operations(tmp_path):
+    db_path = tmp_path / "db.sqlite3"
+    engine = make_engine(db_path)
+    store = RepositoryStore(sessionmaker(bind=engine))
+    spec = "/app/pyproject.toml|4096"
+    key = probe_cache_key("local", DIGEST, "read", spec)
+    payload = {"found": True, "content_b64": ""}
+
+    store.put(key, engine_key="local", image_id=DIGEST, kind="read",
+              spec=spec, payload=payload)
+
+    # A long scan must not leave a write transaction open for the collector.
+    other = sqlite3.connect(db_path, timeout=0.2)
+    try:
+        other.execute("BEGIN IMMEDIATE")
+        other.execute("ROLLBACK")
+    finally:
+        other.close()
+
+    assert store.get(key, ttl_s=3600) == payload

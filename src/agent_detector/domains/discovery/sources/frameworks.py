@@ -146,19 +146,29 @@ def detect_frameworks(projects: list[ProjectInfo],
             confidence=0.8)]
         app_evidence.extend(_process_evidence(processes_by_pid, project.pids))
         app_evidence.extend(_component_evidence(component) for component in components)
+        # RUNNING requires a linked process. A project that is merely present
+        # on disk must not claim it: sources alone do not prove execution.
+        app_pids = list(project.pids)
+        confirmed_components = [component for component in components
+                                if component.version_source not in _DECLARED_ONLY]
+        app_states = ({AssetState.INSTALLED} if confirmed_components
+                      else {AssetState.CONFIGURED})
+        if app_pids:
+            app_states.add(AssetState.RUNNING)
         app_asset = DetectedAsset(
             scope_kind="project",
             identity_scope=project.root,
             asset_id=app_id, name=project.name, asset_type=AssetType.AI_APPLICATION,
-            states={AssetState.RUNNING},
+            states=app_states,
             confidence=0.7,  # 项目-进程关联 0.5 + AI 依赖证据 0.2
             version=VersionInfo.unknown(),
-            evidence=app_evidence, running_pids=list(project.pids),
+            evidence=app_evidence, running_pids=app_pids,
             listening_ports=ports, detector="frameworks",
             executable=project.executable)
 
-        # Framework assets: INSTALLED on dependency evidence; RUNNING (+ the
-        # app's processes) only when this framework is the app's only one.
+        # Framework assets: INSTALLED on dependency evidence; RUNNING (plus
+        # its process instances) only when this framework is the app's only
+        # one AND the project is linked to live processes.
         single = len(matched) == 1
         framework_assets: list[DetectedAsset] = []
         for rule in matched:
@@ -181,10 +191,9 @@ def detect_frameworks(projects: list[ProjectInfo],
             confirmed = [c for c in hit if c.version_source not in _DECLARED_ONLY]
             installed = bool(confirmed)
             states = {AssetState.INSTALLED if installed else AssetState.CONFIGURED}
-            running_pids: list[int] = []
-            if single:
+            running_pids: list[int] = list(project.pids) if single else []
+            if running_pids:
                 states.add(AssetState.RUNNING)
-                running_pids = list(project.pids)
             spec = rule.confidence
             confidence = spec.base + (spec.installed if installed else 0.0) + \
                          (spec.configured if hit and not installed else 0.0) + \

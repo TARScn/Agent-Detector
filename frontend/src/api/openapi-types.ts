@@ -540,6 +540,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policies/{policy_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Policy */
+        post: operations["reset_policy_api_v1_policies__policy_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -680,6 +697,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{entity_id}/behavior-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Profile */
+        get: operations["behavior_profile_api_v1_agents__entity_id__behavior_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{entity_id}/behavior-chains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Chains */
+        get: operations["behavior_chains_api_v1_agents__entity_id__behavior_chains_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/behavior-chains/{chain_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Chain Detail */
+        get: operations["behavior_chain_detail_api_v1_behavior_chains__chain_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/behavior/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Behavior Overview */
+        get: operations["behavior_overview_api_v1_behavior_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hooks": {
         parameters: {
             query?: never;
@@ -765,6 +850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hooks/{agent_type}/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hook Doctor */
+        post: operations["hook_doctor_api_v1_hooks__agent_type__doctor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/v1/hooks/decide": {
         parameters: {
             query?: never;
@@ -795,6 +897,126 @@ export interface paths {
         /** Internal Health */
         get: operations["internal_health_internal_v1_health_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom State */
+        get: operations["aibom_state_api_v1_aibom_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Topology */
+        get: operations["aibom_topology_api_v1_aibom_topology_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/dossier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Dossier */
+        get: operations["aibom_dossier_api_v1_aibom_dossier_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/fs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Fs */
+        get: operations["aibom_fs_api_v1_aibom_fs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aibom Setup */
+        post: operations["aibom_setup_api_v1_aibom_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aibom Start Scan */
+        post: operations["aibom_start_scan_api_v1_aibom_scans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aibom/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aibom Get Settings */
+        get: operations["aibom_get_settings_api_v1_aibom_settings_get"];
+        /** Aibom Put Settings */
+        put: operations["aibom_put_settings_api_v1_aibom_settings_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -883,6 +1105,37 @@ export interface components {
              */
             lifecycle: string;
             /**
+             * Run State
+             * @default STOPPED
+             */
+            run_state: string;
+            /**
+             * Residual Config
+             * @default false
+             */
+            residual_config: boolean;
+            /**
+             * Protection Display
+             * @default MONITOR_ONLY
+             */
+            protection_display: string;
+            /**
+             * Protection Substate
+             * @default UNSUPPORTED
+             */
+            protection_substate: string;
+            /** Freshness Notice */
+            freshness_notice?: {
+                [key: string]: unknown;
+            } | null;
+            /** Attention Reasons */
+            attention_reasons?: string[];
+            /**
+             * Bucket
+             * @default current
+             */
+            bucket: string;
+            /**
              * Instance Count
              * @default 0
              */
@@ -909,6 +1162,10 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /** Run Counts */
+            run_counts?: {
+                [key: string]: number;
+            };
             /** Matrix Errors */
             matrix_errors?: string[];
         } & {
@@ -965,6 +1222,37 @@ export interface components {
              */
             lifecycle: string;
             /**
+             * Run State
+             * @default STOPPED
+             */
+            run_state: string;
+            /**
+             * Residual Config
+             * @default false
+             */
+            residual_config: boolean;
+            /**
+             * Protection Display
+             * @default MONITOR_ONLY
+             */
+            protection_display: string;
+            /**
+             * Protection Substate
+             * @default UNSUPPORTED
+             */
+            protection_substate: string;
+            /** Freshness Notice */
+            freshness_notice?: {
+                [key: string]: unknown;
+            } | null;
+            /** Attention Reasons */
+            attention_reasons?: string[];
+            /**
+             * Bucket
+             * @default current
+             */
+            bucket: string;
+            /**
              * Instance Count
              * @default 0
              */
@@ -980,6 +1268,139 @@ export interface components {
             };
         } & {
             [key: string]: unknown;
+        };
+        /** AibomDirectoryItem */
+        AibomDirectoryItem: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
+        /** AibomFsListing */
+        AibomFsListing: {
+            /** Path */
+            path: string;
+            /** Parent */
+            parent?: string | null;
+            /** Directories */
+            directories?: components["schemas"]["AibomDirectoryItem"][];
+            /** Roots */
+            roots?: string[];
+        };
+        /** AibomLatestView */
+        AibomLatestView: {
+            /** Run Id */
+            run_id?: string | null;
+            /** Target Dir */
+            target_dir?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AibomOfflineDbView */
+        AibomOfflineDbView: {
+            /** Ready */
+            ready: boolean;
+            /** Synced At */
+            synced_at?: string | null;
+            /** Ecosystems */
+            ecosystems?: string[];
+            /**
+             * Kev Count
+             * @default 0
+             */
+            kev_count: number;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /** Error */
+            error?: string | null;
+            /** Retry After */
+            retry_after?: string | null;
+        };
+        /** AibomOperationView */
+        AibomOperationView: {
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+            /** Error */
+            error?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Target Dir */
+            target_dir?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Logs */
+            logs?: string[];
+            /** Reason */
+            reason?: string | null;
+        };
+        /** AibomScanRequest */
+        AibomScanRequest: {
+            /** Directory */
+            directory: string;
+        };
+        /** AibomSettingsUpdate */
+        AibomSettingsUpdate: {
+            /** Auto Update Offline Db */
+            auto_update_offline_db: boolean;
+        };
+        /** AibomSettingsView */
+        AibomSettingsView: {
+            /**
+             * Auto Update Offline Db
+             * @default false
+             */
+            auto_update_offline_db: boolean;
+        };
+        /** AibomStateView */
+        AibomStateView: {
+            toolchain: components["schemas"]["AibomToolchainView"];
+            offline_db: components["schemas"]["AibomOfflineDbView"];
+            operation: components["schemas"]["AibomOperationView"];
+            latest?: components["schemas"]["AibomLatestView"] | null;
+            settings: components["schemas"]["AibomSettingsView"];
+            /** Default Dir */
+            default_dir: string;
+        };
+        /** AibomToolchainComponent */
+        AibomToolchainComponent: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Ready */
+            ready: boolean;
+            /** Detail */
+            detail?: string | null;
+        };
+        /** AibomToolchainView */
+        AibomToolchainView: {
+            /** Ready */
+            ready: boolean;
+            /** Components */
+            components?: components["schemas"]["AibomToolchainComponent"][];
+            /** Missing */
+            missing?: string[];
         };
         /** AlertListResponse */
         AlertListResponse: {
@@ -1018,6 +1439,170 @@ export interface components {
             items?: unknown[];
             /** Generated At */
             generated_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorChainDetailResponse */
+        BehaviorChainDetailResponse: {
+            /** Chain Id */
+            chain_id: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Started At
+             * @default
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * @default
+             */
+            ended_at: string;
+            /**
+             * Mechanism
+             * @default unknown
+             */
+            mechanism: string;
+            /**
+             * Entry Mechanism
+             * @default unknown
+             */
+            entry_mechanism: string;
+            /**
+             * Carrier
+             * @default
+             */
+            carrier: string;
+            /** Resource Domains */
+            resource_domains?: string[];
+            /** Effects */
+            effects?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Event Count
+             * @default 0
+             */
+            event_count: number;
+            /**
+             * Has Blocked
+             * @default false
+             */
+            has_blocked: boolean;
+            /** Risk Level */
+            risk_level?: string | null;
+            /**
+             * Coverage
+             * @default unknown
+             */
+            coverage: string;
+            /**
+             * Link Confidence
+             * @default single
+             */
+            link_confidence: string;
+            /** Steps */
+            steps?: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorChainListResponse */
+        BehaviorChainListResponse: {
+            /** Items */
+            items?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Limit
+             * @default 30
+             */
+            limit: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /**
+             * Window
+             * @default 7d
+             */
+            window: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorOverviewResponse */
+        BehaviorOverviewResponse: {
+            /**
+             * Window
+             * @default 7d
+             */
+            window: string;
+            /**
+             * Chain Count
+             * @default 0
+             */
+            chain_count: number;
+            /** Mechanisms */
+            mechanisms?: {
+                [key: string]: unknown;
+            }[];
+            /** Matrix */
+            matrix?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Resources */
+            top_resources?: {
+                [key: string]: unknown;
+            }[];
+            /** Insights */
+            insights?: {
+                [key: string]: unknown;
+            }[];
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** BehaviorProfileResponse */
+        BehaviorProfileResponse: {
+            /** Entity Id */
+            entity_id: string;
+            /** Window */
+            window: string;
+            /** Matrix */
+            matrix?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Carriers */
+            top_carriers?: {
+                [key: string]: unknown;
+            }[];
+            /** Top Resources */
+            top_resources?: {
+                [key: string]: unknown;
+            }[];
+            /** Insights */
+            insights?: {
+                [key: string]: unknown;
+            }[];
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Chain Count
+             * @default 0
+             */
+            chain_count: number;
         } & {
             [key: string]: unknown;
         };
@@ -1269,6 +1854,10 @@ export interface components {
             enabled?: boolean | null;
             /** Decision */
             decision?: string | null;
+            /** Conditions */
+            conditions?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** RelationsResponse */
         RelationsResponse: {
@@ -1633,6 +2222,10 @@ export interface operations {
                 lifecycle?: string | null;
                 verification?: string | null;
                 needs_verification?: boolean;
+                bucket?: string | null;
+                run_status?: string | null;
+                protection_status?: string | null;
+                freshness_not_verified?: boolean;
                 include_stopped?: boolean;
                 include_removed?: boolean;
                 limit?: number;
@@ -2453,6 +3046,37 @@ export interface operations {
             };
         };
     };
+    reset_policy_api_v1_policies__policy_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loose"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_alerts_api_v1_alerts_get: {
         parameters: {
             query?: {
@@ -2715,6 +3339,139 @@ export interface operations {
             };
         };
     };
+    behavior_profile_api_v1_agents__entity_id__behavior_profile_get: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_chains_api_v1_agents__entity_id__behavior_chains_get: {
+        parameters: {
+            query?: {
+                window?: string;
+                mechanism?: string | null;
+                domain?: string | null;
+                kind?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorChainListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_chain_detail_api_v1_behavior_chains__chain_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chain_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorChainDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    behavior_overview_api_v1_behavior_overview_get: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviorOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_hooks_api_v1_hooks_get: {
         parameters: {
             query?: never;
@@ -2874,6 +3631,37 @@ export interface operations {
             };
         };
     };
+    hook_doctor_api_v1_hooks__agent_type__doctor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loose"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     decide_internal_v1_hooks_decide_post: {
         parameters: {
             query?: never;
@@ -2925,6 +3713,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    aibom_state_api_v1_aibom_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+        };
+    };
+    aibom_topology_api_v1_aibom_topology_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    aibom_dossier_api_v1_aibom_dossier_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    aibom_fs_api_v1_aibom_fs_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomFsListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aibom_setup_api_v1_aibom_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+        };
+    };
+    aibom_start_scan_api_v1_aibom_scans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AibomScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aibom_get_settings_api_v1_aibom_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomSettingsView"];
+                };
+            };
+        };
+    };
+    aibom_put_settings_api_v1_aibom_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AibomSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AibomSettingsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

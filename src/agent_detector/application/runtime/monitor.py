@@ -25,6 +25,7 @@ from agent_detector.domains.identity import (HostIdentityStore, ProcessBirth,
 from agent_detector.infra.process.dns_cache import DnsCache
 from agent_detector.domains.monitoring.collectors.host.netflow import (NetObservation, collect_outbound, match_llm_call,
                                             resolve_known_hosts, resolve_process_names)
+from agent_detector.domains.monitoring.analysis.classifier import classification_columns
 from agent_detector.domains.monitoring.detection.llm_intel import load_rules
 from agent_detector.infra.db.tables import (AgentInstanceRow, BehaviorEventRow,
                                            EntityAttributeRow, ProcessBirthRow,
@@ -222,6 +223,12 @@ class MonitorManager:
         evidence = list(observation.evidence)
         if target_endpoint_id:
             evidence.append("endpoint:local")
+        semantics = classification_columns(
+            source="netmon", event_type="llm.conn",
+            operation=observation.match_kind,
+            endpoint=f"{observation.remote_ip}:{observation.remote_port}",
+            process_name=observation.process_name,
+            upstream_host=observation.host, evidence=evidence)
         return BehaviorEventRow(
             observed_at=utc_now_iso(),
             source="netmon",
@@ -245,7 +252,8 @@ class MonitorManager:
             operation=observation.match_kind,
             confidence=observation.confidence,
             endpoint=f"{observation.remote_ip}:{observation.remote_port}",
-            evidence_json=json.dumps(evidence, ensure_ascii=False))
+            evidence_json=json.dumps(evidence, ensure_ascii=False),
+            **semantics)
 
     def _target_endpoint(self, endpoints: EndpointRepository,
                          observation: NetObservation) -> str | None:
